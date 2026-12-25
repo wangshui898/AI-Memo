@@ -73,6 +73,7 @@ export type {
   CreateCategoryInput,
   CreateMemoInput,
   MemoListOptions,
+  MemoSmartView,
   MemoListItem,
   MemoService,
   MemoStats,

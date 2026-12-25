@@ -4,6 +4,7 @@ import type {
   CreateCategoryInput,
   CreateMemoInput,
   MemoListItem,
+  MemoSmartView,
   MemoStats,
   UpdateCategoryInput,
   UpdateMemoInput,
@@ -15,6 +16,7 @@ const EMPTY_STATS: MemoStats = {
   allPending: 0,
   todayPending: 0,
   upcomingReminders: 0,
+  overdue: 0,
   completed: 0,
 };
 
@@ -25,6 +27,7 @@ export const useMemoStore = defineStore('memo', {
     enabledCategories: [] as Category[],
     stats: { ...EMPTY_STATS } as MemoStats,
     search: '',
+    smartFilter: 'pending' as MemoSmartView,
     loading: false,
     initialized: false,
     error: null as string | null,
@@ -83,7 +86,7 @@ export const useMemoStore = defineStore('memo', {
       } else {
         categoryId = appStore.categoryFilter;
       }
-      const rows = await getServiceRegistry().memo.list({ categoryId, search: this.search });
+      const rows = await getServiceRegistry().memo.list({ categoryId, search: this.search, smartView: this.smartFilter, referenceTime: Date.now() });
       if (token === this.listToken) {
         this.memos = rows;
       }
@@ -91,6 +94,16 @@ export const useMemoStore = defineStore('memo', {
     async setFilter(filter: CategoryFilter) {
       useAppStore().setCategoryFilter(filter);
       await this.loadMemos();
+    },
+    async setSmartFilter(view: MemoSmartView) {
+      this.smartFilter = this.smartFilter === view ? 'pending' : view;
+      await this.loadMemos();
+    },
+    async togglePin(id: string) {
+      const current = this.memos.find((item) => item.id === id);
+      if (!current) return;
+      await getServiceRegistry().memo.setPinned(id, current.pinnedAt === null);
+      await this.refreshAll();
     },
     async setSearch(value: string) {
       this.search = value;

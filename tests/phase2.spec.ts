@@ -78,14 +78,17 @@ describe('phase 2 memo and category services', () => {
     await memoService.complete(completed.id);
 
     const stats = await memoService.getStats(reference);
-    expect(stats).toEqual({ allPending: 4, todayPending: 2, upcomingReminders: 2, completed: 1 });
+    expect(stats).toEqual({ allPending: 4, todayPending: 2, upcomingReminders: 0, overdue: 1, completed: 1 });
 
     const ordered = await memoService.list();
-    expect(ordered.map((item) => item.title)).toEqual(['上午体检', '已买水果', '下午超市', '明天晨跑', '整理读书笔记']);
+    expect(ordered.map((item) => item.title)).toEqual(['上午体检', '下午超市', '明天晨跑', '整理读书笔记']);
     expect(ordered.find((item) => item.id === pastToday.id)?.categoryName).toBe('健康');
 
     expect((await memoService.list({ search: '牛奶' })).map((item) => item.title)).toEqual(['下午超市']);
     expect((await memoService.list({ search: '健康' })).map((item) => item.title)).toEqual(['上午体检', '明天晨跑']);
+    expect((await memoService.list({ smartView: 'upcoming', referenceTime: reference })).map((item) => item.title)).toEqual([]);
+    expect((await memoService.list({ smartView: 'overdue', referenceTime: reference })).map((item) => item.title)).toEqual(['上午体检']);
+    expect((await memoService.list({ smartView: 'completed' })).map((item) => item.title)).toEqual(['已买水果']);
     const uncategorized = (await memoService.list({ categoryId: null })).map((item) => item.title);
     expect(uncategorized).toContain(noSchedule.title);
     expect(uncategorized).toContain(futureToday.title);

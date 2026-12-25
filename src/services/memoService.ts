@@ -25,6 +25,7 @@ interface MemoRow {
   created_at: number;
   updated_at: number;
   completed_at: number | null;
+  pinned_at: number | null;
 }
 
 interface MemoListRow extends MemoRow {
@@ -50,6 +51,7 @@ function mapRow(row: MemoRow): Memo {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     completedAt: row.completed_at,
+    pinnedAt: row.pinned_at,
   };
 }
 
@@ -100,6 +102,7 @@ export class DefaultMemoService implements MemoService {
       createdAt: now,
       updatedAt: now,
       completedAt: null,
+      pinnedAt: null,
     };
     await this.driver.execute(
       `INSERT INTO memo (
@@ -182,6 +185,8 @@ export class DefaultMemoService implements MemoService {
   async list(options: MemoListOptions = {}): Promise<MemoListItem[]> {
     const where: string[] = [];
     const params: (string | number | null)[] = [];
+    const now = options.referenceTime ?? Date.now();
+    const smartView = options.smartView ?? 'pending';
     if (options.categoryId !== undefined) {
       if (options.categoryId === null) {
         where.push('m.category_id IS NULL');
@@ -193,13 +198,31 @@ export class DefaultMemoService implements MemoService {
     if (options.status) {
       where.push('m.status = ?');
       params.push(options.status);
+    } else if (smartView === 'completed') {
+      where.push("m.status = 'completed'");
+    } else {
+      where.push("m.status = 'active'");
+    }
+    if (smartView === 'today') {
+      const start = new Date(now);
+      start.setHours(0, 0, 0, 0);
+      const end = new Date(start);
+      end.setDate(end.getDate() + 1);
+      where.push('m.scheduled_at >= ? AND m.scheduled_at < ?');
+      params.push(start.getTime(), end.getTime());
+    } else if (smartView === 'upcoming') {
+      where.push('m.scheduled_at >= ? AND m.scheduled_at <= ?');
+      params.push(now, now + 2 * 60 * 60 * 1000);
+    } else if (smartView === 'overdue') {
+      where.push('m.scheduled_at IS NOT NULL AND m.scheduled_at < ?');
+      params.push(now);
     }
     if (options.search?.trim()) {
       where.push("(m.title LIKE ? ESCAPE '\\' OR m.content LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\')");
       const keyword = `%${escapeLike(options.search.trim())}%`;
       params.push(keyword, keyword, keyword);
     }
-    const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const whereSql = `WHERE ${where.join(' AND ')}`;
     let limitSql = '';
     if (options.limit && options.limit > 0) {
       limitSql = ' LIMIT ?';
@@ -212,13 +235,16 @@ export class DefaultMemoService implements MemoService {
        LEFT JOIN category c ON c.id = m.category_id
        LEFT JOIN reminder r ON r.memo_id = m.id
        ${whereSql}
-       ORDER BY CASE WHEN m.scheduled_at IS NULL THEN 1 ELSE 0 END,
-         m.scheduled_at ASC, m.created_at DESC${limitSql}`,
+       ORDER BY
+         CASE WHEN m.pinned_at IS NULL THEN 1 ELSE 0 END ASC,
+         m.pinned_at DESC,
+         CASE m.priority WHEN 'urgent' THEN 0 WHEN 'important' THEN 1 ELSE 2 END ASC,
+         m.created_at ASC,
+         m.rowid ASC${limitSql}`,
       params,
     );
     return rows.map(mapListRow);
   }
-
   async remove(id: string): Promise<boolean> {
     const current = await this.findById(id);
     if (!current) {
@@ -251,19 +277,31 @@ export class DefaultMemoService implements MemoService {
     return this.findById(id);
   }
 
+  async setPinned(id: string, pinned: boolean, now = Date.now()): Promise<Memo | null> {
+    const current = await this.findById(id);
+    if (!current) return null;
+    await this.driver.execute('UPDATE memo SET pinned_at = ?, updated_at = ? WHERE id = ?', [pinned ? now : null, now, id]);
+    return this.findById(id);
+  }
+
   async getStats(referenceTime = Date.now()): Promise<MemoStats> {
     const start = new Date(referenceTime);
     start.setHours(0, 0, 0, 0);
     const end = new Date(start);
     end.setDate(end.getDate() + 1);
-    const [allPending, todayPending, upcomingReminders, completed] = await Promise.all([
+    const upcomingEnd = referenceTime + 2 * 60 * 60 * 1000;
+    const [allPending, todayPending, upcomingReminders, overdue, completed] = await Promise.all([
       this.driver.query<{ count: number }>("SELECT COUNT(*) AS count FROM memo WHERE status = 'active'"),
       this.driver.query<{ count: number }>(
         "SELECT COUNT(*) AS count FROM memo WHERE status = 'active' AND scheduled_at >= ? AND scheduled_at < ?",
         [start.getTime(), end.getTime()],
       ),
       this.driver.query<{ count: number }>(
-        "SELECT COUNT(*) AS count FROM memo WHERE status = 'active' AND scheduled_at IS NOT NULL AND scheduled_at >= ?",
+        "SELECT COUNT(*) AS count FROM memo WHERE status = 'active' AND scheduled_at IS NOT NULL AND scheduled_at >= ? AND scheduled_at <= ?",
+        [referenceTime, upcomingEnd],
+      ),
+      this.driver.query<{ count: number }>(
+        "SELECT COUNT(*) AS count FROM memo WHERE status = 'active' AND scheduled_at IS NOT NULL AND scheduled_at < ?",
         [referenceTime],
       ),
       this.driver.query<{ count: number }>("SELECT COUNT(*) AS count FROM memo WHERE status = 'completed'"),
@@ -272,10 +310,10 @@ export class DefaultMemoService implements MemoService {
       allPending: Number(allPending[0]?.count ?? 0),
       todayPending: Number(todayPending[0]?.count ?? 0),
       upcomingReminders: Number(upcomingReminders[0]?.count ?? 0),
+      overdue: Number(overdue[0]?.count ?? 0),
       completed: Number(completed[0]?.count ?? 0),
     };
   }
-
   private snapshot(memo: Memo): OperationSnapshot {
     return {
       id: memo.id,
@@ -291,6 +329,7 @@ export class DefaultMemoService implements MemoService {
       created_at: memo.createdAt,
       updated_at: memo.updatedAt,
       completed_at: memo.completedAt,
+      pinned_at: memo.pinnedAt,
     };
   }
 

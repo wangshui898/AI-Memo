@@ -1,4 +1,19 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';import { createServices } from '@/services';import { createTestDatabase, type SqlJsDriver } from './helpers/sqlJsTestDb';import type { DatabaseManager } from '@/database';describe('phase 6 and 7 core services', () => {  let manager: DatabaseManager;  let driver: SqlJsDriver;  let services: ReturnType<typeof createServices>;  beforeEach(async () => {    const setup = await createTestDatabase();    manager = setup.manager;    driver = setup.driver;    services = createServices(driver);  });  afterEach(async () => {    await manager.close();  });  it('aggregates usage statistics for a selected time range', async () => {
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';import { createServices } from '@/services';import { createTestDatabase, type SqlJsDriver } from './helpers/sqlJsTestDb';import type { DatabaseManager } from '@/database';describe('phase 6 and 7 core services', () => {  let manager: DatabaseManager;  let driver: SqlJsDriver;  let services: ReturnType<typeof createServices>;  beforeEach(async () => {    const setup = await createTestDatabase();    manager = setup.manager;    driver = setup.driver;    services = createServices(driver);  });  afterEach(async () => {    await manager.close();  });  it('ranks pinned memos by pin time then priority and insertion order', async () => {
+    const a = await services.memo.create({ title: '普通A' });
+    const b = await services.memo.create({ title: '紧急B', priority: 'urgent' });
+    const c = await services.memo.create({ title: '重要C', priority: 'important' });
+    const d = await services.memo.create({ title: '普通D' });
+    expect((await services.memo.list()).map((item) => item.title)).toEqual(['紧急B', '重要C', '普通A', '普通D']);
+    await services.memo.setPinned(a.id, true, 1000);
+    expect((await services.memo.list()).map((item) => item.title)).toEqual(['普通A', '紧急B', '重要C', '普通D']);
+    await services.memo.setPinned(d.id, true, 2000);
+    expect((await services.memo.list()).map((item) => item.title)).toEqual(['普通D', '普通A', '紧急B', '重要C']);
+    await services.memo.setPinned(d.id, false, 3000);
+    expect((await services.memo.list()).map((item) => item.title)).toEqual(['普通A', '紧急B', '重要C', '普通D']);
+    expect(b.id).toBeTruthy();
+    expect(c.id).toBeTruthy();
+  });
+  it('aggregates usage statistics for a selected time range', async () => {
     const start = Date.now() - 60_000;
     const active = await services.memo.create({ title: '未完成事项' });
     const done = await services.memo.create({ title: '已完成事项' });

@@ -16,6 +16,7 @@ export interface Memo {
   createdAt: number;
   updatedAt: number;
   completedAt: number | null;
+  pinnedAt: number | null;
 }
 
 export interface Category {

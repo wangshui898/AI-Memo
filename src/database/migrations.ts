@@ -209,4 +209,10 @@ export const migrations: DatabaseMigration[] = [
       `CREATE INDEX IF NOT EXISTS idx_usage_events_type_time ON usage_events (event_type, created_at)`,
     ],
   },
-];
+  {
+    version: 5,
+    statements: [
+      `ALTER TABLE memo ADD COLUMN pinned_at INTEGER`,
+      `CREATE INDEX IF NOT EXISTS idx_memo_pinned ON memo (pinned_at)`,
+    ],
+  },];

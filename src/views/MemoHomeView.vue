@@ -24,11 +24,16 @@ const visibleCategories = computed(() => {
 });
 
 const statCards = computed(() => [
-  { label: '全部待办', value: memoStore.stats.allPending, tone: 'navy' },
-  { label: '今日待办', value: memoStore.stats.todayPending, tone: 'teal' },
-  { label: '即将提醒', value: memoStore.stats.upcomingReminders, tone: 'amber' },
-  { label: '已完成', value: memoStore.stats.completed, tone: 'gray' },
+  { label: '今日待办', value: memoStore.stats.todayPending, tone: 'yellow', view: 'today' as const },
+  { label: '即将提醒', value: memoStore.stats.upcomingReminders, tone: 'coral', view: 'upcoming' as const },
+  { label: '已过期', value: memoStore.stats.overdue, tone: 'brown', view: 'overdue' as const },
+  { label: '已完成', value: memoStore.stats.completed, tone: 'gray', view: 'completed' as const },
 ]);
+
+const listTitle = computed(() => {
+  const labels: Record<string, string> = { pending: '全部待办', today: '今日待办', upcoming: '2 小时内即将提醒', overdue: '已过期', completed: '已完成' };
+  return labels[memoStore.smartFilter] ?? '全部待办';
+});
 
 const emptyText = computed(() => {
   if (memoStore.search.trim()) return '没有找到匹配的备忘录，换个关键词试试。';
@@ -55,19 +60,19 @@ onMounted(() => {
     </div>
 
     <div class="stats-grid" aria-label="全局统计">
-      <div v-for="item in statCards" :key="item.label" class="stat-card glass-surface" :class="`tone-${item.tone}`">
+      <button v-for="item in statCards" :key="item.label" type="button" class="stat-card glass-surface" :class="[`tone-${item.tone}`, { selected: memoStore.smartFilter === item.view }]" @click="memoStore.setSmartFilter(item.view)">
         <span class="stat-value">{{ item.value }}</span>
         <span class="stat-label">{{ item.label }}</span>
-      </div>
+      </button>
     </div>
 
     <div class="list-heading">
-      <span>{{ memoStore.memos.length }} 条备忘录</span>
+      <span>{{ listTitle }} · {{ memoStore.memos.length }} 条</span>
       <span v-if="memoStore.loading" class="loading-text">同步中…</span>
     </div>
 
     <div v-if="memoStore.memos.length > 0" class="memo-list">
-      <MemoCard v-for="memo in memoStore.memos" :key="memo.id" :memo="memo" />
+      <MemoCard v-for="memo in memoStore.memos" :key="memo.id" :memo="memo" @toggle-pin="memoStore.togglePin" />
     </div>
     <div v-else-if="!appStore.databaseError" class="empty-state glass-surface">
       <div class="empty-icon">📝</div>
@@ -89,11 +94,14 @@ onMounted(() => {
 .text-button { border: 0; background: none; color: inherit; text-decoration: underline; cursor: pointer; }
 .stats-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 4px 0 14px; }
 .stat-card { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 58px; padding: 8px 11px; border-radius: 20px; }
-.stat-value { color: var(--color-ink); font-size: 22px; font-weight: 750; line-height: 1.05; }
+.stat-value { font-size: 22px; font-weight: 750; line-height: 1.05; }
 .stat-label { color: var(--color-muted); font-size: 10.5px; }
-.tone-teal .stat-value { color: #32908a; }
-.tone-amber .stat-value { color: #d18a2d; }
-.tone-gray .stat-value { color: #7c8997; }
+.stat-card { border: 1px solid var(--glass-border); cursor: pointer; transition: transform .18s ease, box-shadow .18s ease; }
+.stat-card.selected { box-shadow: 0 0 0 2px rgba(79,140,255,.35), var(--glass-shadow); transform: translateY(-1px); }
+.tone-yellow .stat-value { color: #d6a600; }
+.tone-coral .stat-value { color: #e58a92; }
+.tone-brown .stat-value { color: #a9825d; }
+.tone-gray .stat-value { color: #94a0ac; }
 .list-heading { display: flex; justify-content: space-between; margin: 0 4px 8px; color: var(--color-muted); font-size: 12px; }
 .loading-text { color: var(--accent); }
 .memo-list { display: flex; flex-direction: column; gap: 10px; }

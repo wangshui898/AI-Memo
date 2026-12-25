@@ -35,7 +35,9 @@ function openRow(row: typeof rows[number]) {
 
 <template>
   <section class="page settings-page">
-    <button type="button" class="home-button" aria-label="回到主页" @click="router.push({ name: 'memo' })">⌂</button>
+    <button type="button" class="home-button" aria-label="回到主页" @click="router.push({ name: 'memo' })">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.6 12 3.5l8.5 7.1M5.8 9.4v10.2h12.4V9.4M9.4 19.6v-5.4h5.2v5.4" /></svg>
+    </button>
     <template v-if="!activeSection">
       <h1 class="settings-title">设置</h1>
       <div class="settings-list">
@@ -68,7 +70,8 @@ function openRow(row: typeof rows[number]) {
 
 <style scoped>
 .settings-page { position: relative; padding-top: 16px; padding-bottom: calc(108px + var(--safe-bottom)); }
-.home-button { position: absolute; top: 12px; right: 16px; z-index: 5; width: 38px; height: 38px; border: 0; border-radius: 12px; background: transparent; color: var(--color-ink); font-size: 25px; cursor: pointer; }
+.home-button { position: absolute; top: 12px; right: 16px; z-index: 5; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 12px; background: transparent; color: #111827; cursor: pointer; box-shadow: none; }
+.home-button svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .settings-title { margin: 0 0 18px; color: var(--color-ink); font-size: 27px; letter-spacing: .5px; }
 .settings-list { display: flex; flex-direction: column; }
 .setting-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 68px; padding: 13px 4px; border: 0; border-bottom: 1px solid var(--color-line); background: transparent; color: inherit; text-align: left; cursor: pointer; }
@@ -78,7 +81,8 @@ function openRow(row: typeof rows[number]) {
 .row-text small { overflow: hidden; color: var(--color-muted); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
 .chevron { color: var(--color-muted); font-size: 25px; font-weight: 300; }
 .section-header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-.section-header .home-button { position: absolute; top: 12px; right: 16px; z-index: 5; width: 38px; height: 38px; border: 0; border-radius: 12px; background: transparent; color: var(--color-ink); font-size: 25px; cursor: pointer; }
+.section-header .home-button { position: absolute; top: 12px; right: 16px; z-index: 5; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 12px; background: transparent; color: #111827; cursor: pointer; box-shadow: none; }
+.home-button svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .settings-title { margin: 0; font-size: 22px; }
 .back-button { width: 38px; height: 38px; border: 0; border-radius: 10px; background: transparent; color: var(--color-ink); font-size: 30px; line-height: 1; cursor: pointer; }
 .section-content { padding: 0; background: transparent; }

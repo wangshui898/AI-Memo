@@ -183,8 +183,10 @@ onMounted(load);
       </article>
     </div>
 
-    <div v-if="promptAgent" class="prompt-slot">
-      <PromptEditor :agent="promptAgent" @close="promptAgent = null" />
+    <div v-if="promptAgent" class="prompt-modal-mask" @click.self="promptAgent = null">
+      <div class="prompt-modal-card">
+        <PromptEditor :agent="promptAgent" @close="promptAgent = null" />
+      </div>
     </div>
 
     <div v-if="showForm" class="modal-mask" @click.self="showForm = false">
@@ -239,7 +241,9 @@ onMounted(load);
 .agent-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px; align-items: flex-start; }
 .text-action { border: 0; background: none; color: var(--color-brand); font-size: 12px; cursor: pointer; }
 .text-action.danger { color: #b42318; }
-.prompt-slot { margin-top: 12px; }
+.prompt-modal-mask { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 14px; background: rgba(30,41,59,.34); backdrop-filter: blur(8px); }
+.prompt-modal-card { width: min(100%, 520px); max-height: 90vh; overflow-y: auto; }
+.prompt-modal-card :deep(.prompt-editor) { background: #fff !important; border-radius: 22px !important; box-shadow: 0 24px 60px rgba(20,35,70,.28) !important; backdrop-filter: none !important; }
 .modal-mask { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 18px; background: rgb(16 24 40 / 45%); }
 .modal-card { width: min(100%, 460px); max-height: 88vh; overflow-y: auto; padding: 18px; border-radius: 16px; background: #fff; }
 .modal-card h3 { margin: 0 0 13px; color: var(--color-navy); }
