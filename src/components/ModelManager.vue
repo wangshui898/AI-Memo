@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
+import { PROVIDER_PRESETS, findProvider } from '@/constants/modelPresets';
 import { getServiceRegistry } from '@/services/runtime';
 import type { AiModel } from '@/types/models';
+
+interface CatalogState { models: string[]; message: string; loading: boolean }
 
 const service = () => getServiceRegistry().models;
 const models = ref<AiModel[]>([]);
 const hasKey = ref<Record<string, boolean>>({});
+const catalogs = ref<Record<string, CatalogState>>({});
 const loading = ref(true);
 const error = ref('');
 const showForm = ref(false);
@@ -15,6 +19,7 @@ const testingId = ref<string | null>(null);
 const testResult = ref<Record<string, string>>({});
 
 const form = reactive({
+  providerId: '',
   name: '',
   baseUrl: '',
   modelName: '',
@@ -23,43 +28,45 @@ const form = reactive({
   temperature: null as number | null,
   maxTokens: null as number | null,
   timeout: null as number | null,
-  extraParams: '',
   isEnabled: true,
   isDefault: false,
 });
 
 const isEdit = computed(() => Boolean(editingId.value));
+const selectedProvider = computed(() => findProvider(form.providerId));
+const formModelOptions = computed(() => {
+  if (!selectedProvider.value) return form.modelName ? [{ id: form.modelName, label: form.modelName }] : [];
+  const options = selectedProvider.value.models.filter((item) => item.id).map((item) => ({ id: item.id, label: item.label }));
+  if (form.modelName && !options.some((item) => item.id === form.modelName)) options.unshift({ id: form.modelName, label: form.modelName });
+  return options;
+});
+
+function providerFor(model: AiModel) {
+  return PROVIDER_PRESETS.find((item) => model.baseUrl === item.baseUrl || model.baseUrl.startsWith(item.baseUrl.replace(/\/v\d+$/i, '')));
+}
 
 async function load() {
   loading.value = true;
   try {
     models.value = await service().list();
     const keys: Record<string, boolean> = {};
+    const nextCatalogs: Record<string, CatalogState> = { ...catalogs.value };
     for (const model of models.value) {
       keys[model.id] = await service().hasApiKey(model.id);
+      if (!nextCatalogs[model.id]) {
+        const preset = providerFor(model);
+        nextCatalogs[model.id] = { models: preset?.models.map((item) => item.id).filter(Boolean) ?? [], message: '', loading: false };
+      }
     }
     hasKey.value = keys;
+    catalogs.value = nextCatalogs;
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '加载模型失败。';
-  } finally {
-    loading.value = false;
-  }
+  } finally { loading.value = false; }
 }
 
 function resetForm() {
-  Object.assign(form, {
-    name: '',
-    baseUrl: '',
-    modelName: '',
-    apiType: 'openai',
-    apiKey: '',
-    temperature: null,
-    maxTokens: null,
-    timeout: null,
-    extraParams: '',
-    isEnabled: true,
-    isDefault: false,
-  });
+  Object.assign(form, { providerId: '', name: '', baseUrl: '', modelName: '', apiType: 'openai', apiKey: '', temperature: null, maxTokens: null, timeout: null, isEnabled: true, isDefault: false });
 }
 
 function openCreate() {
@@ -70,79 +77,90 @@ function openCreate() {
 
 function openEdit(model: AiModel) {
   editingId.value = model.id;
+  const provider = providerFor(model);
   Object.assign(form, {
-    name: model.name,
-    baseUrl: model.baseUrl,
-    modelName: model.modelName,
-    apiType: model.apiType,
-    apiKey: '',
-    temperature: model.temperature,
-    maxTokens: model.maxTokens,
-    timeout: model.timeout,
-    extraParams: model.extraParams ?? '',
-    isEnabled: model.isEnabled === 1,
-    isDefault: model.isDefault === 1,
+    providerId: provider?.id ?? 'custom', name: model.name, baseUrl: model.baseUrl, modelName: model.modelName, apiType: model.apiType, apiKey: '',
+    temperature: model.temperature, maxTokens: model.maxTokens, timeout: model.timeout, isEnabled: model.isEnabled === 1, isDefault: model.isDefault === 1,
   });
   showForm.value = true;
 }
 
+function chooseProvider() {
+  const provider = selectedProvider.value;
+  if (!provider) return;
+  const first = provider.models[0];
+  form.name = provider.name;
+  form.baseUrl = provider.baseUrl;
+  form.apiType = provider.apiType;
+  form.modelName = first?.id ?? '';
+  form.temperature = first?.temperature ?? null;
+  form.maxTokens = first?.maxTokens ?? null;
+  form.timeout = first?.timeout ?? null;
+}
+
+function chooseModel() {
+  const choice = selectedProvider.value?.models.find((item) => item.id === form.modelName);
+  if (!choice) return;
+  form.temperature = choice.temperature ?? form.temperature;
+  form.maxTokens = choice.maxTokens ?? form.maxTokens;
+  form.timeout = choice.timeout ?? form.timeout;
+}
+
 async function save() {
   error.value = '';
+  if (!form.providerId) { error.value = '请先选择模型厂商。'; return; }
+  if (!form.modelName.trim()) { error.value = '请选择具体模型。'; return; }
   saving.value = true;
   try {
-    if (editingId.value) {
-      await service().update(editingId.value, { ...form, apiKey: form.apiKey || undefined });
-    } else {
-      await service().create(form);
-    }
+    const payload = { ...form, apiKey: form.apiKey || undefined };
+    let saved: AiModel;
+    if (editingId.value) saved = (await service().update(editingId.value, payload)) as AiModel;
+    else saved = await service().create(payload);
     showForm.value = false;
     await load();
+    if (hasKey.value[saved.id]) void refreshModels(saved);
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '保存失败。';
-  } finally {
-    saving.value = false;
-  }
+  } finally { saving.value = false; }
+}
+
+async function refreshModels(model: AiModel) {
+  catalogs.value[model.id] = { ...(catalogs.value[model.id] ?? { models: [], message: '' }), loading: true, message: '正在更新模型列表…' };
+  const result = await service().fetchAvailableModels(model.id);
+  catalogs.value[model.id] = { models: result.models, message: result.message, loading: false };
+}
+
+async function changeModelName(model: AiModel, event: Event) {
+  const value = (event.target as HTMLSelectElement).value;
+  try {
+    await service().update(model.id, { modelName: value });
+    await load();
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : '切换模型失败。'; }
 }
 
 async function setDefault(id: string) {
-  try {
-    await service().setDefault(id);
-    await load();
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : '设置默认失败。';
-  }
+  try { await service().setDefault(id); await load(); }
+  catch (cause) { error.value = cause instanceof Error ? cause.message : '设置默认失败。'; }
 }
 
 async function toggleEnabled(model: AiModel) {
-  try {
-    await service().setEnabled(model.id, model.isEnabled !== 1);
-    await load();
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : '切换状态失败。';
-  }
+  try { await service().setEnabled(model.id, model.isEnabled !== 1); await load(); }
+  catch (cause) { error.value = cause instanceof Error ? cause.message : '切换状态失败。'; }
 }
 
 async function removeModel(model: AiModel) {
-  if (!window.confirm(`删除模型「${model.name}」？关联智能体会切回默认模型，密钥也会被清除。`)) {
-    return;
-  }
-  try {
-    await service().remove(model.id);
-    await load();
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : '删除失败。';
-  }
+  if (!window.confirm(`删除模型「${model.name}」？关联智能体会切回默认模型，密钥也会被清除。`)) return;
+  try { await service().remove(model.id); await load(); }
+  catch (cause) { error.value = cause instanceof Error ? cause.message : '删除失败。'; }
 }
 
 async function test(model: AiModel) {
   testingId.value = model.id;
   testResult.value[model.id] = '测试中…';
   try {
-    const result = await service().testConnection(model.id, form.apiKey ? { apiKey: form.apiKey } : undefined);
+    const result = await service().testConnection(model.id);
     testResult.value[model.id] = `${result.latencyMs}ms · ${result.message}`;
-  } finally {
-    testingId.value = null;
-  }
+  } finally { testingId.value = null; }
 }
 
 onMounted(load);
@@ -151,27 +169,31 @@ onMounted(load);
 <template>
   <section class="model-manager">
     <div class="section-heading">
-      <div>
-        <h2>大模型管理</h2>
-        <p>OpenAI 兼容接口；API Key 只写入安全存储，不进入数据库或日志。</p>
-      </div>
-      <button type="button" class="button button-primary small" @click="openCreate">＋ 新增模型</button>
+      <div><h2>大模型管理</h2><p>选择国内常见厂商，填入 API Key 即可使用。</p></div>
+      <button type="button" class="button button-primary small" @click="openCreate">＋ 添加模型</button>
     </div>
 
     <div v-if="error" class="notice error">{{ error }}</div>
     <div v-if="loading" class="empty-card">正在加载模型…</div>
-    <div v-else-if="models.length === 0" class="empty-card">还没有模型。添加一个兼容 OpenAI 的模型后即可开始对话。</div>
+    <div v-else-if="models.length === 0" class="empty-card">还没有模型。点击“添加模型”，选择厂商并填入 API Key。</div>
 
     <div v-else class="model-list">
       <article v-for="model in models" :key="model.id" class="model-row" :class="{ disabled: model.isEnabled !== 1 }">
         <div class="model-main">
           <div class="model-title">
+            <span class="provider-icon" :style="{ background: (providerFor(model)?.color ?? '#4f8cff') + '1c', color: providerFor(model)?.color ?? '#4f8cff' }">{{ providerFor(model)?.icon ?? '🧠' }}</span>
             <strong>{{ model.name }}</strong>
             <span v-if="model.isDefault === 1" class="tag">默认</span>
             <span v-if="model.isEnabled !== 1" class="tag muted">已停用</span>
           </div>
-          <p>{{ model.baseUrl }} · {{ model.modelName }}</p>
-          <span class="key-state">{{ hasKey[model.id] ? 'API Key 已保存' : '未配置 API Key' }}</span>
+          <div class="model-picker-row">
+            <select class="row-model-select" :value="model.modelName" aria-label="切换具体模型" @change="changeModelName(model, $event)">
+              <option v-for="name in [...new Set([model.modelName, ...(catalogs[model.id]?.models ?? [])])]" :key="name" :value="name">{{ name }}</option>
+            </select>
+            <button type="button" class="refresh-button" :disabled="catalogs[model.id]?.loading" @click="refreshModels(model)">{{ catalogs[model.id]?.loading ? '刷新中…' : '刷新模型' }}</button>
+          </div>
+          <p class="catalog-message">{{ catalogs[model.id]?.message || model.baseUrl }}</p>
+          <span class="key-state">{{ hasKey[model.id] ? 'API Key 已安全保存' : '未配置 API Key' }}</span>
           <span v-if="testResult[model.id]" class="test-result">{{ testResult[model.id] }}</span>
         </div>
         <div class="model-actions">
@@ -185,18 +207,42 @@ onMounted(load);
     </div>
 
     <div v-if="showForm" class="modal-mask" @click.self="showForm = false">
-      <form class="modal-card" @submit.prevent="save">
-        <h3>{{ isEdit ? '编辑模型' : '新增模型' }}</h3>
-        <label class="modal-field"><span>显示名称</span><input v-model="form.name" type="text" placeholder="DeepSeek / Qwen" /></label>
-        <label class="modal-field"><span>Base URL</span><input v-model="form.baseUrl" type="text" placeholder="https://api.example.com/v1" /></label>
-        <label class="modal-field"><span>Model Name</span><input v-model="form.modelName" type="text" placeholder="deepseek-chat" /></label>
-        <label class="modal-field"><span>API Key</span><input v-model="form.apiKey" type="password" :placeholder="isEdit ? '留空则保留已保存的密钥' : 'sk-…'" /></label>
-        <div class="modal-grid">
-          <label class="modal-field"><span>Temperature</span><input v-model.number="form.temperature" type="number" min="0" max="2" step="0.1" /></label>
-          <label class="modal-field"><span>Max Tokens</span><input v-model.number="form.maxTokens" type="number" min="1" /></label>
-          <label class="modal-field"><span>超时(ms)</span><input v-model.number="form.timeout" type="number" min="1000" /></label>
-        </div>
-        <label class="modal-field"><span>API 类型</span><input v-model="form.apiType" type="text" /></label>
+      <form class="modal-card model-form-card" @submit.prevent="save">
+        <h3>{{ isEdit ? '编辑模型' : '添加模型' }}</h3>
+        <label class="modal-field">
+          <span>模型厂商</span>
+          <select v-model="form.providerId" @change="chooseProvider">
+            <option value="" disabled>请选择厂商</option>
+            <option v-for="provider in PROVIDER_PRESETS" :key="provider.id" :value="provider.id">{{ provider.icon }} {{ provider.name }}</option>
+            <option value="custom">自定义 OpenAI 兼容接口</option>
+          </select>
+        </label>
+        <p v-if="selectedProvider" class="provider-desc">{{ selectedProvider.description }} · {{ selectedProvider.baseUrl }}</p>
+        <label class="modal-field">
+          <span>具体模型</span>
+          <select v-if="selectedProvider" v-model="form.modelName" @change="chooseModel">
+            <option value="" disabled>{{ selectedProvider.id === 'doubao' ? '请填写接入点 ID' : '请选择模型' }}</option>
+            <option v-for="choice in formModelOptions" :key="choice.id" :value="choice.id">{{ choice.label }} · {{ choice.id }}</option>
+          </select>
+          <input v-else v-model="form.modelName" type="text" placeholder="请输入模型名称或接入点 ID" />
+        </label>
+        <label class="modal-field">
+          <span>API Key</span>
+          <input v-model="form.apiKey" type="password" :placeholder="isEdit ? '留空则保留已保存的密钥' : '只需填入 API Key'" />
+        </label>
+        <details class="advanced-box" :open="form.providerId === 'custom'">
+          <summary>高级设置（选择厂商后已自动填好）</summary>
+          <label v-if="form.providerId === 'custom'" class="modal-field"><span>显示名称</span><input v-model="form.name" type="text" /></label>
+          <label v-if="form.providerId === 'custom' || !form.modelName" class="modal-field"><span>模型名称 / 接入点 ID</span><input v-model="form.modelName" type="text" /></label>
+          <label v-if="form.providerId === 'custom'" class="modal-field"><span>Base URL</span><input v-model="form.baseUrl" type="text" /></label>
+          <label v-if="form.providerId === 'custom'" class="modal-field"><span>API 类型</span><input v-model="form.apiType" type="text" /></label>
+          <div class="vertical-fields">
+            <label class="modal-field"><span>Temperature</span><input v-model.number="form.temperature" type="number" min="0" max="2" step="0.1" /></label>
+            <label class="modal-field"><span>Max Tokens</span><input v-model.number="form.maxTokens" type="number" min="1" /></label>
+            <label class="modal-field"><span>超时(ms)</span><input v-model.number="form.timeout" type="number" min="1000" /></label>
+          </div>
+        </details>
+        <div v-if="error" class="notice error">{{ error }}</div>
         <div class="modal-actions">
           <button type="button" class="button button-secondary" :disabled="saving" @click="showForm = false">取消</button>
           <button type="submit" class="button button-primary" :disabled="saving">{{ saving ? '保存中…' : '保存' }}</button>
@@ -208,35 +254,43 @@ onMounted(load);
 
 <style scoped>
 .section-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 13px; }
-.section-heading h2 { margin: 0 0 3px; color: var(--color-navy); font-size: 18px; }
-.section-heading p { margin: 0; color: var(--color-muted); font-size: 12px; line-height: 1.55; }
+.section-heading h2 { margin: 0 0 3px; color: var(--color-ink); font-size: 18px; }
+.section-heading p { margin: 0; color: var(--color-muted); font-size: 12px; }
 .button { border: 1px solid transparent; border-radius: 10px; padding: 9px 15px; cursor: pointer; }
 .button.small { padding: 7px 11px; font-size: 12px; }
-.button:disabled { opacity: 0.6; cursor: not-allowed; }
-.button-primary { background: var(--color-brand); color: #fff; }
-.button-secondary { border-color: var(--color-line); background: #fff; color: var(--color-ink); }
+.button:disabled { opacity: .6; cursor: not-allowed; }
+.button-primary { background: var(--accent); color: #fff; }
+.button-secondary { border: 1px solid var(--color-line); background: #fff; color: var(--color-ink); }
 .notice { margin-bottom: 10px; padding: 8px 10px; border-radius: 8px; font-size: 12px; }
 .notice.error { background: #fff3f2; color: #b42318; }
 .empty-card { padding: 24px 16px; border: 1px dashed var(--color-line); border-radius: 12px; color: var(--color-muted); text-align: center; font-size: 13px; }
-.model-list { display: flex; flex-direction: column; gap: 9px; }
-.model-row { display: flex; justify-content: space-between; gap: 10px; padding: 12px; border: 1px solid var(--color-line); border-radius: 12px; background: #fff; }
-.model-row.disabled { opacity: 0.68; }
-.model-main { min-width: 0; }
+.model-list { display: flex; flex-direction: column; }
+.model-row { display: flex; justify-content: space-between; gap: 10px; padding: 13px 4px; border-bottom: 1px solid var(--color-line); }
+.model-row.disabled { opacity: .65; }
+.model-main { flex: 1; min-width: 0; }
 .model-title { display: flex; align-items: center; gap: 7px; }
-.model-title strong { color: var(--color-navy); }
-.model-main p { margin: 4px 0 0; color: var(--color-muted); font-size: 12px; }
-.tag { padding: 1px 6px; border-radius: 999px; background: #e8f3f1; color: var(--color-brand); font-size: 10px; }
-.tag.muted { background: #e9edf1; color: var(--color-muted); }
-.key-state { display: inline-block; margin-top: 6px; color: var(--color-brand); font-size: 11px; }
-.test-result { display: block; margin-top: 4px; color: var(--color-muted); font-size: 11px; }
-.model-actions { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 2px; justify-content: flex-end; }
-.text-action { border: 0; background: none; color: var(--color-brand); font-size: 12px; cursor: pointer; }
+.provider-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; font-size: 15px; font-weight: 700; }
+.model-title strong { color: var(--color-ink); font-size: 15px; }
+.tag { padding: 1px 6px; border-radius: 999px; background: rgba(79,140,255,.14); color: var(--accent); font-size: 10px; }
+.tag.muted { background: rgba(148,163,184,.18); color: var(--color-muted); }
+.model-picker-row { display: flex; gap: 7px; margin-top: 8px; }
+.row-model-select { flex: 1; min-width: 0; border: 1px solid var(--color-line); border-radius: 10px; padding: 7px 8px; background: transparent; color: var(--color-ink); font-size: 12px; }
+.refresh-button { border: 1px solid var(--color-line); border-radius: 10px; padding: 6px 9px; background: transparent; color: var(--accent); font-size: 11px; cursor: pointer; }
+.catalog-message { margin: 5px 0 0; color: var(--color-muted); font-size: 10.5px; }
+.key-state { display: inline-block; margin-top: 5px; color: var(--accent); font-size: 11px; }
+.test-result { display: block; margin-top: 3px; color: var(--color-muted); font-size: 11px; }
+.model-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: flex-start; gap: 2px; max-width: 120px; }
+.text-action { border: 0; background: none; color: var(--accent); font-size: 12px; cursor: pointer; }
 .text-action.danger { color: #b42318; }
-.modal-mask { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 18px; background: rgb(16 24 40 / 45%); }
-.modal-card { width: min(100%, 430px); max-height: 88vh; overflow-y: auto; padding: 18px; border-radius: 16px; background: #fff; }
-.modal-card h3 { margin: 0 0 13px; color: var(--color-navy); }
-.modal-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 11px; font-size: 12px; font-weight: 600; }
-.modal-field input { width: 100%; border: 1px solid var(--color-line); border-radius: 9px; padding: 9px 10px; font: inherit; font-weight: 400; }
-.modal-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
-.modal-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 4px; }
+.modal-mask { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 16px; background: rgba(30,41,59,.32); backdrop-filter: blur(8px); }
+.modal-card { width: min(100%, 440px); max-height: 90vh; overflow-y: auto; padding: 20px; border-radius: 22px; background: #fff; box-shadow: 0 24px 60px rgba(20,35,70,.25); }
+.modal-card h3 { margin: 0 0 15px; color: var(--color-ink); font-size: 19px; }
+.modal-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 13px; color: var(--color-ink); font-size: 13px; font-weight: 600; }
+.modal-field input, .modal-field select { width: 100%; border: 1px solid var(--color-line); border-radius: 10px; padding: 10px 11px; background: #fff; color: var(--color-ink); font: inherit; font-weight: 400; }
+.provider-desc { margin: -8px 0 13px; color: var(--color-muted); font-size: 11px; line-height: 1.5; }
+.advanced-box { margin: 4px 0 14px; padding: 10px 12px; border: 1px solid var(--color-line); border-radius: 12px; }
+.advanced-box summary { color: var(--color-muted); font-size: 12px; cursor: pointer; }
+.advanced-box[open] summary { margin-bottom: 12px; }
+.vertical-fields { display: flex; flex-direction: column; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 9px; }
 </style>

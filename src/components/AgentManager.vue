@@ -204,14 +204,6 @@ onMounted(load);
           <label class="modal-field"><span>Max Tokens</span><input v-model.number="form.maxTokens" type="number" min="1" /></label>
           <label class="modal-field"><span>超时(ms)</span><input v-model.number="form.timeout" type="number" min="1000" /></label>
         </div>
-        <div class="tool-permissions">
-          <span class="field-label">工具权限</span>
-          <label v-for="tool in toolDefinitions" :key="tool.name" class="check-line">
-            <input v-model="form.allowed" type="checkbox" :value="tool.name" />
-            <span>{{ tool.name }}</span>
-            <small v-if="tool.requiresConfirmation">需确认</small>
-          </label>
-        </div>
         <label class="check-line"><input v-model="form.isEnabled" type="checkbox" /><span>启用</span></label>
         <label class="check-line"><input v-model="form.autoRouteEnabled" type="checkbox" /><span>允许自动路由</span></label>
         <div class="modal-actions">

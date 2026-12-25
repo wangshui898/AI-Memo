@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue';
+import { useRouter } from 'vue-router';
 import AppearancePanel from '@/components/AppearancePanel.vue';
 import AgentManager from '@/components/AgentManager.vue';
 import AvatarSettings from '@/components/AvatarSettings.vue';
@@ -8,6 +9,7 @@ import ModelManager from '@/components/ModelManager.vue';
 import PromptSettings from '@/components/PromptSettings.vue';
 
 type Section = 'avatar' | 'categories' | 'style' | 'icon' | 'webdav' | 'backup' | 'models' | 'agents' | 'prompts';
+const router = useRouter();
 const activeSection = ref<Section | null>(null);
 
 const rows: Array<{ id: Section; icon: string; title: string; desc: string }> = [
@@ -29,6 +31,7 @@ function openRow(row: typeof rows[number]) {
 
 <template>
   <section class="page settings-page">
+    <button type="button" class="home-button" aria-label="回到主页" @click="router.push({ name: 'memo' })">⌂</button>
     <template v-if="!activeSection">
       <h1 class="settings-title">设置</h1>
       <div class="settings-list">
@@ -58,7 +61,8 @@ function openRow(row: typeof rows[number]) {
 </template>
 
 <style scoped>
-.settings-page { padding-top: 16px; padding-bottom: calc(108px + var(--safe-bottom)); }
+.settings-page { position: relative; padding-top: 16px; padding-bottom: calc(108px + var(--safe-bottom)); }
+.home-button { position: absolute; top: 12px; right: 16px; z-index: 5; width: 38px; height: 38px; border: 0; border-radius: 12px; background: transparent; color: var(--color-ink); font-size: 25px; cursor: pointer; }
 .settings-title { margin: 0 0 18px; color: var(--color-ink); font-size: 27px; letter-spacing: .5px; }
 .settings-list { display: flex; flex-direction: column; }
 .setting-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 68px; padding: 13px 4px; border: 0; border-bottom: 1px solid var(--color-line); background: transparent; color: inherit; text-align: left; cursor: pointer; }
@@ -68,7 +72,8 @@ function openRow(row: typeof rows[number]) {
 .row-text small { overflow: hidden; color: var(--color-muted); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
 .chevron { color: var(--color-muted); font-size: 25px; font-weight: 300; }
 .section-header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-.section-header .settings-title { margin: 0; font-size: 22px; }
+.section-header .home-button { position: absolute; top: 12px; right: 16px; z-index: 5; width: 38px; height: 38px; border: 0; border-radius: 12px; background: transparent; color: var(--color-ink); font-size: 25px; cursor: pointer; }
+.settings-title { margin: 0; font-size: 22px; }
 .back-button { width: 38px; height: 38px; border: 0; border-radius: 10px; background: transparent; color: var(--color-ink); font-size: 30px; line-height: 1; cursor: pointer; }
 .section-content { padding: 0; background: transparent; }
 :deep(.model-row), :deep(.agent-row), :deep(.category-row), :deep(.prompt-row), :deep(.order-row), :deep(.upload-row) { background: transparent !important; box-shadow: none !important; border: 0 !important; border-bottom: 1px solid var(--color-line) !important; border-radius: 0 !important; backdrop-filter: none !important; }

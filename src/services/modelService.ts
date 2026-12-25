@@ -3,6 +3,7 @@ import type { AiModel } from '@/types/models';
 import type { SqliteDriver } from '@/database';
 import { getSecret, removeSecret, setSecret } from '@/security';
 import { createId } from '@/utils/id';
+import { PROVIDER_PRESETS } from '@/constants/modelPresets';
 
 export interface ModelInput {
   name: string;
@@ -193,6 +194,33 @@ export class DefaultModelService {
     return Boolean(await getSecret(this.apiKeyName(id)));
   }
 
+  async fetchAvailableModels(id: string): Promise<{ models: string[]; source: 'remote' | 'preset'; message: string }> {
+    const model = await this.findById(id);
+    if (!model) {
+      return { models: [], source: 'preset', message: '模型不存在。' };
+    }
+    const preset = PROVIDER_PRESETS.find((item) => model.baseUrl.startsWith(item.baseUrl.replace(/\/.*$/, '')) || item.baseUrl === model.baseUrl);
+    const presetModels = preset?.models.map((item) => item.id).filter(Boolean) ?? [];
+    const apiKey = await getSecret(this.apiKeyName(id));
+    if (!apiKey) {
+      return { models: presetModels, source: 'preset', message: '未配置 API Key，显示预制模型列表。' };
+    }
+    const endpoint = /\/v\d+$/i.test(model.baseUrl) ? `${model.baseUrl}/models` : `${model.baseUrl}/v1/models`;
+    try {
+      const response = await fetch(endpoint, { headers: { Authorization: `Bearer ${apiKey}` } });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const data = (await response.json()) as { data?: Array<{ id?: string }> };
+      const remote = (data.data ?? []).map((item) => item.id).filter((item): item is string => Boolean(item));
+      if (!remote.length) {
+        throw new Error('厂商未返回模型列表');
+      }
+      return { models: [...new Set([...remote, ...presetModels])], source: 'remote', message: `已从厂商更新 ${remote.length} 个模型。` };
+    } catch (error) {
+      return { models: presetModels, source: 'preset', message: `在线更新失败，已使用预制列表：${error instanceof Error ? error.message : '网络错误'}` };
+    }
+  }
   async testConnection(id: string, override?: { apiKey?: string }): Promise<ConnectionTestResult> {
     const model = await this.findById(id);
     if (!model) {
