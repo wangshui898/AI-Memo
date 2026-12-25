@@ -63,27 +63,12 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          KEYSTORE_BASE64="${KEYSTORE_BASE64#KEYSTORE_BASE64=}"
-          KEYSTORE_PASSWORD="${KEYSTORE_PASSWORD#KEYSTORE_PASSWORD=}"
-          KEY_ALIAS="${KEY_ALIAS#KEY_ALIAS=}"
-          KEY_PASSWORD="${KEY_PASSWORD#KEY_PASSWORD=}"
-          KEYSTORE_BASE64="$(printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n\t ')"
-          KEYSTORE_PASSWORD="$(printf '%s' "$KEYSTORE_PASSWORD" | tr -d '\r\n')"
-          KEY_ALIAS="$(printf '%s' "$KEY_ALIAS" | tr -d '\r\n')"
-          KEY_PASSWORD="$(printf '%s' "$KEY_PASSWORD" | tr -d '\r\n')"
-
           if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
             echo "::error::Release 构建缺少签名信息，请先运行 generate-keystore 工作流，或手动配置 KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD"
             exit 1
           fi
 
-          if ! printf '%s' "$KEYSTORE_BASE64" | grep -Eq '^[A-Za-z0-9+/]+={0,2}$'; then
-            BAD_CHARS="$(printf '%s' "$KEYSTORE_BASE64" | tr -d 'A-Za-z0-9+/=' | wc -c)"
-            echo "::error::KEYSTORE_BASE64 不是有效的 Base64（长度 ${#KEYSTORE_BASE64}，非法字符数 $BAD_CHARS）。请重新运行 generate-keystore，并复制 KEYSTORE_BASE64.txt 的完整内容。"
-            exit 1
-          fi
-
-          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/aimemo-release.jks"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/aimemo-release.jks"
           echo "KEYSTORE_PATH=$RUNNER_TEMP/aimemo-release.jks" >> "$GITHUB_ENV"
           echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
           echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
