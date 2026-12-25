@@ -9,19 +9,29 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 @CapacitorPlugin(name = "DynamicIcon")
 public class DynamicIconPlugin extends Plugin {
-    private static final String DEFAULT_ALIAS = "top.wangshui898.aimemo.MainActivityDefault";
-    private static final String ALT_ALIAS = "top.wangshui898.aimemo.MainActivityAlt";
+    private final Map<String, String> aliases = new LinkedHashMap<String, String>() {{
+        put("default", "top.wangshui898.aimemo.MainActivityDefault");
+        put("navy", "top.wangshui898.aimemo.MainActivityAlt");
+        put("ocean", "top.wangshui898.aimemo.MainActivityIconOcean");
+        put("mint", "top.wangshui898.aimemo.MainActivityIconMint");
+        put("violet", "top.wangshui898.aimemo.MainActivityIconViolet");
+        put("sunset", "top.wangshui898.aimemo.MainActivityIconSunset");
+    }};
 
     @PluginMethod
     public void setIcon(PluginCall call) {
         String style = call.getString("style", "default");
-        boolean useAlt = "alt".equals(style);
-        setAlias(DEFAULT_ALIAS, !useAlt);
-        setAlias(ALT_ALIAS, useAlt);
+        if (!aliases.containsKey(style)) style = "default";
+        for (Map.Entry<String, String> entry : aliases.entrySet()) {
+            setAlias(entry.getValue(), entry.getKey().equals(style));
+        }
         JSObject result = new JSObject();
-        result.put("style", useAlt ? "alt" : "default");
+        result.put("style", style);
         call.resolve(result);
     }
 

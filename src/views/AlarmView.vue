@@ -1,11 +1,18 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+import TopBar from '@/components/TopBar.vue';
 import { getServiceRegistry } from '@/services/runtime';
 import { reminderBridge } from '@/native/reminderBridge';
 import type { ReminderListItem } from '@/services';
 import { formatDateTime } from '@/utils/format';
 
 const reminders = ref<ReminderListItem[]>([]);
+const search = ref('');
+const visibleReminders = computed(() => {
+  const keyword = search.value.trim().toLowerCase();
+  if (!keyword) return reminders.value;
+  return reminders.value.filter((item) => item.title.toLowerCase().includes(keyword));
+});
 const loading = ref(true);
 const error = ref('');
 const permission = ref({ notification: true, exactAlarm: true, batteryOptimization: true });
@@ -37,18 +44,19 @@ onMounted(load);
 
 <template>
   <section class="page alarm-page">
+    <TopBar v-model="search" placeholder="搜索闹钟" />
     <div v-if="error" class="alarm-banner glass-surface">{{ error }}</div>
     <button v-if="!permission.notification || !permission.exactAlarm || !permission.batteryOptimization" type="button" class="permission-hint glass-surface" @click="requestPermissions">
       <span>部分提醒权限未开启，点击前往设置</span><span>›</span>
     </button>
 
     <div v-if="loading" class="alarm-empty glass-surface">正在加载提醒…</div>
-    <div v-else-if="reminders.length === 0" class="alarm-empty glass-surface">
+    <div v-else-if="visibleReminders.length === 0" class="alarm-empty glass-surface">
       <div>⏰</div>
       <p>还没有设置提醒</p>
     </div>
     <div v-else class="alarm-list">
-      <article v-for="item in reminders" :key="item.id" class="alarm-row glass-surface" :class="item.status">
+      <article v-for="item in visibleReminders" :key="item.id" class="alarm-row glass-surface" :class="item.status">
         <div class="alarm-icon">⏰</div>
         <div class="alarm-main">
           <strong>{{ item.title }}</strong>

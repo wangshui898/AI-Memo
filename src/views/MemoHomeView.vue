@@ -2,6 +2,7 @@
 import { computed, onMounted } from 'vue';
 import CategoryNav from '@/components/CategoryNav.vue';
 import MemoCard from '@/components/MemoCard.vue';
+import TopBar from '@/components/TopBar.vue';
 import { useAppStore } from '@/stores/app';
 import { useMemoStore } from '@/stores/memo';
 import { usePreferencesStore } from '@/stores/preferences';
@@ -35,9 +36,6 @@ const emptyText = computed(() => {
   return '还没有备忘录，点击右下角按钮记下第一件事。';
 });
 
-function onSearch(event: Event) {
-  void memoStore.setSearch((event.target as HTMLInputElement).value);
-}
 
 onMounted(() => {
   void memoStore.initialize();
@@ -46,11 +44,7 @@ onMounted(() => {
 
 <template>
   <section class="page memo-home">
-    <div class="search-box glass-surface">
-      <span class="search-icon" aria-hidden="true">⌕</span>
-      <input :value="memoStore.search" type="search" placeholder="搜索标题、正文或分类" aria-label="搜索备忘录" @input="onSearch" />
-      <button v-if="memoStore.search" type="button" class="clear-search" aria-label="清空搜索" @click="memoStore.setSearch('')">×</button>
-    </div>
+    <TopBar :model-value="memoStore.search" placeholder="搜索标题、正文或分类" @update:model-value="memoStore.setSearch" />
 
     <CategoryNav :categories="visibleCategories" :selected="appStore.categoryFilter" @select="memoStore.setFilter" />
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ClassificationCard from '@/components/ClassificationCard.vue';
+import TopBar from '@/components/TopBar.vue';
 import { computed, onMounted, ref } from 'vue';
 import { useAssistantStore } from '@/stores/assistant';
 import { speechBridge } from '@/native/speechBridge';
@@ -8,6 +9,12 @@ const store = useAssistantStore();
 const draft = ref('');
 const listening = ref(false);
 const speechError = ref('');
+const searchQuery = ref('');
+const visibleMessages = computed(() => {
+  const keyword = searchQuery.value.trim().toLowerCase();
+  if (!keyword) return store.messages;
+  return store.messages.filter((message) => message.content.toLowerCase().includes(keyword));
+});
 const inputMode = ref<'voice' | 'keyboard'>('voice');
 const canSend = computed(() => draft.value.trim().length > 0 && !store.streaming);
 
@@ -52,6 +59,7 @@ onMounted(() => {
 
 <template>
   <section class="page assistant-page">
+    <TopBar v-model="searchQuery" placeholder="搜索对话" />
     <header class="assistant-header">
       <div class="assistant-title-row">
         <h1 class="page-title">AI 助手</h1>
@@ -66,11 +74,11 @@ onMounted(() => {
     <div v-if="store.error" class="error-banner glass-surface">{{ store.error }}</div>
 
     <div class="message-list" aria-live="polite">
-      <div v-if="store.messages.length === 0" class="empty-chat glass-surface">
+      <div v-if="visibleMessages.length === 0" class="empty-chat glass-surface">
         <div class="empty-icon">💬</div>
         <p>像微信聊天一样，直接说或输入你想记录的事。</p>
       </div>
-      <div v-for="message in store.messages" :key="message.id" class="message-line" :class="message.role">
+      <div v-for="message in visibleMessages" :key="message.id" class="message-line" :class="message.role">
         <div v-if="message.role === 'assistant'" class="mini-avatar">AI</div>
         <div class="bubble">
           <div class="message-content">{{ message.content || '…' }}</div>

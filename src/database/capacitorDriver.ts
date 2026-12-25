@@ -21,7 +21,7 @@ export class CapacitorDriver implements SqliteDriver {
       ? await this.connection.retrieveConnection(this.databaseName, false)
       : await this.connection.createConnection(this.databaseName, false, 'no-encryption', 1, false);
     await db.open();
-    await db.execute('PRAGMA foreign_keys = ON');
+    await db.execute('PRAGMA foreign_keys = ON', false);
     this.db = db;
   }
 
@@ -46,11 +46,12 @@ export class CapacitorDriver implements SqliteDriver {
 
   async transaction<T>(operation: (executor: TransactionExecutor) => Promise<T>): Promise<T> {
     const db = this.requireDb();
-    await db.execute('BEGIN IMMEDIATE TRANSACTION');
+    await db.beginTransaction();
     try {
       const result = await operation({
         execute: async (statement, params) => {
-          const run = await db.run(statement, params ?? []);
+          // 已在显式事务内，禁止插件再自动包一层事务
+          const run = await db.run(statement, params ?? [], false);
           return { rows: [], changes: run.changes?.changes ?? 0 };
         },
         query: async <T>(statement: string, params?: QueryParams): Promise<T[]> => {
@@ -58,10 +59,14 @@ export class CapacitorDriver implements SqliteDriver {
           return (rows.values ?? []) as T[];
         },
       });
-      await db.execute('COMMIT');
+      await db.commitTransaction();
       return result;
     } catch (error) {
-      await db.execute('ROLLBACK');
+      try {
+        await db.rollbackTransaction();
+      } catch {
+        // 保留原始异常
+      }
       throw error;
     }
   }

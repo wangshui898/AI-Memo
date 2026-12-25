@@ -21,7 +21,7 @@ const DEFAULTS: PersistedPreferences = {
   navOrder: ['memo', 'assistant', 'alarm', 'notes'],
   hiddenNav: [],
   onboardingDone: false,
-  avatar: '',
+  avatar: 'preset:cat',
   categoryOrder: [],
   hiddenCategories: [],
 };

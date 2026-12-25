@@ -45,7 +45,7 @@
 
 主要目录：`src/database` 存放迁移、驱动与 Repository，`src/services` 存放业务写入通道，`src/views` 与 `src/components` 存放页面和导航，`android` 为 Capacitor 生成的 Android 工程，`.github/workflows` 存放构建流水线。
 
-当前可用功能：毛玻璃界面、搜索置顶与可配置分类导航的备忘录首页、微信式语音优先 AI 对话、横向提醒卡片、便签与头像入口、横向条目设置页、模型/智能体/提示词/分类配置、智能分类确认、撤销、原生提醒、备份加密、WebDAV、主题导航与首次引导。\n\n发布流程只构建签名 Release：先在 GitHub 上运行 `generate-keystore` 工作流，下载生成的 JKS 与四个值，手动填到仓库 Actions Secrets，之后推送 `main` 或手动触发 `android-build` 工作流即可下载 APK。
+当前可用功能：毛玻璃界面、四页统一矮搜索条+小头像、搜索置顶与可配置分类导航的备忘录首页、微信式语音优先 AI 对话、横向提醒卡片、便签、12 个系统头像与相册头像、系统设置式纵向列表、模型/智能体/提示词/分类配置、六套 APP 图标、智能分类确认、撤销、原生提醒、备份加密、WebDAV、主题导航与首次引导。\n\n发布流程只构建签名 Release：先在 GitHub 上运行 `generate-keystore` 工作流，下载生成的 JKS 与四个值，手动填到仓库 Actions Secrets，之后推送 `main` 或手动触发 `android-build` 工作流即可下载 APK。
 
 ## 当前里程碑
 
