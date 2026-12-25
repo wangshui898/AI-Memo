@@ -65,9 +65,7 @@ onMounted(() => {
         <h1 class="page-title">AI 助手</h1>
         <button type="button" class="new-chat" @click="store.clearConversation">新对话</button>
       </div>
-      <select v-model="store.agentId" class="agent-select glass-surface" aria-label="选择智能体" @change="store.selectAgent(store.agentId)">
-        <option v-for="agent in store.agents" :key="agent.id" :value="agent.id">{{ agent.icon }} {{ agent.name }}</option>
-      </select>
+
       <p v-if="store.routedAgentName" class="route-state">已路由到「{{ store.routedAgentName }}」</p>
     </header>
 

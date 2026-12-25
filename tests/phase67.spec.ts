@@ -1,4 +1,20 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';import { createServices } from '@/services';import { createTestDatabase, type SqlJsDriver } from './helpers/sqlJsTestDb';import type { DatabaseManager } from '@/database';describe('phase 6 and 7 core services', () => {  let manager: DatabaseManager;  let driver: SqlJsDriver;  let services: ReturnType<typeof createServices>;  beforeEach(async () => {    const setup = await createTestDatabase();    manager = setup.manager;    driver = setup.driver;    services = createServices(driver);  });  afterEach(async () => {    await manager.close();  });  it('creates, lists and removes quick notes', async () => {
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';import { createServices } from '@/services';import { createTestDatabase, type SqlJsDriver } from './helpers/sqlJsTestDb';import type { DatabaseManager } from '@/database';describe('phase 6 and 7 core services', () => {  let manager: DatabaseManager;  let driver: SqlJsDriver;  let services: ReturnType<typeof createServices>;  beforeEach(async () => {    const setup = await createTestDatabase();    manager = setup.manager;    driver = setup.driver;    services = createServices(driver);  });  afterEach(async () => {    await manager.close();  });  it('aggregates usage statistics for a selected time range', async () => {
+    const start = Date.now() - 60_000;
+    const active = await services.memo.create({ title: '未完成事项' });
+    const done = await services.memo.create({ title: '已完成事项' });
+    await services.memo.complete(done.id);
+    await services.quickNotes.create('统计便签', '内容');
+    await services.statistics.recordModelRequests('deepseek', 'DeepSeek', 3);
+    await services.statistics.recordAgentRoute('general', '全能备忘录助手', Date.now(), 2);
+    const report = await services.statistics.report(start, Date.now() + 60_000);
+    expect(report.memosCreated).toBe(2);
+    expect(report.memosCompleted.map((item) => item.id)).toContain(done.id);
+    expect(report.memosPending.map((item) => item.id)).toContain(active.id);
+    expect(report.notesCreated).toHaveLength(1);
+    expect(report.modelRequests[0]).toEqual({ name: 'DeepSeek', count: 3 });
+    expect(report.agentRoutes[0]).toEqual({ name: '全能备忘录助手', count: 2 });
+  });
+  it('creates, lists and removes quick notes', async () => {
     const note = await services.quickNotes.create('灵感', '做一个漂亮的毛玻璃备忘录');
     expect(note.title).toBe('灵感');
     expect(await services.quickNotes.list()).toHaveLength(1);

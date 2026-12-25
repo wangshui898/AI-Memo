@@ -193,4 +193,20 @@ export const migrations: DatabaseMigration[] = [
       `CREATE INDEX IF NOT EXISTS idx_quick_notes_created ON quick_notes (created_at DESC)`,
     ],
   },
+  {
+    version: 4,
+    statements: [
+      `CREATE TABLE IF NOT EXISTS usage_events (
+        id TEXT PRIMARY KEY,
+        event_type TEXT NOT NULL CHECK (event_type IN ('model_request', 'agent_route')),
+        model_id TEXT,
+        model_name TEXT,
+        agent_id TEXT,
+        agent_name TEXT,
+        amount INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_usage_events_type_time ON usage_events (event_type, created_at)`,
+    ],
+  },
 ];

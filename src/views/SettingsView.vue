@@ -6,9 +6,11 @@ import AgentManager from '@/components/AgentManager.vue';
 import AvatarSettings from '@/components/AvatarSettings.vue';
 import CategoryManager from '@/components/CategoryManager.vue';
 import ModelManager from '@/components/ModelManager.vue';
+import PermissionSettings from '@/components/PermissionSettings.vue';
 import PromptSettings from '@/components/PromptSettings.vue';
+import StatisticsPanel from '@/components/StatisticsPanel.vue';
 
-type Section = 'avatar' | 'categories' | 'style' | 'icon' | 'webdav' | 'backup' | 'models' | 'agents' | 'prompts';
+type Section = 'avatar' | 'categories' | 'style' | 'icon' | 'webdav' | 'backup' | 'models' | 'agents' | 'prompts' | 'statistics' | 'permissions';
 const router = useRouter();
 const activeSection = ref<Section | null>(null);
 
@@ -22,6 +24,8 @@ const rows: Array<{ id: Section; icon: string; title: string; desc: string }> = 
   { id: 'models', icon: '🧠', title: '大模型配置', desc: '添加模型、连接测试、默认模型' },
   { id: 'agents', icon: '🤖', title: '智能体配置', desc: '选择模型、工具权限与预设智能体' },
   { id: 'prompts', icon: '✍️', title: '提示词配置', desc: '修改每个智能体的提示词或恢复预制提示词' },
+  { id: 'statistics', icon: '📊', title: '统计功能', desc: '按时间统计备忘录、便签、提醒、模型请求和智能体路由' },
+  { id: 'permissions', icon: '🛡️', title: '权限检查', desc: '检查通知、精确闹钟、后台与麦克风权限' },
 ];
 
 function openRow(row: typeof rows[number]) {
@@ -54,6 +58,8 @@ function openRow(row: typeof rows[number]) {
         <ModelManager v-else-if="activeSection === 'models'" />
         <AgentManager v-else-if="activeSection === 'agents'" />
         <PromptSettings v-else-if="activeSection === 'prompts'" />
+        <StatisticsPanel v-else-if="activeSection === 'statistics'" />
+        <PermissionSettings v-else-if="activeSection === 'permissions'" />
         <AppearancePanel v-else :section="activeSection" />
       </div>
     </template>

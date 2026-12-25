@@ -113,6 +113,7 @@ export class DefaultReminderService {
       notification: await reminderBridge.hasNotificationPermission(),
       exactAlarm: await reminderBridge.hasExactAlarmPermission(),
       batteryOptimization: await reminderBridge.isIgnoringBatteryOptimizations(),
+      microphone: await reminderBridge.hasMicrophonePermission(),
     };
   }
 }

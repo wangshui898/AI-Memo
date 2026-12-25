@@ -48,6 +48,9 @@ export class ChatService {
     if (!agent || agent.isEnabled !== 1) {
       throw new Error('当前智能体不可用。');
     }
+    if (!input.confirmations || Object.keys(input.confirmations).length === 0) {
+      await services.statistics.recordAgentRoute(agent.id, agent.name);
+    }
     const model = await this.resolveModel(agent, input.modelId);
     const apiKey = await getSecret(`model_api_key:${model.id}`);
     if (!apiKey) {
@@ -75,6 +78,7 @@ export class ChatService {
       input.onEvent,
       input.signal,
     );
+    await services.statistics.recordModelRequests(model.id, model.name, result.iterations);
     return { agent, model, result };
   }
 

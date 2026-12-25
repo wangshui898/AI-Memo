@@ -11,6 +11,7 @@ import { DefaultPromptService } from './promptService';
 import { DefaultQuickNoteService } from './quickNoteService';
 import { DefaultReminderService } from './reminderService';
 import { DefaultSettingsService } from './settingsService';
+import { DefaultStatisticsService } from './statisticsService';
 import { DefaultWebdavService } from './webdavService';
 import type { CategoryService, MemoService } from './contracts';
 
@@ -23,6 +24,7 @@ export interface ServiceRegistry {
   classification: DefaultClassificationService;
   backup: DefaultBackupService;
   webdav: DefaultWebdavService;
+  statistics: DefaultStatisticsService;
   models: DefaultModelService;
   agents: DefaultAgentService;
   prompts: DefaultPromptService;
@@ -41,6 +43,7 @@ export function createServices(driver: SqliteDriver): ServiceRegistry {
     classification: new DefaultClassificationService(driver),
     backup: new DefaultBackupService(driver),
     webdav: new DefaultWebdavService(driver),
+    statistics: new DefaultStatisticsService(driver),
     models: new DefaultModelService(driver),
     agents: new DefaultAgentService(driver),
     prompts: new DefaultPromptService(driver),
@@ -61,6 +64,7 @@ export { DefaultPromptService } from './promptService';
 export { DefaultQuickNoteService, type QuickNote } from './quickNoteService';
 export { DefaultReminderService, type ReminderListItem } from './reminderService';
 export { DefaultSettingsService } from './settingsService';
+export { DefaultStatisticsService, type StatisticsReport, type UsageCount } from './statisticsService';
 export { DefaultWebdavService, type WebdavConfig } from './webdavService';
 export { ChatService, type ChatReply, type SendMessageInput } from './chatService';
 export type {

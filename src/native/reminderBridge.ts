@@ -17,6 +17,8 @@ interface NativeReminderPlugin {
   requestNotificationPermission(): Promise<void>;
   isIgnoringBatteryOptimizations(): Promise<{ value: boolean }>;
   requestIgnoreBatteryOptimizations(): Promise<void>;
+  hasMicrophonePermission(): Promise<{ value: boolean }>;
+  requestMicrophonePermission(): Promise<void>;
   getTriggered(): Promise<{ ids: string[] }>;
   clearTriggered(): Promise<void>;
 }
@@ -59,6 +61,12 @@ export const reminderBridge = {
     if (this.isNative) {
       await native.requestIgnoreBatteryOptimizations();
     }
+  },
+  async hasMicrophonePermission(): Promise<boolean> {
+    return this.isNative ? (await native.hasMicrophonePermission()).value : true;
+  },
+  async requestMicrophonePermission(): Promise<void> {
+    if (this.isNative) await native.requestMicrophonePermission();
   },
   async getTriggered(): Promise<string[]> {
     return this.isNative ? (await native.getTriggered()).ids : [];
