@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { getServiceRegistry } from '@/services/runtime';
+import { setBackHandler } from '@/utils/backHandler';
 import { useMemoStore } from '@/stores/memo';
 import type { Category } from '@/types/models';
 
@@ -133,9 +134,16 @@ async function confirmDelete() {
   }
 }
 
+let disposeBack: (() => void) | null = null;
 onMounted(() => {
+  disposeBack = setBackHandler(() => {
+    if (showForm.value) { showForm.value = false; return true; }
+    if (deletingCategory.value) { deletingCategory.value = null; return true; }
+    return false;
+  });
   void memoStore.initialize();
 });
+onBeforeUnmount(() => disposeBack?.());
 </script>
 
 <template>

@@ -1,5 +1,7 @@
 import { createApp } from 'vue';
 import { createPinia } from 'pinia';
+import { App as CapacitorApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import App from './App.vue';
 import router from './router';
 import { DatabaseManager } from '@/database';
@@ -7,14 +9,40 @@ import { createServices } from '@/services';
 import { setServiceRegistry } from '@/services/runtime';
 import { useAppStore } from '@/stores/app';
 import { usePreferencesStore } from '@/stores/preferences';
+import { useUiStore } from '@/stores/ui';
+import { consumeBack } from '@/utils/backHandler';
 import './styles/main.css';
 
 const app = createApp(App);
 const pinia = createPinia();
 app.use(pinia);
 app.use(router);
-
 usePreferencesStore(pinia).apply();
+
+function setupBackNavigation() {
+  if (!Capacitor.isNativePlatform()) return;
+  void CapacitorApp.addListener('backButton', () => {
+    const ui = useUiStore(pinia);
+    if (ui.confirmVisible) { ui.resolveConfirm(false); return; }
+    if (consumeBack()) return;
+    const route = router.currentRoute.value;
+    const name = String(route.name ?? '');
+    if (name === 'memo') {
+      void CapacitorApp.exitApp();
+      return;
+    }
+    if (name === 'memo-detail') {
+      void router.replace({ name: 'memo' });
+      return;
+    }
+    if (name === 'memo-edit' && typeof route.params.id === 'string') {
+      void router.replace({ name: 'memo-detail', params: { id: route.params.id } });
+      return;
+    }
+    // 其它页签、备忘录新增页、设置根页都向备忘录主页收拢
+    void router.replace({ name: 'memo' });
+  });
+}
 
 async function bootstrap(): Promise<void> {
   const appStore = useAppStore(pinia);
@@ -29,6 +57,7 @@ async function bootstrap(): Promise<void> {
     console.error('数据库初始化失败', error);
     appStore.setDatabaseError(error instanceof Error ? error.message : '数据库初始化失败');
   }
+  setupBackNavigation();
   app.mount('#app');
 }
 

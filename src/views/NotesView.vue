@@ -1,16 +1,27 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import TopBar from '@/components/TopBar.vue';
+import { useLongPressReorder } from '@/composables/useLongPressReorder';
 import { getServiceRegistry } from '@/services/runtime';
+import { setBackHandler } from '@/utils/backHandler';
+import { useUiStore } from '@/stores/ui';
 import type { QuickNote } from '@/services';
 
+const ui = useUiStore();
 const notes = ref<QuickNote[]>([]);
 const search = ref('');
 const loading = ref(true);
+const archivedView = ref(false);
 const showForm = ref(false);
 const title = ref('');
 const content = ref('');
 const error = ref('');
+const selected = ref<QuickNote | null>(null);
+const editing = ref(false);
+const editTitle = ref('');
+const editContent = ref('');
+const detailError = ref('');
+const listRef = ref<HTMLElement | null>(null);
 
 const visibleNotes = computed(() => {
   const keyword = search.value.trim().toLowerCase();
@@ -20,44 +31,140 @@ const visibleNotes = computed(() => {
 
 async function load() {
   loading.value = true;
-  try { notes.value = await getServiceRegistry().quickNotes.list(); }
+  try { notes.value = await getServiceRegistry().quickNotes.list(archivedView.value); }
   finally { loading.value = false; }
+}
+
+async function toggleArchiveView() {
+  archivedView.value = !archivedView.value;
+  selected.value = null;
+  await load();
 }
 
 async function addNote() {
   error.value = '';
   try {
     await getServiceRegistry().quickNotes.create(title.value, content.value);
-    title.value = '';
-    content.value = '';
-    showForm.value = false;
+    title.value = ''; content.value = ''; showForm.value = false;
     await load();
   } catch (cause) { error.value = cause instanceof Error ? cause.message : '添加便签失败。'; }
 }
 
-async function removeNote(id: string) {
-  if (!window.confirm('删除这条便签？')) return;
-  await getServiceRegistry().quickNotes.remove(id);
+function openDetail(note: QuickNote) {
+  selected.value = note;
+  editing.value = false;
+  detailError.value = '';
+}
+
+function startEdit() {
+  if (!selected.value) return;
+  editTitle.value = selected.value.title;
+  editContent.value = selected.value.content;
+  editing.value = true;
+}
+
+async function saveEdit() {
+  if (!selected.value) return;
+  detailError.value = '';
+  try {
+    const updated = await getServiceRegistry().quickNotes.update(selected.value.id, editTitle.value, editContent.value);
+    if (updated) selected.value = updated;
+    editing.value = false;
+    await load();
+  } catch (cause) { detailError.value = cause instanceof Error ? cause.message : '保存失败。'; }
+}
+
+async function archiveSelected() {
+  if (!selected.value) return;
+  const target = selected.value.archivedAt === null;
+  await getServiceRegistry().quickNotes.archive(selected.value.id, target);
+  selected.value = null;
   await load();
 }
 
-onMounted(load);
+async function removeSelected() {
+  if (!selected.value) return;
+  if (!(await ui.confirm({ title: '删除便签', message: '确定删除这条便签？删除后无法恢复。', confirmText: '删除', danger: true }))) return;
+  await getServiceRegistry().quickNotes.remove(selected.value.id);
+  selected.value = null;
+  await load();
+}
+
+const { draggingIndex, onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onClickCapture } = useLongPressReorder(
+  listRef,
+  '.note-row',
+  async (from, to) => {
+    const ids = visibleNotes.value.map((item) => item.id);
+    const [moved] = ids.splice(from, 1);
+    if (!moved) return;
+    ids.splice(to, 0, moved);
+    await getServiceRegistry().quickNotes.reorder(ids);
+    await load();
+  },
+);
+
+async function togglePin(note: QuickNote) {
+  await getServiceRegistry().quickNotes.setPinned(note.id, note.pinnedAt === null);
+  await load();
+}
+
+async function archiveCard(note: QuickNote) {
+  await getServiceRegistry().quickNotes.archive(note.id, note.archivedAt === null);
+  await load();
+}
+
+async function deleteCard(note: QuickNote) {
+  if (!(await ui.confirm({ title: '删除便签', message: `确定删除便签“${note.title}”吗？删除后无法恢复。`, confirmText: '删除', danger: true }))) return;
+  await getServiceRegistry().quickNotes.remove(note.id);
+  await load();
+}
+let disposeBack: (() => void) | null = null;
+onMounted(() => {
+  disposeBack = setBackHandler(() => {
+    if (selected.value) { selected.value = null; return true; }
+    if (showForm.value) { showForm.value = false; return true; }
+    if (archivedView.value) { archivedView.value = false; void load(); return true; }
+    return false;
+  });
+  void load();
+});
+onBeforeUnmount(() => disposeBack?.());
 </script>
 
 <template>
   <section class="page notes-page">
     <TopBar v-model="search" placeholder="搜索便签" />
 
-    <button type="button" class="add-note glass-surface" @click="showForm = true">
-      <span class="plus">＋</span><span>写一条便签</span>
-    </button>
+    <div class="notes-toolbar">
+      <button type="button" class="add-note glass-surface" @click="showForm = true"><span class="plus">＋</span><span>写一条便签</span></button>
+      <button type="button" class="archive-toggle glass-surface" :class="{ active: archivedView }" @click="toggleArchiveView">{{ archivedView ? '返回便签' : '归档' }}</button>
+    </div>
+
+    <div v-if="archivedView" class="archive-caption">已归档便签</div>
 
     <div v-if="loading" class="glass-empty glass-surface">正在加载便签…</div>
-    <div v-else-if="visibleNotes.length === 0" class="glass-empty glass-surface">还没有便签，写下第一条主题和内容吧。</div>
-    <div v-else class="note-list">
-      <article v-for="note in visibleNotes" :key="note.id" class="note-row glass-surface">
+    <div v-else-if="visibleNotes.length === 0" class="glass-empty glass-surface">{{ archivedView ? '还没有归档的便签。' : '还没有便签，写下第一条主题和内容吧。' }}</div>
+    <div v-else class="note-list" ref="listRef" @click.capture="onClickCapture">
+      <article
+        v-for="(note, index) in visibleNotes"
+        :key="note.id"
+        class="note-row glass-surface"
+        :class="{ dragging: draggingIndex === index, pinned: note.pinnedAt !== null }"
+        role="button"
+        tabindex="0"
+        @click="openDetail(note)"
+        @keydown.enter="openDetail(note)"
+        @pointerdown="onPointerDown($event, index)"
+        @pointermove="onPointerMove"
+        @pointerup="onPointerUp"
+        @pointercancel="onPointerCancel"
+      >
         <div class="note-main"><h2>{{ note.title }}</h2><p>{{ note.content || '没有正文内容' }}</p></div>
-        <button type="button" class="note-delete" aria-label="删除便签" @click="removeNote(note.id)">×</button>
+        <div class="note-actions">
+          <button type="button" class="note-action pin" :class="{ active: note.pinnedAt !== null }" aria-label="置顶便签" @click.stop="togglePin(note)"><svg viewBox="0 0 24 24"><path d="M9 4h6l1 5 3 2v2H5v-2l3-2 1-5ZM12 13v7" /></svg></button>
+          <button type="button" class="note-action archive" aria-label="归档便签" @click.stop="archiveCard(note)"><svg viewBox="0 0 24 24"><path d="M4 7h16v13H4zM3 4h18v3H3zM9 11h6" /></svg></button>
+          <button type="button" class="note-action delete" aria-label="删除便签" @click.stop="deleteCard(note)"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 10.5v6M14 10.5v6" /></svg></button>
+        </div>
       </article>
     </div>
 
@@ -70,27 +177,65 @@ onMounted(load);
         <div class="modal-actions"><button type="button" class="glass-button" @click="showForm = false">取消</button><button type="submit" class="glass-button primary">保存便签</button></div>
       </form>
     </div>
+
+    <div v-if="selected" class="modal-mask" @click.self="selected = null">
+      <div class="glass-modal note-detail-modal">
+        <div class="detail-head"><h2>{{ editing ? '修改便签' : selected.title }}</h2><button type="button" class="close-button" @click="selected = null">×</button></div>
+        <div v-if="detailError" class="form-error">{{ detailError }}</div>
+        <template v-if="editing">
+          <label><span>主题</span><input v-model="editTitle" type="text" maxlength="60" /></label>
+          <label><span>内容</span><textarea v-model="editContent" rows="9"></textarea></label>
+        </template>
+        <div v-else class="detail-content">{{ selected.content || '没有正文内容' }}</div>
+        <div class="detail-actions">
+          <button v-if="!editing" type="button" class="glass-button" @click="startEdit">修改</button>
+          <button v-if="editing" type="button" class="glass-button" @click="editing = false">取消修改</button>
+          <button v-if="editing" type="button" class="glass-button primary" @click="saveEdit">保存修改</button>
+          <button v-if="!editing" type="button" class="glass-button" @click="archiveSelected">{{ selected.archivedAt === null ? '归档' : '取消归档' }}</button>
+          <button v-if="!editing" type="button" class="glass-button danger" @click="removeSelected">删除</button>
+        </div>
+      </div>
+    </div>
   </section>
 </template>
 
 <style scoped>
 .notes-page { padding-top: 14px; }
-.add-note { display: flex; align-items: center; gap: 10px; width: 100%; margin-bottom: 15px; padding: 14px 18px; border-radius: 22px; color: var(--color-ink); font-size: 15px; text-align: left; cursor: pointer; }
-.plus { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: white; font-size: 22px; }
+.notes-toolbar { display: flex; gap: 9px; margin-bottom: 15px; }
+.add-note { display: flex; align-items: center; flex: 1; gap: 10px; padding: 13px 16px; border-radius: 20px; color: var(--color-ink); font-size: 15px; text-align: left; cursor: pointer; }
+.plus { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: white; font-size: 21px; }
+.archive-toggle { border: 0; border-radius: 20px; padding: 0 15px; color: var(--color-muted); cursor: pointer; }
+.archive-toggle.active { color: var(--accent); font-weight: 650; }
+.archive-caption { margin: 0 2px 9px; color: var(--color-muted); font-size: 12px; }
 .glass-empty { padding: 34px 18px; border-radius: 24px; color: var(--color-muted); text-align: center; }
 .note-list { display: flex; flex-direction: column; gap: 11px; }
-.note-row { display: flex; align-items: center; gap: 12px; padding: 15px 17px; border-radius: 22px; }
+.note-row { display: flex; align-items: center; gap: 10px; padding: 15px 14px 15px 17px; border-radius: 22px; cursor: pointer; transition: transform .16s ease, opacity .16s ease, border-color .16s ease; touch-action: none; user-select: none; }
+.note-row.dragging { opacity: .55; transform: scale(.985); box-shadow: 0 12px 30px rgba(79,140,255,.24); }
+.note-row.pinned { border-color: rgba(79,140,255,.32) !important; }
+.note-row:active { transform: scale(.99); }
 .note-main { flex: 1; min-width: 0; }
 .note-main h2 { margin: 0 0 4px; color: var(--color-ink); font-size: 16px; font-weight: 700; }
 .note-main p { margin: 0; overflow: hidden; color: var(--color-muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
-.note-delete { border: 0; background: transparent; color: var(--color-muted); font-size: 22px; cursor: pointer; }
+.note-actions { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+.note-action { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 9px; background: rgba(255,255,255,.35); cursor: pointer; }
+.note-action svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.note-action.pin { color: var(--color-muted); }
+.note-action.pin.active { color: var(--accent); background: rgba(79,140,255,.14); }
+.note-action.archive { color: #7c6ccf; }
+.note-action.delete { color: #d9534f; background: rgba(244,143,152,.12); }
 .modal-mask { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 18px; background: rgba(30, 41, 59, .32); backdrop-filter: blur(8px); }
-.glass-modal { width: min(100%, 430px); padding: 20px; border: 1px solid var(--glass-border); border-radius: 26px; background: var(--glass-bg-strong); backdrop-filter: blur(28px); box-shadow: var(--glass-shadow); }
+.glass-modal { width: min(100%, 430px); max-height: 88vh; overflow-y: auto; padding: 20px; border: 1px solid var(--glass-border); border-radius: 26px; background: var(--glass-bg-strong); backdrop-filter: blur(28px); box-shadow: var(--glass-shadow); }
 .glass-modal h2 { margin: 0 0 14px; color: var(--color-ink); }
 .glass-modal label { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; color: var(--color-ink); font-size: 13px; font-weight: 600; }
 .glass-modal input, .glass-modal textarea { width: 100%; border: 1px solid var(--glass-border); border-radius: 14px; padding: 11px 12px; background: rgba(255,255,255,.55); color: var(--color-ink); font: inherit; font-weight: 400; outline: 0; }
 .form-error { margin-bottom: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(254,226,226,.8); color: #b42318; font-size: 12px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 9px; }
+.detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.detail-head h2 { margin: 0; font-size: 20px; }
+.close-button { border: 0; background: transparent; color: var(--color-muted); font-size: 25px; cursor: pointer; }
+.detail-content { min-height: 90px; margin: 12px 0 16px; white-space: pre-wrap; color: var(--color-ink); line-height: 1.75; font-size: 14px; }
+.detail-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 .glass-button { border: 1px solid var(--glass-border); border-radius: 13px; padding: 9px 15px; background: rgba(255,255,255,.55); color: var(--color-ink); cursor: pointer; }
 .glass-button.primary { border-color: transparent; background: var(--accent); color: #fff; }
+.glass-button.danger { border-color: rgba(244,143,152,.4); background: rgba(255,238,240,.72); color: #b42318; }
 </style>

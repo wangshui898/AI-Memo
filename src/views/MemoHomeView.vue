@@ -1,15 +1,19 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+import { useLongPressReorder } from '@/composables/useLongPressReorder';
 import CategoryNav from '@/components/CategoryNav.vue';
 import MemoCard from '@/components/MemoCard.vue';
 import TopBar from '@/components/TopBar.vue';
 import { useAppStore } from '@/stores/app';
 import { useMemoStore } from '@/stores/memo';
 import { usePreferencesStore } from '@/stores/preferences';
+import { useUiStore } from '@/stores/ui';
 
 const appStore = useAppStore();
 const memoStore = useMemoStore();
 const preferences = usePreferencesStore();
+const ui = useUiStore();
+const listRef = ref<HTMLElement | null>(null);
 
 const visibleCategories = computed(() => {
   const all = memoStore.enabledCategories;
@@ -42,6 +46,24 @@ const emptyText = computed(() => {
 });
 
 
+const { draggingIndex, onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onClickCapture } = useLongPressReorder(
+  listRef,
+  '.memo-card',
+  async (from, to) => {
+    const ids = memoStore.memos.map((item) => item.id);
+    const [moved] = ids.splice(from, 1);
+    if (!moved) return;
+    ids.splice(to, 0, moved);
+    await memoStore.reorderMemos(ids);
+  },
+);
+
+async function deleteMemo(id: string) {
+  const memo = memoStore.memos.find((item) => item.id === id);
+  if (!memo) return;
+  if (!(await ui.confirm({ title: '删除备忘录', message: `确定删除“${memo.title}”吗？删除后无法恢复。`, confirmText: '删除', danger: true }))) return;
+  await memoStore.deleteMemo(id);
+}
 onMounted(() => {
   void memoStore.initialize();
 });
@@ -71,8 +93,19 @@ onMounted(() => {
       <span v-if="memoStore.loading" class="loading-text">同步中…</span>
     </div>
 
-    <div v-if="memoStore.memos.length > 0" class="memo-list">
-      <MemoCard v-for="memo in memoStore.memos" :key="memo.id" :memo="memo" @toggle-pin="memoStore.togglePin" />
+    <div v-if="memoStore.memos.length > 0" ref="listRef" class="memo-list" @click.capture="onClickCapture">
+      <MemoCard
+        v-for="(memo, index) in memoStore.memos"
+        :key="memo.id"
+        :memo="memo"
+        :class="{ dragging: draggingIndex === index }"
+        @toggle-pin="memoStore.togglePin"
+        @delete="deleteMemo"
+        @pointerdown="onPointerDown($event, index)"
+        @pointermove="onPointerMove"
+        @pointerup="onPointerUp"
+        @pointercancel="onPointerCancel"
+      />
     </div>
     <div v-else-if="!appStore.databaseError" class="empty-state glass-surface">
       <div class="empty-icon">📝</div>

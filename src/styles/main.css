@@ -8,8 +8,14 @@
   --color-muted: #6f7d91;
   --color-line: rgba(122, 142, 176, .2);
   --color-navy: #1c2735;
-  --glass-bg: rgba(255, 255, 255, .42);
-  --glass-bg-strong: rgba(255, 255, 255, .62);
+  --glass-opacity: .42;
+  --glass-opacity-strong: .62;
+  --glass-radius: 22px;
+  --glass-blur: 22px;
+  --card-padding-y: 15px;
+  --card-control-height: 74px;
+  --glass-bg: rgba(255, 255, 255, var(--glass-opacity));
+  --glass-bg-strong: rgba(255, 255, 255, var(--glass-opacity-strong));
   --glass-border: rgba(255, 255, 255, .72);
   --glass-shadow: 0 10px 30px rgba(77, 103, 150, .13);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -23,8 +29,8 @@
   --color-muted: #a8b3c3;
   --color-line: rgba(190, 205, 225, .16);
   --color-navy: #edf2f7;
-  --glass-bg: rgba(30, 41, 59, .46);
-  --glass-bg-strong: rgba(30, 41, 59, .68);
+  --glass-bg: rgba(30, 41, 59, var(--glass-opacity));
+  --glass-bg-strong: rgba(30, 41, 59, var(--glass-opacity-strong));
   --glass-border: rgba(255, 255, 255, .12);
   --glass-shadow: 0 12px 34px rgba(0, 0, 0, .28);
 }
@@ -59,17 +65,18 @@ button, input, textarea, select { font: inherit; }
 .card {
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
-  border-radius: 22px;
+  border-radius: var(--glass-radius);
   padding: 16px;
-  backdrop-filter: blur(22px) saturate(150%);
-  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
   box-shadow: var(--glass-shadow);
 }
 .glass-surface {
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
-  backdrop-filter: blur(22px) saturate(150%);
-  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border-radius: var(--glass-radius);
+  backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
   box-shadow: var(--glass-shadow);
 }
 /* 统一毛玻璃视觉：覆盖各业务组件原先的白色实底 */
@@ -78,15 +85,17 @@ button, input, textarea, select { font: inherit; }
 .confirm-card, .onboarding-card, .settings-card, .glass-modal, .notice, .permission-hint {
   background: var(--glass-bg-strong) !important;
   border-color: var(--glass-border) !important;
-  backdrop-filter: blur(24px) saturate(155%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(155%) !important;
+  backdrop-filter: blur(var(--glass-blur)) saturate(155%) !important;
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(155%) !important;
   box-shadow: var(--glass-shadow);
 }
 .memo-card, .form-card, .detail-card, .category-row, .model-row, .agent-row, .prompt-editor,
 .permission-card, .reminder-row, .classification-card, .confirm-card, .onboarding-card {
-  border-radius: 22px !important;
+  border-radius: var(--glass-radius) !important;
 }
-.memo-card { padding: 15px 17px !important; }
+.memo-card { padding: var(--card-padding-y) 17px !important; }
+.note-row { padding-top: var(--card-padding-y) !important; padding-bottom: var(--card-padding-y) !important; border-radius: var(--glass-radius) !important; }
+.setting-row { min-height: var(--card-control-height) !important; padding-top: var(--card-padding-y) !important; padding-bottom: var(--card-padding-y) !important; border-radius: var(--glass-radius) !important; }
 .memo-card + .memo-card { margin-top: 0 !important; }
 input, textarea, select {
   color-scheme: inherit;

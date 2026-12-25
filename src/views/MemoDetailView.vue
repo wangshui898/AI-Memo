@@ -3,12 +3,14 @@ import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { getServiceRegistry } from '@/services/runtime';
 import { useMemoStore } from '@/stores/memo';
+import { useUiStore } from '@/stores/ui';
 import type { Memo } from '@/types/models';
 import { formatDateTime, priorityLabel } from '@/utils/format';
 
 const route = useRoute();
 const router = useRouter();
 const memoStore = useMemoStore();
+const ui = useUiStore();
 const memo = ref<Memo | null>(null);
 const loading = ref(true);
 const busy = ref(false);
@@ -53,7 +55,7 @@ async function removeMemo() {
   if (!memo.value || busy.value) {
     return;
   }
-  if (!window.confirm(`确定删除“${memo.value.title}”吗？删除后无法恢复。`)) {
+  if (!(await ui.confirm({ title: '删除备忘录', message: `确定删除“${memo.value.title}”吗？删除后无法恢复。`, confirmText: '删除', danger: true }))) {
     return;
   }
   busy.value = true;

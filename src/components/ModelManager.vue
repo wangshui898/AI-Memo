@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { PROVIDER_PRESETS, findProvider } from '@/constants/modelPresets';
 import { getServiceRegistry } from '@/services/runtime';
+import { setBackHandler } from '@/utils/backHandler';
+import { useUiStore } from '@/stores/ui';
 import type { AiModel } from '@/types/models';
 
 interface CatalogState { models: string[]; message: string; loading: boolean }
 
 const service = () => getServiceRegistry().models;
+const ui = useUiStore();
 const models = ref<AiModel[]>([]);
 const hasKey = ref<Record<string, boolean>>({});
 const catalogs = ref<Record<string, CatalogState>>({});
@@ -149,7 +152,7 @@ async function toggleEnabled(model: AiModel) {
 }
 
 async function removeModel(model: AiModel) {
-  if (!window.confirm(`删除模型「${model.name}」？关联智能体会切回默认模型，密钥也会被清除。`)) return;
+  if (!(await ui.confirm({ title: '删除模型', message: `删除「${model.name}」？关联智能体会切回默认模型，API Key 也会被清除。`, confirmText: '删除', danger: true }))) return;
   try { await service().remove(model.id); await load(); }
   catch (cause) { error.value = cause instanceof Error ? cause.message : '删除失败。'; }
 }
@@ -163,7 +166,12 @@ async function test(model: AiModel) {
   } finally { testingId.value = null; }
 }
 
-onMounted(load);
+let disposeBack: (() => void) | null = null;
+onMounted(() => {
+  disposeBack = setBackHandler(() => { if (showForm.value) { showForm.value = false; return true; } return false; });
+  void load();
+});
+onBeforeUnmount(() => disposeBack?.());
 </script>
 
 <template>

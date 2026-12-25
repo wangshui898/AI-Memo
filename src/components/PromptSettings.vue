@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import PromptEditor from './PromptEditor.vue';
 import { getServiceRegistry } from '@/services/runtime';
+import { setBackHandler } from '@/utils/backHandler';
 import type { AiAgent } from '@/types/models';
 
 const agents = ref<AiAgent[]>([]);
@@ -14,7 +15,12 @@ async function load() {
   finally { loading.value = false; }
 }
 
-onMounted(load);
+let disposeBack: (() => void) | null = null;
+onMounted(() => {
+  disposeBack = setBackHandler(() => { if (selected.value) { selected.value = null; return true; } return false; });
+  void load();
+});
+onBeforeUnmount(() => disposeBack?.());
 </script>
 
 <template>

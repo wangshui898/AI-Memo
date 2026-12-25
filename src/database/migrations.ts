@@ -215,4 +215,24 @@ export const migrations: DatabaseMigration[] = [
       `ALTER TABLE memo ADD COLUMN pinned_at INTEGER`,
       `CREATE INDEX IF NOT EXISTS idx_memo_pinned ON memo (pinned_at)`,
     ],
-  },];
+  },
+  {
+    version: 6,
+    statements: [
+      `ALTER TABLE quick_notes ADD COLUMN archived_at INTEGER`,
+      `CREATE INDEX IF NOT EXISTS idx_quick_notes_archived ON quick_notes (archived_at, updated_at)`,
+    ],
+  },
+  {
+    version: 7,
+    statements: [
+      `ALTER TABLE memo ADD COLUMN sort_order INTEGER`,
+      `ALTER TABLE quick_notes ADD COLUMN pinned_at INTEGER`,
+      `ALTER TABLE quick_notes ADD COLUMN sort_order INTEGER`,
+      `UPDATE memo SET sort_order = (SELECT rn FROM (SELECT id, ROW_NUMBER() OVER (ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'important' THEN 1 ELSE 2 END ASC, created_at ASC, rowid ASC) - 1 AS rn FROM memo) ordered WHERE ordered.id = memo.id)`,
+      `UPDATE quick_notes SET sort_order = (SELECT rn FROM (SELECT id, ROW_NUMBER() OVER (ORDER BY created_at DESC, rowid DESC) - 1 AS rn FROM quick_notes) ordered WHERE ordered.id = quick_notes.id)`,
+      `CREATE INDEX IF NOT EXISTS idx_memo_sort_order ON memo (sort_order)`,
+      `CREATE INDEX IF NOT EXISTS idx_quick_notes_pinned_sort ON quick_notes (pinned_at, sort_order)`,
+    ],
+  },
+];

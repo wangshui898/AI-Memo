@@ -4,7 +4,7 @@ import type { MemoListItem } from '@/services';
 import { formatCreatedAt, formatDateTime, priorityLabel } from '@/utils/format';
 
 const props = defineProps<{ memo: MemoListItem }>();
-const emit = defineEmits<{ (event: 'toggle-pin', id: string): void }>();
+const emit = defineEmits<{ (event: 'toggle-pin', id: string): void; (event: 'delete', id: string): void }>();
 
 const now = Date.now();
 const upcoming = computed(() => props.memo.status === 'active' && props.memo.scheduledAt !== null && props.memo.scheduledAt >= now && props.memo.scheduledAt <= now + 2 * 60 * 60 * 1000);
@@ -47,11 +47,18 @@ const statusText = computed(() => {
       <span class="meta-item">创建 {{ formatCreatedAt(memo.createdAt) }}</span>
       <span v-if="memo.priority !== 'normal'" class="meta-item priority-text">{{ priorityLabel(memo.priority) }}</span>
     </div>
+
+    <button type="button" class="delete-button" aria-label="删除备忘录" @click.prevent.stop="emit('delete', memo.id)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M7 7l.8 12.5h8.4L17 7M10 10.5v6M14 10.5v6" /></svg>
+    </button>
   </RouterLink>
 </template>
 
 <style scoped>
-.memo-card { display: block; padding: 15px 17px; color: inherit; text-decoration: none; border-radius: 22px; transition: box-shadow .25s ease, border-color .25s ease; }
+.memo-card { position: relative; display: block; padding: 15px 17px; color: inherit; text-decoration: none; border-radius: 22px; transition: box-shadow .25s ease, border-color .25s ease; touch-action: none; user-select: none; }
+.delete-button { position: absolute; right: 13px; bottom: 11px; display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 9px; background: rgba(244,143,152,.14); color: #d9534f; cursor: pointer; }
+.delete-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.memo-card.dragging { opacity: .55; transform: scale(.985); box-shadow: 0 12px 30px rgba(79,140,255,.24); }
 .memo-card.completed { opacity: .72; }
 .memo-card.pinned { border-color: rgba(79,140,255,.35) !important; }
 .memo-card.upcoming { background: rgba(255, 232, 235, .68) !important; border-color: rgba(244, 143, 152, .42) !important; animation: upcomingPulse 3.4s ease-in-out infinite; }
@@ -71,7 +78,7 @@ const statusText = computed(() => {
 .status-badge.done { background: rgba(148,163,184,.2); color: #7c8997; }
 .status-badge.hot { background: rgba(244,143,152,.18); color: #c96a73; }
 .status-badge.brown { background: rgba(180,138,96,.16); color: #9a7049; }
-.memo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--color-muted); font-size: 12px; }
+.memo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-right: 34px; color: var(--color-muted); font-size: 12px; }
 .category-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.38); color: var(--color-ink); }
 .category-tag.muted { color: var(--color-muted); }
 .priority-text { color: #b45309; font-weight: 600; }

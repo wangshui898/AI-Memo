@@ -228,6 +228,11 @@ export class DefaultMemoService implements MemoService {
       limitSql = ' LIMIT ?';
       params.push(options.limit);
     }
+    const manualRows = await this.driver.query<{ value: string }>("SELECT value FROM app_settings WHERE key = 'memo.manual_order_enabled' LIMIT 1");
+    const manualOrder = manualRows[0]?.value === '1' || manualRows[0]?.value === 'true';
+    const secondaryOrder = manualOrder
+      ? 'COALESCE(m.sort_order, 2147483647) ASC, m.created_at ASC, m.rowid ASC'
+      : "CASE m.priority WHEN 'urgent' THEN 0 WHEN 'important' THEN 1 ELSE 2 END ASC, m.created_at ASC, m.rowid ASC";
     const rows = await this.driver.query<MemoListRow>(
       `SELECT m.*, c.name AS category_name, c.icon AS category_icon, c.color AS category_color,
         r.status AS reminder_status, r.remind_at AS reminder_at
@@ -238,9 +243,7 @@ export class DefaultMemoService implements MemoService {
        ORDER BY
          CASE WHEN m.pinned_at IS NULL THEN 1 ELSE 0 END ASC,
          m.pinned_at DESC,
-         CASE m.priority WHEN 'urgent' THEN 0 WHEN 'important' THEN 1 ELSE 2 END ASC,
-         m.created_at ASC,
-         m.rowid ASC${limitSql}`,
+         ${secondaryOrder}${limitSql}`,
       params,
     );
     return rows.map(mapListRow);
@@ -277,6 +280,39 @@ export class DefaultMemoService implements MemoService {
     return this.findById(id);
   }
 
+  async reorder(ids: string[], now = Date.now()): Promise<void> {
+    if (ids.length < 2) return;
+    await this.driver.transaction(async (executor) => {
+      const nulls = await executor.query<{ count: number }>('SELECT COUNT(*) AS count FROM memo WHERE sort_order IS NULL');
+      if (Number(nulls[0]?.count ?? 0) > 0) {
+        const all = await executor.query<{ id: string }>("SELECT id FROM memo ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'important' THEN 1 ELSE 2 END ASC, created_at ASC, rowid ASC");
+        for (let index = 0; index < all.length; index += 1) {
+          await executor.execute('UPDATE memo SET sort_order = ? WHERE id = ?', [index, (all[index] as { id: string }).id]);
+        }
+      }
+      const rows = await executor.query<{ id: string; pinned_at: number | null; sort_order: number | null }>(
+        `SELECT id, pinned_at, sort_order FROM memo WHERE id IN (${ids.map(() => '?').join(', ')})`,
+        ids,
+      );
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      const orderedRows = ids.map((id) => byId.get(id)).filter((row): row is { id: string; pinned_at: number | null; sort_order: number | null } => Boolean(row));
+      const unpinnedSlots = orderedRows.filter((row) => row.pinned_at === null).map((row) => Number(row.sort_order ?? 0)).sort((a, b) => a - b);
+      let pinnedIndex = 0;
+      let slotIndex = 0;
+      for (const id of ids) {
+        const row = byId.get(id);
+        if (!row) continue;
+        if (row.pinned_at !== null) {
+          await executor.execute('UPDATE memo SET pinned_at = ?, updated_at = ? WHERE id = ?', [now - pinnedIndex, now, id]);
+          pinnedIndex += 1;
+        } else {
+          await executor.execute('UPDATE memo SET sort_order = ?, updated_at = ? WHERE id = ?', [unpinnedSlots[slotIndex] ?? slotIndex, now, id]);
+          slotIndex += 1;
+        }
+      }
+      await executor.execute("INSERT INTO app_settings (key, value, updated_at) VALUES ('memo.manual_order_enabled', '1', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at", [now]);
+    });
+  }
   async setPinned(id: string, pinned: boolean, now = Date.now()): Promise<Memo | null> {
     const current = await this.findById(id);
     if (!current) return null;

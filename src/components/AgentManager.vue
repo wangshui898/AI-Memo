@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
+import { onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import PromptEditor from './PromptEditor.vue';
 import { toolDefinitions } from '@/ai';
 import { getServiceRegistry } from '@/services/runtime';
+import { setBackHandler } from '@/utils/backHandler';
+import { useUiStore } from '@/stores/ui';
 import type { AiAgent, AiModel } from '@/types/models';
 
 const service = () => getServiceRegistry().agents;
+const ui = useUiStore();
 const agents = ref<AiAgent[]>([]);
 const models = ref<AiModel[]>([]);
 const loading = ref(true);
@@ -132,7 +135,7 @@ async function clone(agent: AiAgent) {
 }
 
 async function remove(agent: AiAgent) {
-  if (!window.confirm(`确定删除自定义智能体「${agent.name}」吗？`)) {
+  if (!(await ui.confirm({ title: '删除自定义智能体', message: `确定删除「${agent.name}」吗？`, confirmText: '删除', danger: true }))) {
     return;
   }
   try {
@@ -143,7 +146,12 @@ async function remove(agent: AiAgent) {
   }
 }
 
-onMounted(load);
+let disposeBack: (() => void) | null = null;
+onMounted(() => {
+  disposeBack = setBackHandler(() => { if (promptAgent.value) { promptAgent.value = null; return true; } if (showForm.value) { showForm.value = false; return true; } return false; });
+  void load();
+});
+onBeforeUnmount(() => disposeBack?.());
 </script>
 
 <template>

@@ -105,6 +105,10 @@ export const useMemoStore = defineStore('memo', {
       await getServiceRegistry().memo.setPinned(id, current.pinnedAt === null);
       await this.refreshAll();
     },
+    async reorderMemos(ids: string[]) {
+      await getServiceRegistry().memo.reorder(ids);
+      await this.refreshAll();
+    },
     async setSearch(value: string) {
       this.search = value;
       await this.loadMemos();

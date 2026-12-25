@@ -10,8 +10,21 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';import { cr
     expect((await services.memo.list()).map((item) => item.title)).toEqual(['普通D', '普通A', '紧急B', '重要C']);
     await services.memo.setPinned(d.id, false, 3000);
     expect((await services.memo.list()).map((item) => item.title)).toEqual(['普通A', '紧急B', '重要C', '普通D']);
+    await services.memo.setPinned(a.id, false, 3500);
+    await services.memo.reorder([d.id, b.id, a.id, c.id]);
+    expect((await services.memo.list()).map((item) => item.title)).toEqual(['普通D', '紧急B', '普通A', '重要C']);
     expect(b.id).toBeTruthy();
     expect(c.id).toBeTruthy();
+  });
+  it('pins and reorders quick notes persistently', async () => {
+    const a = await services.quickNotes.create('A', '');
+    const b = await services.quickNotes.create('B', '');
+    const c = await services.quickNotes.create('C', '');
+    expect((await services.quickNotes.list()).map((item) => item.title)).toEqual(['C', 'B', 'A']);
+    await services.quickNotes.reorder([a.id, b.id, c.id]);
+    expect((await services.quickNotes.list()).map((item) => item.title)).toEqual(['A', 'B', 'C']);
+    await services.quickNotes.setPinned(c.id, true, 1000);
+    expect((await services.quickNotes.list()).map((item) => item.title)).toEqual(['C', 'A', 'B']);
   });
   it('aggregates usage statistics for a selected time range', async () => {
     const start = Date.now() - 60_000;
@@ -33,6 +46,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';import { cr
     const note = await services.quickNotes.create('灵感', '做一个漂亮的毛玻璃备忘录');
     expect(note.title).toBe('灵感');
     expect(await services.quickNotes.list()).toHaveLength(1);
+    const updated = await services.quickNotes.update(note.id, '灵感更新', '修改后的内容');
+    expect(updated?.content).toBe('修改后的内容');
+    expect((await services.quickNotes.archive(note.id, true))?.archivedAt).not.toBeNull();
+    expect(await services.quickNotes.list(false)).toHaveLength(0);
+    expect(await services.quickNotes.list(true)).toHaveLength(1);
+    expect((await services.quickNotes.archive(note.id, false))?.archivedAt).toBeNull();
     expect(await services.quickNotes.remove(note.id)).toBe(true);
     expect(await services.quickNotes.list()).toHaveLength(0);
   });

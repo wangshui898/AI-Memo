@@ -57,6 +57,7 @@ export interface MemoService {
   reopen(id: string): Promise<Memo | null>;
   setStatus(id: string, status: MemoStatus): Promise<Memo | null>;
   setPinned(id: string, pinned: boolean, now?: number): Promise<Memo | null>;
+  reorder(ids: string[], now?: number): Promise<void>;
   getStats(referenceTime?: number): Promise<MemoStats>;
 }
 

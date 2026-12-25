@@ -3,9 +3,13 @@ export interface SystemAvatar {
   emoji: string;
   from: string;
   to: string;
+  default?: boolean;
 }
 
+export const DEFAULT_AVATAR = 'preset:default';
+
 export const SYSTEM_AVATARS: SystemAvatar[] = [
+  { id: DEFAULT_AVATAR, emoji: '', from: '#e3e7ee', to: '#d8dee9', default: true },
   { id: 'preset:cat', emoji: '🐱', from: '#dbeafe', to: '#bfdbfe' },
   { id: 'preset:bear', emoji: '🐻', from: '#fde8d8', to: '#fcd9bd' },
   { id: 'preset:fox', emoji: '🦊', from: '#ffe4d6', to: '#fed7aa' },
@@ -21,7 +25,7 @@ export const SYSTEM_AVATARS: SystemAvatar[] = [
 ];
 
 export function getAvatarPreset(avatar: string | null | undefined): SystemAvatar | null {
-  if (!avatar) return null;
+  if (!avatar) return SYSTEM_AVATARS[0] ?? null;
   return SYSTEM_AVATARS.find((item) => item.id === avatar) ?? null;
 }
 
