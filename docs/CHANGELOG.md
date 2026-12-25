@@ -4,6 +4,21 @@
 
 ## [未发布] - 2026-12-25
 
+### 第三阶段：内置 AI Agent 核心引擎
+
+- 新增 OpenAI 兼容客户端：流式输出、非流式降级、JSON 容错修复、超时控制与 HTTPS Base URL 校验。
+- 新增 11 个工具定义、ToolRegistry 权限白名单、ToolExecutor 执行器，高风险操作要求确认。
+- 新增 AgentRuntime 多轮工具调用闭环与 AgentRouter 关键词路由，兜底全能助手受保护。
+- 新增 TimeParser：结构化日期/时间转时间戳、时区保存、模糊与过期时间拦截。
+- 新增 PromptManager：安全层、通用层、可编辑提示词、白名单动态变量、模板校验与 include 解析。
+- 内置 6 个预设智能体提示词，并新增 Android Keystore AES/GCM 安全存储插件。
+- `query_calendar` 按 Q-007-A 只查询 APP 内日程，不接入系统或第三方日历。
+
+### 第三阶段验证
+
+- `npm run typecheck` 通过；`npm test` 13 个用例通过；`npm run build` 与 `npx cap sync android` 通过。
+- 测试覆盖关键词路由与兜底保护、工具调用创建备忘录、结构化时间转换、删除确认拦截、时间解析、提示词分层/变量校验、JSON 修复与 URL 校验。
+- 安全存储原生 Java 插件尚未在真机验证；`query_calendar` 的精确日期窗口过滤留待对话 UI 阶段。
 ### 第二阶段：备忘录与分类基础业务
 
 - 新增浏览器 SQLite WASM 驱动，执行同一套迁移并将数据持久化到 localStorage；Android 继续使用 Capacitor SQLite 原生驱动。

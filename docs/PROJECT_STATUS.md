@@ -1,61 +1,59 @@
 # 项目状态
 
 > 更新日期：2026-12-25
-> 当前里程碑：M2 第二阶段备忘录与分类基础业务
+> 当前里程碑：M3 第三阶段内置 AI Agent 核心引擎
 > 应用工程：已初始化，本地检查通过
-> 阶段进度：第二阶段已完成；第一阶段主体完成，CI 等待远程 Runner 验证
+> 阶段进度：第三阶段已完成；第一阶段 CI 待远程 Runner 验证
 
 ## 当前结论
 
-第一、二阶段主体开发已经落地。第二阶段实现了备忘录和分类基础业务，所有业务读写仍经 Service 层进入 SQLite。浏览器开发预览使用 SQLite WASM 并在本地持久化，Android 使用 Capacitor SQLite 原生驱动。
+第三阶段完成了 AI 引擎核心：OpenAI 兼容客户端、工具注册与执行、运行时与路由、时间解析、提示词管理，以及 Android Keystore 安全存储插件。这些模块为第四阶段的 AI 配置页和对话界面提供了可测试的引擎底座。浏览器与 Android 仍共用同一套 SQLite 数据访问。
 
 ## 已完成
 
 | 事项 | 结果 | 证据或位置 |
 | --- | --- | --- |
-| 阅读需求 | 通读 V4.3 全部十五章，识别功能范围、优先级、安全约束、逻辑表结构与验收标准 | [需求源文件](requirements/AI智能备忘录开发需求v4.3.md) |
-| 阅读规划 | 通读原始七阶段进度表，核对每阶段任务与状态 | [开发进度快照](planning/DEVELOPMENT_PROGRESS.md) |
-| 建立文档目录 | 需求、规划、交付物、协作规范分目录维护 | `docs/`、`README.md` |
-| 创建需求 Word 评审稿 | 18 页，含封面、自动目录、页眉页脚、原生表格与代码图，已用 Word 刷新并逐页检查 | [需求 Word 版](deliverables/AI智能备忘录产品需求与技术实施方案V4.3.docx) |
-| 初始化应用工程 | Vue 3 + TypeScript + Vite + Capacitor 7，生成 Android 原生工程 | `package.json`、`android/` |
-| 搭建导航外壳 | Pinia、Vue Router 四入口底部导航与四个主导航入口 | `src/router/`、`src/components/BottomNav.vue` |
-| 建立数据库地基 | 12 张核心表、外键/唯一约束、索引与版本化迁移；v2 修正分类建议删除行为 | `src/database/migrations.ts` |
-| 封装数据访问 | 原生 Capacitor SQLite、浏览器 SQLite WASM 与测试驱动；Repository 与 Service 写入通道 | `src/database/`、`src/services/` |
-| 备忘录首页 | 全局四项统计、分类横向筛选、未分类筛选、实时搜索与列表卡片 | `src/views/MemoHomeView.vue` |
-| 备忘录管理 | 详情、手动新增/编辑、删除确认、完成与重新打开 | `MemoDetailView.vue`、`MemoEditorView.vue`、`src/services/memoService.ts` |
-| 分类管理 | 增删改、启停、排序、图标颜色、关键词描述；删除时转为未分类或转移至其他分类 | `src/services/categoryService.ts`、`src/components/CategoryManager.vue` |
-| 配置 CI/CD | 仅签名 Release 构建；独立工作流生成 JKS 与四个值，用户手动填入 Actions Secrets | `.github/workflows/android-build.yml`、`.github/workflows/generate-keystore.yml` |
+| 需求与规划 | 通读 V4.3，建立文档体系，完成第一、二阶段 | `docs/requirements/`、`docs/planning/` |
+| 工程骨架 | Vue 3 + TypeScript + Vite + Capacitor 7，四入口导航 | `package.json`、`src/router/` |
+| 数据库地基 | 12 张核心表、v1/v2 版本化迁移，原生与浏览器 SQLite 驱动 | `src/database/` |
+| 备忘录与分类 | 统计、搜索、CRUD、分类筛选与管理，删除不级联提醒 | `src/services/`、`src/views/` |
+| AIClient | 流式输出、非流式降级、JSON 容错修复、超时控制、最大工具循环 | `src/ai/aiClient.ts` |
+| ToolRegistry | 11 个工具的 Schema、权限白名单与风险等级 | `src/ai/tools/toolDefinitions.ts`、`toolRegistry.ts` |
+| ToolExecutor | 备忘录增删改查、完成/重开、分类调整与内部日程查询；高风险操作要求确认 | `src/ai/tools/toolExecutor.ts` |
+| AgentRuntime | 多轮工具调用闭环、确认中断、最大迭代限制 | `src/ai/agentRuntime.ts` |
+| AgentRouter | 关键词规则路由与兜底智能体保护 | `src/ai/agentRouter.ts` |
+| TimeParser | 结构化日期/时间解析、时区换算、模糊与过期时间拦截 | `src/ai/timeParser.ts` |
+| PromptManager | 只读安全层、通用层、可编辑提示词、白名单动态变量与模板校验 | `src/ai/promptManager.ts` |
+| 安全存储 | Android Keystore AES/GCM 本地插件，API Key 不落 Pinia/日志；浏览器用开发回退 | `src/security/`、`SecureStoragePlugin.java` |
 
 ## 进行中
 
 | 事项 | 状态 | 说明 |
 | --- | --- | --- |
-| Word 稿长期维护 | [/] 持续 | 需求修改后重跑脚本并用 Word 刷新目录；不手改 DOCX |
-| CI 远程验证 | [/] 进行中 | 已改为 Release 单版本；需在 GitHub 配置生成的四个签名值并验证 Runner 构建 |
+| Word 稿长期维护 | [/] 持续 | 需求修改后重跑脚本并刷新目录 |
+| CI 远程验证 | [/] 进行中 | Release 构建与签名需在 GitHub Runner 上验证 |
 
 ## 尚未开始
 
-剩余五个阶段尚未开始：AI 引擎、配置与对话 UI、智能分类、Android 原生提醒、备份与体验打磨。备忘录编辑页当前先保存计划时间；原生提醒、重复规则与提醒确认属于后续阶段。
+剩余四个阶段尚未开始：AI 配置页与预设智能体及对话 UI、智能分类、Android 原生提醒、备份与体验打磨。第三阶段已提供工具调用底座，但还没有模型配置界面、历史会话持久化 UI 和流式对话页面。
 
 ## 待确认决策
-
-以下问题不阻塞第二阶段，但应在对应能力实现前确认：
 
 - Q-003：`rule_score` 在 P0 阶段的确定算法。
 - Q-004：中置信度分类的呈现与落库行为。
 - Q-005：提示词版本的“归档”与“永不归档”边界。
-- Q-007：`query_calendar` 是否只查询 APP 内备忘录与提醒。
+
+Q-007 已按推荐处理：`query_calendar` 只查询 APP 内备忘录与提醒，不接入系统或第三方日历。
 
 ## 环境事实与验证边界
 
-- 当前工作区为 Windows PowerShell，Node.js `v20.11.0`、npm `10.2.4`、Python `3.14.6` 可用。
-- 当前会话未发现可用的 `java`、`adb`、`gradle` 命令，且 `ANDROID_HOME`、`ANDROID_SDK_ROOT`、`JAVA_HOME` 未设置。本地 Android 构建与真机验收尚未具备条件。
-- `npm run typecheck`、`npm test`（7 个用例）、`npm run build` 已通过；`npx cap sync android` 已成功。
-- 测试覆盖迁移与约束、分类排序/转移/删除、备忘录统计/搜索/编辑校验、浏览器 SQLite 关闭后重开持久化。
-- 尚未产出 APK，也尚未在 Android 真机上做第二阶段交互验收。
+- 当前环境无 JDK、Android SDK，未执行 Gradle 构建或真机验收。
+- `npm run typecheck` 通过；`npm test` 13 个用例通过；`npm run build` 通过；`npx cap sync android` 通过。
+- 安全存储的原生 Java 插件已写入 Android 工程并同步，但尚未在真机上验证密钥加密与读写。
+- `query_calendar` 目前返回所有已排程的活动备忘录，尚未按日期参数做窗口过滤；精确窗口在对话 UI 阶段补齐。
 
 ## 下一步
 
-1. 用户验收第二阶段的首页、新增/编辑/详情、搜索与分类管理交互。
-2. 进入第三阶段前确认 Q-003、Q-004、Q-007 等与智能分类和日历工具相关的决策。
-3. 后续改动按用户要求：只有用户明确说“提交”或“推送”时才执行 Git 写操作。
+1. 进入第四阶段前，先确认模型配置与预设智能体的字段、参数优先级及 6 个智能体的默认提示词细节。
+2. 第四阶段实现大模型管理、智能体管理、提示词管理、AI 助手多轮对话界面与高风险操作确认卡片。
+3. 后续改动继续按用户指示执行 Git 提交与推送。

@@ -1,11 +1,11 @@
 # AI 智能备忘录 APP — 开发进度追踪（DEVELOPMENT_PROGRESS.md）
 
-> **文档状态：第二阶段已完成。** 产品需求继续以 V4.3 为权威；开发进度按本表原始口径推进，CI/CD 与完整 12 表建库归入第一阶段。阶段边界如与 V4.3 §13.1 出现冲突，按 docs/OPEN_QUESTIONS.md 的 Q-001 结论逐段对齐。
+> **文档状态：第三阶段已完成。** 产品需求继续以 V4.3 为权威；开发进度按本表原始口径推进。
 >
-> 第一阶段主体与第二阶段已完成；后续阶段尚未开始。
+> 第一至三阶段主体已完成；第四阶段及以后尚未开始。
 
 > 状态说明：`[ ]` 未完成 ｜ `[/]` 进行中 ｜ `[x]` 已完成 ｜ `[!]` 阻塞
-> 整体进度：第二阶段已完成；第一阶段主体完成，CI 等待远程 Runner 验证。
+> 整体进度：第三阶段已完成；第一阶段 CI 仍待远程 Runner 验证。
 
 ---
 
@@ -37,12 +37,12 @@
 
 ## 阶段三：内置 AI Agent 核心引擎（P0）
 
-- [ ]  `AIClient`（OpenAI 兼容 API、流式输出、非流式降级、JSON 容错修复、最大 Tool 循环限制）
-- [ ]  `ToolRegistry` 与 `ToolExecutor`（Schema 自动生成、权限白名单校验、风险拦截）
-- [ ]  `AgentRuntime` 与 `AgentRouter`（关键词规则路由、兜底智能体强制保护）
-- [ ]  `TimeParser`（模型输出结构化时间 → APP 端换算时间戳、时区保存、模糊/过期追问）
-- [ ]  `PromptManager`（分层只读安全规则 + 动态变量 `{{categories}}` 等注入 + 版本快照降级兜底）
-- [ ]  Secure Storage 密钥隔离（API Key / WebDAV 密码绝不入 Pinia 或普通日志）
+- [x]  `AIClient`（OpenAI 兼容 API、流式输出、非流式降级、JSON 容错修复、最大 Tool 循环限制）
+- [x]  `ToolRegistry` 与 `ToolExecutor`（Schema 自动生成、权限白名单校验、风险拦截）
+- [x]  `AgentRuntime` 与 `AgentRouter`（关键词规则路由、兜底智能体强制保护）
+- [x]  `TimeParser`（模型输出结构化时间 → APP 端换算时间戳、时区保存、模糊/过期追问）
+- [x]  `PromptManager`（分层只读安全规则 + 动态变量 `{{categories}}` 等注入 + 版本快照降级兜底）
+- [x]  Secure Storage 密钥隔离（API Key / WebDAV 密码绝不入 Pinia 或普通日志）
 
 > **模型建议（完成后可删）：** 强模型（如 GPT / Codex / 顶级推理模型）
 > **理由：** 全项目逻辑最硬核、最容易出隐蔽 Bug 的核心层，涉及状态机、工具调用闭环、防提示词注入和时区换算，一次写对最省钱。

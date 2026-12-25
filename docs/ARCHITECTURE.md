@@ -1,6 +1,6 @@
 # 架构基线
 
-> 状态：第一、二阶段已落地。工程、12 表迁移、SQLite 原生/浏览器驱动、Repository/Service 写入通道、四入口导航、备忘录 CRUD、统计搜索与分类管理已实现；AI、智能分类、原生提醒等仍为后续阶段目标。
+> 状态：第一至三阶段已落地。工程、SQLite 驱动与迁移、备忘录/分类、AI 引擎、时间解析、提示词管理、工具系统与安全存储均已实现；AI 配置与对话 UI、智能分类、原生提醒等仍为后续阶段目标。
 
 ## 1. 技术选型
 
@@ -117,6 +117,8 @@ V4.3 第 10 节定义 12 张核心表：
 
 ## 5. AI 与提示词边界
 
+第三阶段已把上述链路落为可测试模块：`OpenAiCompatibleClient`、`ToolRegistry`、`ToolExecutor`、`AgentRuntime`、`AgentRouter`、`TimeParser` 与 `PromptManager`。高风险删除/批量操作在未确认时中断执行。
+
 ```text
 用户输入
   → AgentRouter（手动指定优先；新会话关键词路由；兜底全能助手）
@@ -150,7 +152,7 @@ V4.3 第 10 节定义 12 张核心表：
 | --- | --- |
 | WebView 导航 | Capacitor 导航白名单，禁止任意外部域名跳转 |
 | 模型地址 | 仅 HTTPS；本地调试放行内网必须是显式开关且不进入生产默认 |
-| 密钥 | API Key、WebDAV 密码只存 Android Keystore 支持的安全存储；UI 只显示掩码 |
+| 密钥 | API Key、WebDAV 密码经本地 `SecureStorage` 插件用 Android Keystore AES/GCM 加密后保存；UI 只显示掩码，浏览器开发使用显式回退 |
 | 普通备份 | 不导出明文密钥；加密备份仅保护备份内容，不能替代安全存储 |
 | AI 工具 | 白名单、参数 Schema、业务校验、风险确认、有界循环，禁止 SQL 工具 |
 | 日志 | 不记录 Authorization、API Key、密码、完整敏感配置或原始密钥响应 |

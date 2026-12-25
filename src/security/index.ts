@@ -1,0 +1,1 @@
+export { getSecret, removeSecret, setSecret } from './secretStore';
