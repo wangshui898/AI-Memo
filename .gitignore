@@ -1,0 +1,29 @@
+# Local tooling and document-render intermediates
+.tools/
+.rendered-docs/
+__pycache__/
+*.pyc
+
+# Application dependencies and build output (Phase 1)
+node_modules/
+dist/
+.env
+.env.*
+*.log
+
+# Android / signing material
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/assets/public/
+android/.idea/
+android/local.properties
+*.jks
+*.keystore
+*.p12
+
+# Editor / OS metadata
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

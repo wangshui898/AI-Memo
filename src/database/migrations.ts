@@ -1,0 +1,163 @@
+export interface DatabaseMigration {
+  version: number;
+  statements: string[];
+}
+
+export const migrations: DatabaseMigration[] = [
+  {
+    version: 1,
+    statements: [
+      `CREATE TABLE IF NOT EXISTS category (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        icon TEXT NOT NULL DEFAULT '',
+        color TEXT NOT NULL DEFAULT '#64748b',
+        description TEXT NOT NULL DEFAULT '',
+        keywords TEXT NOT NULL DEFAULT '',
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+        created_at INTEGER NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS memo (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL CHECK (length(title) > 0),
+        content TEXT NOT NULL DEFAULT '',
+        remarks TEXT NOT NULL DEFAULT '',
+        category_id TEXT REFERENCES category(id) ON DELETE SET NULL,
+        scheduled_at INTEGER,
+        timezone TEXT,
+        priority TEXT NOT NULL DEFAULT 'normal' CHECK (priority IN ('normal', 'important', 'urgent')),
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'completed')),
+        source TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'ai')),
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        completed_at INTEGER
+      )`,
+      `CREATE TABLE IF NOT EXISTS reminder (
+        id TEXT PRIMARY KEY,
+        memo_id TEXT NOT NULL UNIQUE REFERENCES memo(id) ON DELETE CASCADE,
+        remind_at INTEGER NOT NULL,
+        timezone TEXT NOT NULL,
+        repeat_rule TEXT,
+        notification_id INTEGER,
+        status TEXT NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled', 'triggered', 'cancelled', 'completed', 'failed')),
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS category_suggestions (
+        id TEXT PRIMARY KEY,
+        memo_id TEXT NOT NULL REFERENCES memo(id) ON DELETE CASCADE,
+        suggested_category_id TEXT NOT NULL REFERENCES category(id) ON DELETE SET NULL,
+        confidence REAL NOT NULL CHECK (confidence >= 0 AND confidence <= 1),
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'rejected', 'expired')),
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        handled_at INTEGER
+      )`,
+      `CREATE TABLE IF NOT EXISTS ai_models (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        base_url TEXT NOT NULL,
+        model_name TEXT NOT NULL,
+        api_type TEXT NOT NULL DEFAULT 'openai',
+        temperature REAL,
+        max_tokens INTEGER,
+        timeout INTEGER,
+        extra_params TEXT,
+        is_enabled INTEGER NOT NULL DEFAULT 1 CHECK (is_enabled IN (0, 1)),
+        is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS ai_agents (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        icon TEXT NOT NULL DEFAULT '',
+        model_id TEXT REFERENCES ai_models(id) ON DELETE SET NULL,
+        tool_permissions TEXT NOT NULL DEFAULT '{"v":1,"allowed":[]}',
+        temperature REAL,
+        max_tokens INTEGER,
+        timeout INTEGER,
+        is_builtin INTEGER NOT NULL DEFAULT 0 CHECK (is_builtin IN (0, 1)),
+        is_enabled INTEGER NOT NULL DEFAULT 1 CHECK (is_enabled IN (0, 1)),
+        is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),
+        auto_route_enabled INTEGER NOT NULL DEFAULT 1 CHECK (auto_route_enabled IN (0, 1)),
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        is_deleted INTEGER NOT NULL DEFAULT 0 CHECK (is_deleted IN (0, 1)),
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS ai_prompts (
+        id TEXT PRIMARY KEY,
+        agent_id TEXT NOT NULL UNIQUE REFERENCES ai_agents(id) ON DELETE CASCADE,
+        default_prompt TEXT NOT NULL,
+        custom_prompt TEXT,
+        active_version_id TEXT,
+        is_customized INTEGER NOT NULL DEFAULT 0 CHECK (is_customized IN (0, 1)),
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS ai_prompt_versions (
+        id TEXT PRIMARY KEY,
+        prompt_id TEXT NOT NULL REFERENCES ai_prompts(id) ON DELETE CASCADE,
+        version INTEGER NOT NULL,
+        content TEXT NOT NULL,
+        source TEXT NOT NULL DEFAULT 'default' CHECK (source IN ('default', 'user_edit', 'import', 'restore')),
+        is_archived INTEGER NOT NULL DEFAULT 0 CHECK (is_archived IN (0, 1)),
+        remark TEXT,
+        created_at INTEGER NOT NULL,
+        UNIQUE (prompt_id, version)
+      )`,
+      `CREATE TABLE IF NOT EXISTS ai_conversations (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        agent_id TEXT NOT NULL REFERENCES ai_agents(id) ON DELETE RESTRICT,
+        agent_name_snapshot TEXT NOT NULL,
+        model_id TEXT REFERENCES ai_models(id) ON DELETE SET NULL,
+        model_name_snapshot TEXT,
+        prompt_version_id TEXT REFERENCES ai_prompt_versions(id) ON DELETE SET NULL,
+        prompt_version_snapshot TEXT,
+        created_at INTEGER NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS ai_messages (
+        id TEXT PRIMARY KEY,
+        conversation_id TEXT NOT NULL REFERENCES ai_conversations(id) ON DELETE CASCADE,
+        role TEXT NOT NULL CHECK (role IN ('system', 'user', 'assistant', 'tool')),
+        content TEXT NOT NULL DEFAULT '',
+        tool_calls TEXT,
+        created_at INTEGER NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS operation_logs (
+        id TEXT PRIMARY KEY,
+        batch_id TEXT NOT NULL,
+        action_type TEXT NOT NULL,
+        target_id TEXT,
+        before_data TEXT,
+        after_data TEXT,
+        can_undo INTEGER NOT NULL DEFAULT 0 CHECK (can_undo IN (0, 1)),
+        is_undone INTEGER NOT NULL DEFAULT 0 CHECK (is_undone IN (0, 1)),
+        created_at INTEGER NOT NULL,
+        undone_at INTEGER
+      )`,
+      `CREATE TABLE IF NOT EXISTS app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_memo_status_scheduled ON memo (status, scheduled_at)`,
+      `CREATE INDEX IF NOT EXISTS idx_memo_category ON memo (category_id)`,
+      `CREATE INDEX IF NOT EXISTS idx_memo_updated ON memo (updated_at)`,
+      `CREATE INDEX IF NOT EXISTS idx_reminder_remind_at ON reminder (remind_at)`,
+      `CREATE INDEX IF NOT EXISTS idx_reminder_status ON reminder (status)`,
+      `CREATE INDEX IF NOT EXISTS idx_suggestions_status_expires ON category_suggestions (status, expires_at)`,
+      `CREATE INDEX IF NOT EXISTS idx_models_enabled_default ON ai_models (is_enabled, is_default)`,
+      `CREATE INDEX IF NOT EXISTS idx_agents_enabled ON ai_agents (is_enabled, is_deleted)`,
+      `CREATE INDEX IF NOT EXISTS idx_prompt_versions_prompt ON ai_prompt_versions (prompt_id, version)`,
+      `CREATE INDEX IF NOT EXISTS idx_conversations_created ON ai_conversations (created_at)`,
+      `CREATE INDEX IF NOT EXISTS idx_messages_conversation ON ai_messages (conversation_id, created_at)`,
+      `CREATE INDEX IF NOT EXISTS idx_operation_logs_batch ON operation_logs (batch_id)`,
+      `CREATE INDEX IF NOT EXISTS idx_operation_logs_created ON operation_logs (created_at)`,
+    ],
+  },
+];

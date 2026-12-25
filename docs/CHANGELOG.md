@@ -1,0 +1,46 @@
+# 变更日志
+
+本项目从文档基线开始记录。格式参考 Keep a Changelog；应用尚未发布，因此没有版本号。
+
+## [未发布] - 2026-12-25
+
+### 第一阶段工程
+
+- 初始化 Vue 3 + TypeScript + Vite + Capacitor 工程，Capacitor core/android/cli 锁定 7.6.11，Vite 6.4.6 以匹配本机 Node 20.11。
+- 生成 Android 原生工程，应用 ID 为 `top.wangshui898.aimemo`，compile/target SDK 35。
+- 实现 SQLite 驱动抽象、Capacitor 原生驱动、开发用内存驱动，以及 12 张核心表的版本化迁移与索引。
+- 实现基础 Repository、MemoService 写入通道，CategoryService 与 ReminderService 接口契约。
+- 搭建 Pinia、Vue Router 四入口底部导航和备忘录、AI 助手、闹钟、设置四个占位页面。
+- 新增 GitHub Actions 工作流：类型检查、测试、Web 构建、Debug APK、Tag 触发的签名 Release。
+
+### 验证
+
+- `npm run typecheck` 通过；`npm test` 通过 3 个用例，覆盖 12 表迁移与提醒唯一约束；`npm run build` 通过。
+- `npx cap add android` 与 `npx cap sync android` 成功。未在本地执行 Gradle 构建，因为当前环境缺少 JDK 与 Android SDK。
+- GitHub Actions 工作流尚未在 Runner 上执行；签名 Release 需要先配置仓库 Secrets。
+
+### 文档基线
+
+- 通读《AI 智能备忘录开发需求 v4.3》和原始七阶段进度表。
+- 将需求源文件迁入 `docs/requirements/AI智能备忘录开发需求v4.3.md`，保留 V4.3 原文内容不变。
+- 将规划源文件迁入 `docs/planning/DEVELOPMENT_PROGRESS.md`，保留原始任务与建议，并标注阶段路线待对齐。
+- 新增根目录 `README.md`，提供产品基线、文档入口、当前里程碑与约束。
+- 新增 `docs/AGENTS.md`、`docs/PROJECT_STATUS.md`、`docs/ARCHITECTURE.md`、`docs/OPEN_QUESTIONS.md`，区分已确认需求、推荐实现基线与待决事项。
+- 建立需求 Word 评审稿生成脚本 `scripts/docs/build_docx.py`，其他工程文档保持 Markdown。
+- 新增 `.gitignore`，隔离本地工具依赖、构建产物、签名材料与渲染校样。
+
+### 交付物
+
+- 新增 `docs/deliverables/AI智能备忘录产品需求与技术实施方案V4.3.docx`：原生 DOCX，含封面、可更新目录、页眉页脚，以及原生段落、列表和表格。
+- 使用本机 Microsoft Word 刷新目录、字段和页码，导出 PDF 校样并逐页检查；最终为 18 页。校样修正了页脚对齐、元数据重复、代码块跨页、文字界面图、清单双项目符号、数据库字段断词与末尾空白页问题。
+- 按用户澄清移除额外生成的规划 Word 副本；仅需求主文档保留 Word 评审稿，其余文档保持 Markdown。
+
+### 验证
+
+- `python -m py_compile scripts/docs/build_docx.py` 通过。
+- 最终 DOCX 经 Microsoft Word 打开、更新目录/字段并导出 18 页 PDF，再以 120 DPI 逐页查看 PDF 渲染；封面无页眉页脚，正文页码、目录项、表格表头与分页正常。
+- 未运行应用代码、数据库迁移或 Android 构建；仓库尚无应用实现。
+
+### 待确认
+
+- 记录 Q-001 至 Q-007，详见 `docs/OPEN_QUESTIONS.md`。Q-001 阶段路线与 Q-002 第一阶段数据基线阻塞开发；其余在进入相应能力前确认。

@@ -1,0 +1,38 @@
+{
+  "name": "ai-memo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "AI 智能备忘录：本地优先、AI 驱动、自然语言交互、智能分类与定时提醒",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc -b && vite build",
+    "preview": "vite preview",
+    "typecheck": "vue-tsc -b --pretty false",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "cap:sync": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor-community/sqlite": "7.0.3",
+    "@capacitor/core": "7.6.11",
+    "pinia": "3.0.4",
+    "vue": "3.5.48",
+    "vue-router": "4.6.5"
+  },
+  "devDependencies": {
+    "@capacitor/android": "7.6.11",
+    "@capacitor/cli": "7.6.11",
+    "@types/node": "^20.19.0",
+    "@types/sql.js": "^1.4.9",
+    "@vitejs/plugin-vue": "5.2.4",
+    "sql.js": "^1.13.0",
+    "typescript": "5.9.3",
+    "vite": "6.4.6",
+    "vitest": "3.2.7",
+    "vue-tsc": "3.4.4"
+  },
+  "engines": {
+    "node": ">=20.11.0"
+  }
+}

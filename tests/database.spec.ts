@@ -1,0 +1,161 @@
+import path from 'node:path';
+import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DatabaseManager } from '@/database';
+import type { QueryParams, QueryResult, SqliteDriver, TransactionExecutor } from '@/database/driver';
+import { DefaultMemoService } from '@/services';
+
+class SqlJsDriver implements SqliteDriver {
+  readonly kind = 'memory' as const;
+  constructor(private readonly db: Database) {}
+
+  async init(): Promise<void> {}
+
+  async execute(statement: string, params: QueryParams = []): Promise<QueryResult> {
+    this.db.run(statement, params as (string | number | null)[]);
+    return { rows: [], changes: this.db.getRowsModified() };
+  }
+
+  async executeMany(statements: string[]): Promise<void> {
+    for (const statement of statements) {
+      await this.execute(statement);
+    }
+  }
+
+  async query<T>(statement: string, params: QueryParams = []): Promise<T[]> {
+    const prepared = this.db.prepare(statement);
+    try {
+      if (params && params.length > 0) {
+        prepared.bind(params as (string | number | null)[]);
+      }
+      const rows: T[] = [];
+      while (prepared.step()) {
+        rows.push(prepared.getAsObject() as T);
+      }
+      return rows;
+    } finally {
+      prepared.free();
+    }
+  }
+
+  async transaction<T>(operation: (executor: TransactionExecutor) => Promise<T>): Promise<T> {
+    this.db.exec('BEGIN');
+    try {
+      const result = await operation(this);
+      this.db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  async close(): Promise<void> {
+    this.db.close();
+  }
+}
+
+describe('database migrations', () => {
+  let SQL: SqlJsStatic;
+  let manager: DatabaseManager;
+  let driver: SqlJsDriver;
+
+  beforeAll(async () => {
+    SQL = await initSqlJs({
+      locateFile: (file) => path.join(process.cwd(), 'node_modules', 'sql.js', 'dist', file),
+    });
+    const db = new SQL.Database();
+    db.exec('PRAGMA foreign_keys = ON');
+    driver = new SqlJsDriver(db);
+    manager = await DatabaseManager.open(driver);
+  });
+
+  afterAll(async () => {
+    await manager.close();
+  });
+
+  it('creates the 12 core tables', async () => {
+    const rows = await driver.query<{ name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+    );
+    const names = rows.map((row) => row.name);
+    const expected = [
+      'ai_agents',
+      'ai_conversations',
+      'ai_messages',
+      'ai_models',
+      'ai_prompts',
+      'ai_prompt_versions',
+      'app_settings',
+      'category',
+      'category_suggestions',
+      'memo',
+      'operation_logs',
+      'reminder',
+    ];
+    for (const table of expected) {
+      expect(names).toContain(table);
+    }
+    expect(names).toContain('schema_migrations');
+  });
+
+  it('enforces the reminder memo_id unique constraint', async () => {
+    const now = Date.now();
+    await driver.execute(
+      `INSERT INTO memo (id, title, created_at, updated_at) VALUES ('memo-1', '测试事项', ?, ?)`,
+      [now, now],
+    );
+    await driver.execute(
+      `INSERT INTO reminder (id, memo_id, remind_at, timezone, created_at, updated_at)
+       VALUES ('reminder-1', 'memo-1', ?, 'Asia/Shanghai', ?, ?)`,
+      [now + 1000, now, now],
+    );
+    await expect(
+      driver.execute(
+        `INSERT INTO reminder (id, memo_id, remind_at, timezone, created_at, updated_at)
+         VALUES ('reminder-2', 'memo-1', ?, 'Asia/Shanghai', ?, ?)`,
+        [now + 2000, now, now],
+      ),
+    ).rejects.toThrow();
+  });
+});
+
+describe('memo service', () => {
+  let SQL: SqlJsStatic;
+  let manager: DatabaseManager;
+  let service: DefaultMemoService;
+
+  beforeAll(async () => {
+    SQL = await initSqlJs({
+      locateFile: (file) => path.join(process.cwd(), 'node_modules', 'sql.js', 'dist', file),
+    });
+    const db = new SQL.Database();
+    db.exec('PRAGMA foreign_keys = ON');
+    manager = await DatabaseManager.open(new SqlJsDriver(db));
+    service = new DefaultMemoService(manager.getDriver());
+  });
+
+  afterAll(async () => {
+    await manager.close();
+  });
+
+  it('creates, updates, lists and completes a memo', async () => {
+    const created = await service.create({
+      title: '下午 3 点去超市',
+      remarks: '牛奶和鸡蛋',
+      priority: 'important',
+    });
+    expect(created.title).toBe('下午 3 点去超市');
+    expect(created.status).toBe('active');
+
+    const updated = await service.update(created.id, { content: '采购清单' });
+    expect(updated?.content).toBe('采购清单');
+
+    const listed = await service.list({ search: '超市' });
+    expect(listed).toHaveLength(1);
+
+    const completed = await service.complete(created.id);
+    expect(completed?.status).toBe('completed');
+    expect(completed?.completedAt).not.toBeNull();
+  });
+});

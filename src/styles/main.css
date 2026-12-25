@@ -1,0 +1,61 @@
+:root {
+  --color-bg: #f3f6f8;
+  --color-surface: #ffffff;
+  --color-ink: #1c2733;
+  --color-muted: #5b6b7a;
+  --color-line: #d9dedf;
+  --color-brand: #0f766e;
+  --color-navy: #17324d;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: "Microsoft YaHei", "PingFang SC", system-ui, -apple-system, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+.page {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 18px 16px calc(76px + var(--safe-bottom));
+}
+
+.page-title {
+  margin: 0 0 4px;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--color-navy);
+}
+
+.page-subtitle {
+  margin: 0 0 18px;
+  color: var(--color-muted);
+}
+
+.card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  padding: 16px;
+}
