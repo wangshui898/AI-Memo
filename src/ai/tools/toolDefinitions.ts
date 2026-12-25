@@ -35,6 +35,7 @@ export const toolDefinitions: ToolDefinition[] = [
       properties: {
         ...memoFields,
         category_id: { type: ['string', 'null'], description: '已启用分类 ID；没有分类可省略' },
+        model_score: { type: 'number', minimum: 0, maximum: 1, description: '模型自评分类置信度，仅供参考' },
       },
     },
     riskLevel: 'write',

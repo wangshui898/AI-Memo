@@ -1,6 +1,7 @@
 import type { SqliteDriver } from '@/database';
 import type { Memo, MemoPriority, MemoStatus } from '@/types/models';
 import { createId } from '@/utils/id';
+import { DefaultOperationService, type OperationSnapshot } from './operationService';
 import type {
   CreateMemoInput,
   MemoListOptions,
@@ -68,7 +69,10 @@ function escapeLike(value: string): string {
 }
 
 export class DefaultMemoService implements MemoService {
-  constructor(private readonly driver: SqliteDriver) {}
+  constructor(
+    private readonly driver: SqliteDriver,
+    private readonly operations?: DefaultOperationService,
+  ) {}
 
   async create(input: CreateMemoInput): Promise<Memo> {
     const title = input.title.trim();
@@ -118,6 +122,7 @@ export class DefaultMemoService implements MemoService {
         memo.completedAt,
       ],
     );
+    await this.operations?.record({ actionType: 'create', targetId: memo.id, afterData: this.snapshot(memo), canUndo: true });
     return memo;
   }
 
@@ -165,6 +170,7 @@ export class DefaultMemoService implements MemoService {
         id,
       ],
     );
+    await this.operations?.record({ actionType: 'update', targetId: id, beforeData: this.snapshot(current), afterData: this.snapshot(updated), canUndo: true });
     return updated;
   }
 
@@ -214,6 +220,11 @@ export class DefaultMemoService implements MemoService {
   }
 
   async remove(id: string): Promise<boolean> {
+    const current = await this.findById(id);
+    if (!current) {
+      return false;
+    }
+    await this.operations?.record({ actionType: 'delete', targetId: id, beforeData: this.snapshot(current), canUndo: true });
     const result = await this.driver.execute('DELETE FROM memo WHERE id = ?', [id]);
     return (result.changes ?? 0) > 0;
   }
@@ -232,6 +243,7 @@ export class DefaultMemoService implements MemoService {
       return null;
     }
     const now = Date.now();
+    await this.operations?.record({ actionType: status === 'completed' ? 'complete' : 'reopen', targetId: id, beforeData: this.snapshot(current), canUndo: true });
     await this.driver.execute(
       'UPDATE memo SET status = ?, completed_at = ?, updated_at = ? WHERE id = ?',
       [status, status === 'completed' ? now : null, now, id],
@@ -261,6 +273,24 @@ export class DefaultMemoService implements MemoService {
       todayPending: Number(todayPending[0]?.count ?? 0),
       upcomingReminders: Number(upcomingReminders[0]?.count ?? 0),
       completed: Number(completed[0]?.count ?? 0),
+    };
+  }
+
+  private snapshot(memo: Memo): OperationSnapshot {
+    return {
+      id: memo.id,
+      title: memo.title,
+      content: memo.content,
+      remarks: memo.remarks,
+      category_id: memo.categoryId,
+      scheduled_at: memo.scheduledAt,
+      timezone: memo.timezone,
+      priority: memo.priority,
+      status: memo.status,
+      source: memo.source,
+      created_at: memo.createdAt,
+      updated_at: memo.updatedAt,
+      completed_at: memo.completedAt,
     };
   }
 

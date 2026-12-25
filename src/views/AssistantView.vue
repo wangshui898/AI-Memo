@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ClassificationCard from '@/components/ClassificationCard.vue';
 import { computed, onMounted, ref } from 'vue';
 import { useAssistantStore } from '@/stores/assistant';
 
@@ -71,6 +72,15 @@ onMounted(() => {
           <span v-if="message.streaming" class="streaming-dot">生成中</span>
         </div>
       </article>
+    </div>
+
+    <div v-if="store.pendingSuggestions.length" class="suggestion-list">
+      <ClassificationCard
+        v-for="id in store.pendingSuggestions"
+        :key="id"
+        :suggestion-id="id"
+        @changed="store.loadPendingSuggestions()"
+      />
     </div>
 
     <div v-if="store.pendingConfirmation" class="confirm-card">
