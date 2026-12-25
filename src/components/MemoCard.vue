@@ -4,13 +4,14 @@ import type { MemoListItem } from '@/services';
 import { formatCreatedAt, formatDateTime, priorityLabel } from '@/utils/format';
 
 const props = defineProps<{ memo: MemoListItem }>();
-const emit = defineEmits<{ (event: 'toggle-pin', id: string): void; (event: 'delete', id: string): void }>();
+const emit = defineEmits<{ (event: 'toggle-pin', id: string): void; (event: 'delete', id: string): void; (event: 'restore', id: string): void }>();
 
 const now = Date.now();
 const upcoming = computed(() => props.memo.status === 'active' && props.memo.scheduledAt !== null && props.memo.scheduledAt >= now && props.memo.scheduledAt <= now + 2 * 60 * 60 * 1000);
 const overdue = computed(() => props.memo.status === 'active' && props.memo.scheduledAt !== null && props.memo.scheduledAt < now);
 
 const statusText = computed(() => {
+  if (props.memo.deletedAt) return '已删除';
   if (props.memo.status === 'completed') return '已完成';
   if (upcoming.value) return '即将提醒';
   if (overdue.value) return '已过期';
@@ -26,15 +27,16 @@ const statusText = computed(() => {
   <RouterLink
     :to="{ name: 'memo-detail', params: { id: memo.id } }"
     class="memo-card"
-    :class="{ completed: memo.status === 'completed', upcoming, overdue, pinned: memo.pinnedAt !== null }"
+    :class="{ completed: memo.status === 'completed', deleted: memo.deletedAt !== null, upcoming, overdue, pinned: memo.pinnedAt !== null }"
   >
     <div class="memo-card-top">
       <h3 class="memo-title">{{ memo.title }}</h3>
       <div class="card-tools">
-        <button type="button" class="pin-button" :class="{ active: memo.pinnedAt !== null }" :aria-label="memo.pinnedAt !== null ? '取消置顶' : '置顶'" @click.prevent.stop="emit('toggle-pin', memo.id)">
+        <button v-if="memo.deletedAt" type="button" class="pin-button restore" aria-label="恢复备忘录" @click.prevent.stop="emit('restore', memo.id)">恢复</button>
+        <button v-else type="button" class="pin-button" :class="{ active: memo.pinnedAt !== null }" :aria-label="memo.pinnedAt !== null ? '取消置顶' : '置顶'" @click.prevent.stop="emit('toggle-pin', memo.id)">
           {{ memo.pinnedAt !== null ? '已置顶' : '置顶' }}
         </button>
-        <span class="status-badge" :class="{ done: memo.status === 'completed', hot: upcoming, brown: overdue }">{{ statusText }}</span>
+        <span class="status-badge" :class="{ done: memo.status === 'completed', deleted: memo.deletedAt !== null, hot: upcoming, brown: overdue }">{{ statusText }}</span>
       </div>
     </div>
 
@@ -48,7 +50,7 @@ const statusText = computed(() => {
       <span v-if="memo.priority !== 'normal'" class="meta-item priority-text">{{ priorityLabel(memo.priority) }}</span>
     </div>
 
-    <button type="button" class="delete-button" aria-label="删除备忘录" @click.prevent.stop="emit('delete', memo.id)">
+    <button v-if="!memo.deletedAt" type="button" class="delete-button" aria-label="删除备忘录" @click.prevent.stop="emit('delete', memo.id)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M7 7l.8 12.5h8.4L17 7M10 10.5v6M14 10.5v6" /></svg>
     </button>
   </RouterLink>
@@ -71,6 +73,7 @@ const statusText = computed(() => {
 .card-tools { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
 .pin-button { border: 1px solid rgba(255,255,255,.7); border-radius: 999px; padding: 3px 8px; background: rgba(255,255,255,.45); color: var(--color-muted); font-size: 11px; cursor: pointer; }
 .pin-button.active { background: rgba(79,140,255,.16); color: var(--accent); font-weight: 650; }
+.pin-button.restore { background: rgba(16,155,128,.14); color: #0f9b82; font-weight: 650; }
 .memo-title { margin: 0; font-size: 16px; line-height: 1.4; color: var(--color-ink); }
 .completed .memo-title { text-decoration: line-through; }
 .memo-summary { display: -webkit-box; margin: 7px 0 10px; overflow: hidden; color: var(--color-muted); font-size: 13px; line-height: 1.55; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
@@ -78,6 +81,7 @@ const statusText = computed(() => {
 .status-badge.done { background: rgba(148,163,184,.2); color: #7c8997; }
 .status-badge.hot { background: rgba(244,143,152,.18); color: #c96a73; }
 .status-badge.brown { background: rgba(180,138,96,.16); color: #9a7049; }
+.status-badge.deleted { background: rgba(229,107,111,.15); color: #d9534f; }
 .memo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-right: 34px; color: var(--color-muted); font-size: 12px; }
 .category-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.38); color: var(--color-ink); }
 .category-tag.muted { color: var(--color-muted); }

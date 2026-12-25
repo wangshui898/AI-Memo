@@ -80,7 +80,7 @@ describe('phase 3 AI engine', () => {
     }
   });
 
-  it('requires confirmation for delete_memo and deletes only after confirmation', async () => {
+  it('soft-deletes a memo directly when delete_memo matches a unique memo', async () => {
     const setup = await createTestDatabase();
     try {
       const memoService = new DefaultMemoService(setup.driver);
@@ -89,18 +89,7 @@ describe('phase 3 AI engine', () => {
       const executor = new ToolExecutor(registry, { memo: memoService, category: categoryService, reminder: { schedule: async () => null, cancelByMemoId: async () => false } });
       const memo = await memoService.create({ title: '要删除的备忘录' });
       const toolCall = { id: 'delete-1', name: 'delete_memo', arguments: JSON.stringify({ id: memo.id }) };
-
-      const pendingRuntime = new AgentRuntime(
-        new FakeClient([{ content: '', toolCalls: [toolCall] }]),
-        registry,
-        executor,
-        new PromptManager(),
-      );
-      const pending = await pendingRuntime.run({ messages: [{ role: 'user', content: '删除它' }] }, { agentName: '全能备忘录助手' });
-      expect(pending.pendingConfirmation?.id).toBe('delete-1');
-      expect(await memoService.findById(memo.id)).not.toBeNull();
-
-      const confirmedRuntime = new AgentRuntime(
+      const runtime = new AgentRuntime(
         new FakeClient([
           { content: '', toolCalls: [toolCall] },
           { content: '已删除。', toolCalls: [] },
@@ -109,17 +98,45 @@ describe('phase 3 AI engine', () => {
         executor,
         new PromptManager(),
       );
-      const confirmed = await confirmedRuntime.run(
-        { messages: [{ role: 'user', content: '删除它' }], confirmations: { 'delete-1': true } },
-        { agentName: '全能备忘录助手' },
-      );
-      expect(confirmed.finalText).toBe('已删除。');
-      expect(await memoService.findById(memo.id)).toBeNull();
+      const result = await runtime.run({ messages: [{ role: 'user', content: '删除它' }] }, { agentName: '全能备忘录助手' });
+      expect(result.finalText).toBe('已删除。');
+      const deleted = await memoService.findById(memo.id);
+      expect(deleted?.deletedAt).not.toBeNull();
+      expect(await memoService.list()).toHaveLength(0);
+      expect((await memoService.getStats()).deleted).toBe(1);
+      await memoService.restore(memo.id);
+      expect((await memoService.findById(memo.id))?.deletedAt).toBeNull();
     } finally {
       await setup.manager.close();
     }
   });
 
+  it('blocks creating a new memo when the user cancels an existing event', async () => {
+    const setup = await createTestDatabase();
+    try {
+      const memoService = new DefaultMemoService(setup.driver);
+      const existing = await memoService.create({ title: '6点饭局' });
+      const registry = new ToolRegistry();
+      const executor = new ToolExecutor(registry, { memo: memoService, category: new DefaultCategoryService(setup.driver), reminder: { schedule: async () => null, cancelByMemoId: async () => false } });
+      const runtime = new AgentRuntime(
+        new FakeClient([
+          { content: '', toolCalls: [{ id: 'bad-create', name: 'create_memo', arguments: JSON.stringify({ title: '6点饭局取消' }) }] },
+          { content: '已找到「6点饭局」，请确认后再删除。', toolCalls: [] },
+        ]),
+        registry,
+        executor,
+        new PromptManager({ activePrompt: BUILTIN_AGENT_PROMPTS[0]?.prompt }),
+      );
+      const result = await runtime.run({ messages: [{ role: 'user', content: '6点饭局取消' }] }, { agentName: '全能备忘录助手' });
+      expect(result.finalText).toContain('请确认');
+      const memos = await memoService.list();
+      expect(memos).toHaveLength(1);
+      expect(memos[0]?.id).toBe(existing.id);
+      expect(memos.some((item) => item.title.includes('取消'))).toBe(false);
+    } finally {
+      await setup.manager.close();
+    }
+  });
   it('parses and validates time expressions', () => {
     const parser = new TimeParser();
     const now = new Date(2026, 11, 25, 10, 0, 0, 0).getTime();

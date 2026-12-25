@@ -110,6 +110,49 @@ public class NativeReminderPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void hasNotificationPermission(PluginCall call) {
+        JSObject result = new JSObject();
+        boolean granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU;
+        if (!granted) {
+            NotificationManager manager = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+            granted = manager != null && manager.areNotificationsEnabled();
+        }
+        result.put("value", granted);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void requestNotificationPermission(PluginCall call) {
+        try {
+            Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+            intent.putExtra(Settings.EXTRA_APP_PACKAGE, getContext().getPackageName());
+            getContext().startActivity(intent);
+            call.resolve();
+        } catch (Exception error) {
+            call.reject("无法打开通知设置。", error);
+        }
+    }
+
+    @PluginMethod
+    public void hasMicrophonePermission(PluginCall call) {
+        JSObject result = new JSObject();
+        boolean granted = getContext().checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        result.put("value", granted);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void requestMicrophonePermission(PluginCall call) {
+        try {
+            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getContext().getPackageName()));
+            getContext().startActivity(intent);
+            call.resolve();
+        } catch (Exception error) {
+            call.reject("无法打开应用设置。", error);
+        }
+    }
+
+    @PluginMethod
     public void getTriggered(PluginCall call) {
         SharedPreferences prefs = getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         Set<String> triggered = prefs.getStringSet("triggered", new HashSet<String>());

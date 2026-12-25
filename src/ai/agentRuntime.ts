@@ -31,6 +31,10 @@ export class AgentRuntime {
     });
     const history: Array<ChatMessage | AssistantMessage> = [{ role: 'system', content: systemPrompt }, ...input.messages];
     const executedCalls: ToolCall[] = [];
+    const lastUserText = [...input.messages].reverse().find((message) => message.role === 'user')?.content ?? '';
+    const explicitRecordRequest = /(记录|新增|创建|记一下|记一条|备忘|帮我记)/.test(lastUserText);
+    const cancelIntent = /(取消|删掉|删除|不去了|不开了|不需要了|撤销)/.test(lastUserText) && !explicitRecordRequest;
+    const forbiddenOnCancel = new Set(['create_memo', 'update_memo', 'complete_memo']);
     for (let iteration = 0; iteration < this.maxToolIterations; iteration += 1) {
       const reply = this.client.stream && onEvent
         ? await this.client.stream(onEvent, history, tools, {}, signal)
@@ -47,6 +51,13 @@ export class AgentRuntime {
       for (const call of reply.toolCalls) {
         executedCalls.push(call);
         this.registry.validate(call);
+        if (cancelIntent && forbiddenOnCancel.has(call.name)) {
+          history.push({
+            role: 'tool',
+            content: JSON.stringify({ error: '用户是在取消或删除已有事项，不是在新增记录。禁止调用 create_memo/update_memo/complete_memo。请先调用 query_memos 查询已有备忘录；唯一匹配时直接 delete_memo 并回复已取消对应时间和标题；多条匹配时简单询问取消哪一条；找不到就告知没有找到。' }),
+          });
+          continue;
+        }
         const result = await this.executor.execute(call, { confirmations: input.confirmations });
         if (result.status === 'confirmation_required') {
           return {

@@ -26,6 +26,7 @@ interface MemoRow {
   updated_at: number;
   completed_at: number | null;
   pinned_at: number | null;
+  deleted_at: number | null;
 }
 
 interface MemoListRow extends MemoRow {
@@ -52,6 +53,7 @@ function mapRow(row: MemoRow): Memo {
     updatedAt: row.updated_at,
     completedAt: row.completed_at,
     pinnedAt: row.pinned_at,
+    deletedAt: row.deleted_at,
   };
 }
 
@@ -103,6 +105,7 @@ export class DefaultMemoService implements MemoService {
       updatedAt: now,
       completedAt: null,
       pinnedAt: null,
+      deletedAt: null,
     };
     await this.driver.execute(
       `INSERT INTO memo (
@@ -195,13 +198,18 @@ export class DefaultMemoService implements MemoService {
         params.push(options.categoryId);
       }
     }
-    if (options.status) {
-      where.push('m.status = ?');
-      params.push(options.status);
-    } else if (smartView === 'completed') {
-      where.push("m.status = 'completed'");
+    if (smartView === 'deleted') {
+      where.push('m.deleted_at IS NOT NULL');
     } else {
-      where.push("m.status = 'active'");
+      where.push('m.deleted_at IS NULL');
+      if (options.status) {
+        where.push('m.status = ?');
+        params.push(options.status);
+      } else if (smartView === 'completed') {
+        where.push("m.status = 'completed'");
+      } else {
+        where.push("m.status = 'active'");
+      }
     }
     if (smartView === 'today') {
       const start = new Date(now);
@@ -250,12 +258,18 @@ export class DefaultMemoService implements MemoService {
   }
   async remove(id: string): Promise<boolean> {
     const current = await this.findById(id);
-    if (!current) {
-      return false;
-    }
+    if (!current) return false;
     await this.operations?.record({ actionType: 'delete', targetId: id, beforeData: this.snapshot(current), canUndo: true });
-    const result = await this.driver.execute('DELETE FROM memo WHERE id = ?', [id]);
+    const now = Date.now();
+    const result = await this.driver.execute('UPDATE memo SET deleted_at = ?, updated_at = ? WHERE id = ?', [now, now, id]);
     return (result.changes ?? 0) > 0;
+  }
+
+  async restore(id: string): Promise<Memo | null> {
+    const current = await this.findById(id);
+    if (!current) return null;
+    await this.driver.execute('UPDATE memo SET deleted_at = NULL, updated_at = ? WHERE id = ?', [Date.now(), id]);
+    return this.findById(id);
   }
 
   async complete(id: string): Promise<Memo | null> {
@@ -326,21 +340,22 @@ export class DefaultMemoService implements MemoService {
     const end = new Date(start);
     end.setDate(end.getDate() + 1);
     const upcomingEnd = referenceTime + 2 * 60 * 60 * 1000;
-    const [allPending, todayPending, upcomingReminders, overdue, completed] = await Promise.all([
-      this.driver.query<{ count: number }>("SELECT COUNT(*) AS count FROM memo WHERE status = 'active'"),
+    const [allPending, todayPending, upcomingReminders, overdue, completed, deleted] = await Promise.all([
+      this.driver.query<{ count: number }>("SELECT COUNT(*) AS count FROM memo WHERE deleted_at IS NULL AND status = 'active'"),
       this.driver.query<{ count: number }>(
-        "SELECT COUNT(*) AS count FROM memo WHERE status = 'active' AND scheduled_at >= ? AND scheduled_at < ?",
+        "SELECT COUNT(*) AS count FROM memo WHERE deleted_at IS NULL AND status = 'active' AND scheduled_at >= ? AND scheduled_at < ?",
         [start.getTime(), end.getTime()],
       ),
       this.driver.query<{ count: number }>(
-        "SELECT COUNT(*) AS count FROM memo WHERE status = 'active' AND scheduled_at IS NOT NULL AND scheduled_at >= ? AND scheduled_at <= ?",
+        "SELECT COUNT(*) AS count FROM memo WHERE deleted_at IS NULL AND status = 'active' AND scheduled_at IS NOT NULL AND scheduled_at >= ? AND scheduled_at <= ?",
         [referenceTime, upcomingEnd],
       ),
       this.driver.query<{ count: number }>(
-        "SELECT COUNT(*) AS count FROM memo WHERE status = 'active' AND scheduled_at IS NOT NULL AND scheduled_at < ?",
+        "SELECT COUNT(*) AS count FROM memo WHERE deleted_at IS NULL AND status = 'active' AND scheduled_at IS NOT NULL AND scheduled_at < ?",
         [referenceTime],
       ),
-      this.driver.query<{ count: number }>("SELECT COUNT(*) AS count FROM memo WHERE status = 'completed'"),
+      this.driver.query<{ count: number }>("SELECT COUNT(*) AS count FROM memo WHERE deleted_at IS NULL AND status = 'completed'"),
+      this.driver.query<{ count: number }>('SELECT COUNT(*) AS count FROM memo WHERE deleted_at IS NOT NULL'),
     ]);
     return {
       allPending: Number(allPending[0]?.count ?? 0),
@@ -348,6 +363,7 @@ export class DefaultMemoService implements MemoService {
       upcomingReminders: Number(upcomingReminders[0]?.count ?? 0),
       overdue: Number(overdue[0]?.count ?? 0),
       completed: Number(completed[0]?.count ?? 0),
+      deleted: Number(deleted[0]?.count ?? 0),
     };
   }
   private snapshot(memo: Memo): OperationSnapshot {
@@ -366,6 +382,7 @@ export class DefaultMemoService implements MemoService {
       updated_at: memo.updatedAt,
       completed_at: memo.completedAt,
       pinned_at: memo.pinnedAt,
+      deleted_at: memo.deletedAt,
     };
   }
 

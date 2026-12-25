@@ -32,6 +32,7 @@ const statCards = computed(() => [
   { label: '即将提醒', value: memoStore.stats.upcomingReminders, tone: 'coral', view: 'upcoming' as const },
   { label: '已过期', value: memoStore.stats.overdue, tone: 'brown', view: 'overdue' as const },
   { label: '已完成', value: memoStore.stats.completed, tone: 'gray', view: 'completed' as const },
+  { label: '已删除', value: memoStore.stats.deleted, tone: 'red', view: 'deleted' as const },
 ]);
 
 const listTitle = computed(() => {
@@ -100,6 +101,7 @@ onMounted(() => {
         :memo="memo"
         :class="{ dragging: draggingIndex === index }"
         @toggle-pin="memoStore.togglePin"
+        @restore="memoStore.restoreMemo"
         @delete="deleteMemo"
         @pointerdown="onPointerDown($event, index)"
         @pointermove="onPointerMove"
@@ -117,7 +119,7 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.memo-home { padding-top: 14px; padding-bottom: calc(108px + var(--safe-bottom)); }
+.memo-home { padding-top: 14px; padding-bottom: calc(158px + var(--safe-bottom)); }
 .search-box { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; padding: 0 15px; border-radius: 22px; }
 .search-box:focus-within { box-shadow: 0 10px 28px rgba(79,140,255,.18); }
 .search-icon { color: var(--color-muted); font-size: 24px; line-height: 1; }
@@ -125,7 +127,7 @@ onMounted(() => {
 .clear-search { border: 0; background: transparent; color: var(--color-muted); font-size: 21px; cursor: pointer; }
 .error-banner { margin-bottom: 10px; padding: 10px 13px; border-radius: 16px; color: #b42318; font-size: 13px; }
 .text-button { border: 0; background: none; color: inherit; text-decoration: underline; cursor: pointer; }
-.stats-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 4px 0 14px; }
+.stats-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 4px 0 14px; }
 .stat-card { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 58px; padding: 8px 11px; border-radius: 20px; }
 .stat-value { font-size: 22px; font-weight: 750; line-height: 1.05; }
 .stat-label { color: var(--color-muted); font-size: 10.5px; }
@@ -135,6 +137,7 @@ onMounted(() => {
 .tone-coral .stat-value { color: #e58a92; }
 .tone-brown .stat-value { color: #a9825d; }
 .tone-gray .stat-value { color: #94a0ac; }
+.tone-red .stat-value { color: #d9534f; }
 .list-heading { display: flex; justify-content: space-between; margin: 0 4px 8px; color: var(--color-muted); font-size: 12px; }
 .loading-text { color: var(--accent); }
 .memo-list { display: flex; flex-direction: column; gap: 10px; }

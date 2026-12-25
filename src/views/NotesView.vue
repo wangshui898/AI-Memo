@@ -17,7 +17,6 @@ const title = ref('');
 const content = ref('');
 const error = ref('');
 const selected = ref<QuickNote | null>(null);
-const editing = ref(false);
 const editTitle = ref('');
 const editContent = ref('');
 const detailError = ref('');
@@ -50,17 +49,11 @@ async function addNote() {
   } catch (cause) { error.value = cause instanceof Error ? cause.message : '添加便签失败。'; }
 }
 
-function openDetail(note: QuickNote) {
+function openEdit(note: QuickNote) {
   selected.value = note;
-  editing.value = false;
+  editTitle.value = note.title;
+  editContent.value = note.content;
   detailError.value = '';
-}
-
-function startEdit() {
-  if (!selected.value) return;
-  editTitle.value = selected.value.title;
-  editContent.value = selected.value.content;
-  editing.value = true;
 }
 
 async function saveEdit() {
@@ -69,7 +62,6 @@ async function saveEdit() {
   try {
     const updated = await getServiceRegistry().quickNotes.update(selected.value.id, editTitle.value, editContent.value);
     if (updated) selected.value = updated;
-    editing.value = false;
     await load();
   } catch (cause) { detailError.value = cause instanceof Error ? cause.message : '保存失败。'; }
 }
@@ -152,8 +144,8 @@ onBeforeUnmount(() => disposeBack?.());
         :class="{ dragging: draggingIndex === index, pinned: note.pinnedAt !== null }"
         role="button"
         tabindex="0"
-        @click="openDetail(note)"
-        @keydown.enter="openDetail(note)"
+        @click="openEdit(note)"
+        @keydown.enter="openEdit(note)"
         @pointerdown="onPointerDown($event, index)"
         @pointermove="onPointerMove"
         @pointerup="onPointerUp"
@@ -178,29 +170,23 @@ onBeforeUnmount(() => disposeBack?.());
       </form>
     </div>
 
-    <div v-if="selected" class="modal-mask" @click.self="selected = null">
-      <div class="glass-modal note-detail-modal">
-        <div class="detail-head"><h2>{{ editing ? '修改便签' : selected.title }}</h2><button type="button" class="close-button" @click="selected = null">×</button></div>
-        <div v-if="detailError" class="form-error">{{ detailError }}</div>
-        <template v-if="editing">
-          <label><span>主题</span><input v-model="editTitle" type="text" maxlength="60" /></label>
-          <label><span>内容</span><textarea v-model="editContent" rows="9"></textarea></label>
-        </template>
-        <div v-else class="detail-content">{{ selected.content || '没有正文内容' }}</div>
-        <div class="detail-actions">
-          <button v-if="!editing" type="button" class="glass-button" @click="startEdit">修改</button>
-          <button v-if="editing" type="button" class="glass-button" @click="editing = false">取消修改</button>
-          <button v-if="editing" type="button" class="glass-button primary" @click="saveEdit">保存修改</button>
-          <button v-if="!editing" type="button" class="glass-button" @click="archiveSelected">{{ selected.archivedAt === null ? '归档' : '取消归档' }}</button>
-          <button v-if="!editing" type="button" class="glass-button danger" @click="removeSelected">删除</button>
-        </div>
+    <div v-if="selected" class="note-edit glass-surface">
+      <div class="note-edit-head"><h2>编辑便签</h2><button type="button" class="close-button" @click="selected = null">×</button></div>
+      <div v-if="detailError" class="form-error">{{ detailError }}</div>
+      <label><span>主题</span><input v-model="editTitle" type="text" maxlength="60" /></label>
+      <label><span>内容</span><textarea v-model="editContent" rows="9"></textarea></label>
+      <div class="detail-actions">
+        <button type="button" class="glass-button" @click="selected = null">取消</button>
+        <button type="button" class="glass-button primary" @click="saveEdit">保存</button>
+        <button type="button" class="glass-button" @click="archiveSelected">{{ selected.archivedAt === null ? '归档' : '取消归档' }}</button>
+        <button type="button" class="glass-button danger" @click="removeSelected">删除</button>
       </div>
     </div>
   </section>
 </template>
 
 <style scoped>
-.notes-page { padding-top: 14px; }
+.notes-page { padding-top: 14px; padding-bottom: calc(158px + var(--safe-bottom)); }
 .notes-toolbar { display: flex; gap: 9px; margin-bottom: 15px; }
 .add-note { display: flex; align-items: center; flex: 1; gap: 10px; padding: 13px 16px; border-radius: 20px; color: var(--color-ink); font-size: 15px; text-align: left; cursor: pointer; }
 .plus { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: white; font-size: 21px; }
@@ -223,6 +209,11 @@ onBeforeUnmount(() => disposeBack?.());
 .note-action.pin.active { color: var(--accent); background: rgba(79,140,255,.14); }
 .note-action.archive { color: #7c6ccf; }
 .note-action.delete { color: #d9534f; background: rgba(244,143,152,.12); }
+.note-edit { display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: 24px; }
+.note-edit-head { display: flex; align-items: center; justify-content: space-between; }
+.note-edit-head h2 { margin: 0; color: var(--color-ink); font-size: 19px; }
+.note-edit label { display: flex; flex-direction: column; gap: 6px; color: var(--color-ink); font-size: 13px; font-weight: 600; }
+.note-edit input, .note-edit textarea { width: 100%; border: 1px solid var(--glass-border); border-radius: 14px; padding: 11px 12px; background: rgba(255,255,255,.55); color: var(--color-ink); font: inherit; font-weight: 400; outline: 0; }
 .modal-mask { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 18px; background: rgba(30, 41, 59, .32); backdrop-filter: blur(8px); }
 .glass-modal { width: min(100%, 430px); max-height: 88vh; overflow-y: auto; padding: 20px; border: 1px solid var(--glass-border); border-radius: 26px; background: var(--glass-bg-strong); backdrop-filter: blur(28px); box-shadow: var(--glass-shadow); }
 .glass-modal h2 { margin: 0 0 14px; color: var(--color-ink); }

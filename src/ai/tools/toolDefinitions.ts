@@ -13,7 +13,7 @@ const memoFields = {
 export const toolDefinitions: ToolDefinition[] = [
   {
     name: 'query_memos',
-    description: '按关键词、分类、状态或计划时间查询备忘录，不修改数据',
+    description: '按关键词、分类、状态或计划时间查询已有备忘录，不修改数据。处理取消、删除、修改已有事项前必须先调用此工具确认 memo.id',
     parameters: {
       type: 'object',
       properties: {
@@ -28,7 +28,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'create_memo',
-    description: '创建备忘录；时间只能给结构化表达式，APP 端负责换算为时间戳',
+    description: '仅在用户要记录或新增事项时创建备忘录。用户说取消、删掉、不去了、完成了等针对已有事项的操作时禁止调用；时间只能给结构化表达式',
     parameters: {
       type: 'object',
       required: ['title'],
@@ -43,7 +43,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'update_memo',
-    description: '按 id 更新备忘录，仅修改明确给出的字段',
+    description: '按真实 memo.id 更新已有备忘录，仅修改明确给出的字段；禁止把取消/删除指令改成修改标题',
     parameters: {
       type: 'object',
       required: ['id'],
@@ -58,18 +58,18 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'delete_memo',
-    description: '删除备忘录；执行前必须预览并由用户确认',
+    description: '删除已有备忘录。用户说饭局取消、不去了、删掉事项时使用；必须先用 query_memos 找到真实 memo.id，再调用本工具，执行前会由 APP 弹出确认',
     parameters: {
       type: 'object',
       required: ['id'],
       properties: { id: { type: 'string', description: '备忘录 ID' } },
     },
     riskLevel: 'dangerous',
-    requiresConfirmation: true,
+    requiresConfirmation: false,
   },
   {
     name: 'complete_memo',
-    description: '把备忘录标记为已完成',
+    description: '把已有备忘录标记为已完成。仅用于用户说已经完成/做完了，不用于取消或删除',
     parameters: {
       type: 'object',
       required: ['id'],
@@ -107,7 +107,7 @@ export const toolDefinitions: ToolDefinition[] = [
   },
   {
     name: 'cancel_reminder',
-    description: '取消备忘录的提醒，保留备忘录本身',
+    description: '只取消已有备忘录的提醒并保留事项本身。用户说取消饭局/不去了时应删除事项，不应使用本工具',
     parameters: {
       type: 'object',
       required: ['memo_id'],

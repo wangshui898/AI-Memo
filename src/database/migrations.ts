@@ -235,4 +235,11 @@ export const migrations: DatabaseMigration[] = [
       `CREATE INDEX IF NOT EXISTS idx_quick_notes_pinned_sort ON quick_notes (pinned_at, sort_order)`,
     ],
   },
+  {
+    version: 8,
+    statements: [
+      `ALTER TABLE memo ADD COLUMN deleted_at INTEGER`,
+      `CREATE INDEX IF NOT EXISTS idx_memo_deleted_at ON memo (deleted_at)`,
+    ],
+  },
 ];

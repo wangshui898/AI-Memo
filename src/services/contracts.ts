@@ -21,7 +21,7 @@ export interface UpdateMemoInput {
   priority?: MemoPriority;
 }
 
-export type MemoSmartView = 'pending' | 'today' | 'upcoming' | 'overdue' | 'completed';
+export type MemoSmartView = 'pending' | 'today' | 'upcoming' | 'overdue' | 'completed' | 'deleted';
 
 export interface MemoListOptions {
   smartView?: MemoSmartView;
@@ -38,6 +38,7 @@ export interface MemoStats {
   upcomingReminders: number;
   overdue: number;
   completed: number;
+  deleted: number;
 }
 export interface MemoListItem extends Memo {
   categoryName: string | null;
@@ -57,6 +58,7 @@ export interface MemoService {
   reopen(id: string): Promise<Memo | null>;
   setStatus(id: string, status: MemoStatus): Promise<Memo | null>;
   setPinned(id: string, pinned: boolean, now?: number): Promise<Memo | null>;
+  restore(id: string): Promise<Memo | null>;
   reorder(ids: string[], now?: number): Promise<void>;
   getStats(referenceTime?: number): Promise<MemoStats>;
 }

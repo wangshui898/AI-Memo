@@ -78,7 +78,7 @@ describe('phase 2 memo and category services', () => {
     await memoService.complete(completed.id);
 
     const stats = await memoService.getStats(reference);
-    expect(stats).toEqual({ allPending: 4, todayPending: 2, upcomingReminders: 0, overdue: 1, completed: 1 });
+    expect(stats).toEqual({ allPending: 4, todayPending: 2, upcomingReminders: 0, overdue: 1, completed: 1, deleted: 0 });
 
     const ordered = await memoService.list();
     expect(ordered.map((item) => item.title)).toEqual(['上午体检', '下午超市', '明天晨跑', '整理读书笔记']);

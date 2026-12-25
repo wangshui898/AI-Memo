@@ -18,6 +18,7 @@ const EMPTY_STATS: MemoStats = {
   upcomingReminders: 0,
   overdue: 0,
   completed: 0,
+  deleted: 0,
 };
 
 export const useMemoStore = defineStore('memo', {
@@ -112,6 +113,11 @@ export const useMemoStore = defineStore('memo', {
     async setSearch(value: string) {
       this.search = value;
       await this.loadMemos();
+    },
+    async restoreMemo(id: string): Promise<Memo | null> {
+      const memo = await getServiceRegistry().memo.restore(id);
+      await this.refreshAll();
+      return memo;
     },
     async createMemo(input: CreateMemoInput): Promise<Memo> {
       const memo = await getServiceRegistry().memo.create(input);
