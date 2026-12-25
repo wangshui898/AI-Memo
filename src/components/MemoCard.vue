@@ -61,7 +61,7 @@ const statusText = computed(() => {
 .memo-card.dragging { opacity: .55; transform: scale(.985); box-shadow: 0 12px 30px rgba(79,140,255,.24); }
 .memo-card.completed { opacity: .72; }
 .memo-card.pinned { border-color: rgba(79,140,255,.35) !important; }
-.memo-card.upcoming { background: rgba(255, 232, 235, .68) !important; border-color: rgba(244, 143, 152, .42) !important; animation: upcomingPulse 3.4s ease-in-out infinite; }
+.memo-card.upcoming { background: rgba(255, 232, 235, .68) !important; border-color: rgba(244, 143, 152, .42) !important; animation: upcomingPulse 2s ease-in-out infinite; }
 .memo-card.overdue { border-color: rgba(180, 138, 96, .32) !important; }
 @keyframes upcomingPulse {
   0%, 100% { box-shadow: 0 8px 24px rgba(244, 143, 152, .12); }

@@ -5,6 +5,7 @@ import { DefaultCategoryService } from './categoryService';
 import { DefaultClassificationService } from './classificationService';
 import { DefaultConversationService } from './conversationService';
 import { DefaultMemoService } from './memoService';
+import { MemoVoiceExtractionService } from './memoVoiceService';
 import { DefaultModelService } from './modelService';
 import { DefaultOperationService } from './operationService';
 import { DefaultPromptService } from './promptService';
@@ -30,6 +31,7 @@ export interface ServiceRegistry {
   prompts: DefaultPromptService;
   conversations: DefaultConversationService;
   quickNotes: DefaultQuickNoteService;
+  memoVoice: MemoVoiceExtractionService;
 }
 
 export function createServices(driver: SqliteDriver): ServiceRegistry {
@@ -49,6 +51,7 @@ export function createServices(driver: SqliteDriver): ServiceRegistry {
     prompts: new DefaultPromptService(driver),
     conversations: new DefaultConversationService(driver),
     quickNotes: new DefaultQuickNoteService(driver),
+    memoVoice: new MemoVoiceExtractionService(driver),
   };
 }
 
@@ -58,6 +61,7 @@ export { DefaultCategoryService } from './categoryService';
 export { DefaultClassificationService, type ClassificationInput } from './classificationService';
 export { DefaultConversationService, type NewConversationInput } from './conversationService';
 export { DefaultMemoService } from './memoService';
+export { MemoVoiceExtractionService, type VoiceMemoDraft } from './memoVoiceService';
 export { DefaultModelService, type ConnectionTestResult, type ModelInput } from './modelService';
 export { DefaultOperationService, type OperationRecordInput, type OperationSnapshot } from './operationService';
 export { DefaultPromptService } from './promptService';

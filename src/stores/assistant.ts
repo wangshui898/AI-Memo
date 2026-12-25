@@ -45,6 +45,20 @@ export const useAssistantStore = defineStore('assistant', {
       const [agents, models] = await Promise.all([services.agents.list(), services.models.list()]);
       this.agents = agents.filter((agent) => agent.isEnabled === 1);
       this.models = models.filter((model) => model.isEnabled === 1);
+      if (this.messages.length === 0) {
+        const conversations = await services.conversations.list();
+        const latest = conversations[0];
+        if (latest) {
+          const stored = await services.conversations.messages(latest.id);
+          const visible = stored.filter((message) => message.role === 'user' || message.role === 'assistant');
+          if (visible.length) {
+            this.conversationId = latest.id;
+            this.agentId = latest.agentId;
+            this.routedAgentName = latest.agentNameSnapshot;
+            this.messages = visible.map((message, index) => ({ id: `${latest.id}-${index}`, role: message.role as 'user' | 'assistant', content: message.content }));
+          }
+        }
+      }
     },
     async send(text: string) {
       const content = text.trim();

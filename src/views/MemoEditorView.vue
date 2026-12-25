@@ -3,7 +3,11 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { getServiceRegistry } from '@/services/runtime';
 import { useMemoStore } from '@/stores/memo';
+import { useAssistantStore } from '@/stores/assistant';
+import VoiceMemoBubble from '@/components/VoiceMemoBubble.vue';
+import SwipeToSave from '@/components/SwipeToSave.vue';
 import type { MemoPriority } from '@/types/models';
+import type { VoiceMemoDraft } from '@/services';
 import { fromDateTimeLocal, resolveTimezone, toDateTimeLocal } from '@/utils/format';
 
 const route = useRoute();
@@ -16,6 +20,9 @@ const loading = ref(true);
 const saving = ref(false);
 const error = ref('');
 const originalCategoryId = ref<string | null>(null);
+const voiceProcessing = ref(false);
+const voiceStatus = ref('');
+const voiceDraft = ref<VoiceMemoDraft | null>(null);
 
 const form = reactive({
   title: '',
@@ -39,6 +46,64 @@ const categoryOptions = computed(() => {
   return options;
 });
 
+async function handleVoice(transcript: string) {
+  voiceProcessing.value = true;
+  voiceStatus.value = 'AI 正在分析你的语音内容…';
+  error.value = '';
+  try {
+    const draft = await getServiceRegistry().memoVoice.extract(transcript);
+    voiceDraft.value = draft;
+    form.title = draft.title;
+    form.content = draft.content;
+    form.remarks = draft.remarks;
+    form.categoryId = draft.categoryId ?? '';
+    form.scheduledAt = toDateTimeLocal(draft.scheduledAt);
+    form.priority = draft.priority;
+    form.reminderEnabled = draft.reminderEnabled && Boolean(draft.scheduledAt);
+    form.repeatRule = draft.repeatRule ?? 'none';
+    voiceStatus.value = draft.warning || 'AI 已根据语音填好表单，你可以继续修改，然后滑动保存。';
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : '语音分析失败。';
+    voiceStatus.value = '';
+  } finally {
+    voiceProcessing.value = false;
+  }
+}
+
+function handleVoiceError(message: string) {
+  error.value = message;
+}
+
+async function persistVoiceConversation(memoIdValue: string, memoTitle: string, draft: VoiceMemoDraft) {
+  const services = getServiceRegistry();
+  const agents = await services.agents.list();
+  const agent = (draft.agentId ? await services.agents.findById(draft.agentId) : null) ?? agents[0] ?? null;
+  if (!agent) return;
+  const conversation = await services.conversations.create({
+    title: `语音备忘录：${memoTitle.slice(0, 18)}`,
+    agentId: agent.id,
+    agentName: agent.name,
+    modelId: draft.modelId,
+    modelName: draft.modelName,
+    promptVersionId: null,
+    promptVersionSnapshot: null,
+  });
+  await services.conversations.append(conversation.id, { role: 'user', content: draft.transcript });
+  const summary = `已根据语音整理并保存备忘录「${memoTitle}」。\n标题：${draft.title}\n内容：${draft.content || '无'}\n分类：${memoStore.categories.find((item) => item.id === draft.categoryId)?.name ?? '未分类'}\n计划时间：${draft.scheduledAt ? toDateTimeLocal(draft.scheduledAt).replace('T', ' ') : '未设置'}\n优先级：${draft.priority}\n提醒：${draft.reminderEnabled ? '开启' : '关闭'}`;
+  await services.conversations.append(conversation.id, { role: 'assistant', content: summary });
+  const assistant = useAssistantStore();
+  assistant.messages = [
+    { id: `voice-u-${Date.now()}`, role: 'user', content: draft.transcript },
+    { id: `voice-a-${Date.now() + 1}`, role: 'assistant', content: summary },
+  ];
+  assistant.conversationId = conversation.id;
+  assistant.agentId = agent.id;
+  assistant.routedAgentName = agent.name;
+  assistant.error = null;
+  assistant.pendingConfirmation = null;
+  assistant.pendingSuggestions = [];
+  return memoIdValue;
+}
 async function save() {
   error.value = '';
   const title = form.title.trim();
@@ -61,7 +126,7 @@ async function save() {
     };
     const saved = isEdit.value && memoId.value
       ? await memoStore.updateMemo(memoId.value, payload)
-      : await memoStore.createMemo({ ...payload, source: 'manual' });
+      : await memoStore.createMemo({ ...payload, source: voiceDraft.value ? 'ai' : 'manual' });
     if (!saved) {
       error.value = '备忘录不存在或已被删除。';
       return;
@@ -70,6 +135,9 @@ async function save() {
       await getServiceRegistry().reminder.schedule(saved.id, saved.scheduledAt, form.repeatRule === 'none' ? null : form.repeatRule);
     } else {
       await getServiceRegistry().reminder.cancelByMemoId(saved.id);
+    }
+    if (!isEdit.value && voiceDraft.value) {
+      await persistVoiceConversation(saved.id, saved.title, voiceDraft.value);
     }
     await router.replace({ name: 'memo-detail', params: { id: saved.id } });
   } catch (cause) {
@@ -126,6 +194,7 @@ onMounted(async () => {
     </header>
 
     <div v-if="error" class="error-banner">{{ error }}</div>
+    <div v-if="voiceStatus || voiceProcessing" class="voice-status glass-surface"><strong>{{ voiceProcessing ? "语音识别完成，AI 正在整理…" : "AI 语音助手" }}</strong><span>{{ voiceStatus }}</span></div>
     <div v-if="loading" class="card">正在加载…</div>
 
     <form v-else class="form-card" @submit.prevent="save">
@@ -165,8 +234,14 @@ onMounted(async () => {
         <input v-model="form.scheduledAt" type="datetime-local" />
       </label>
 
-      <div class="reminder-note">
-        原生提醒、重复规则和提醒确认将在后续阶段接入；当前版本先保存计划时间。
+      <div class="reminder-row">
+        <label class="check-line"><input v-model="form.reminderEnabled" type="checkbox" :disabled="!form.scheduledAt" /><span>开启原生提醒</span></label>
+        <select v-if="form.reminderEnabled" v-model="form.repeatRule" aria-label="重复规则">
+          <option value="none">不重复</option>
+          <option value="FREQ=DAILY">每天</option>
+          <option value="FREQ=WEEKLY">每周</option>
+          <option value="FREQ=MONTHLY">每月</option>
+        </select>
       </div>
 
       <label class="field">
@@ -176,9 +251,12 @@ onMounted(async () => {
 
       <div class="form-actions">
         <button type="button" class="button button-secondary" :disabled="saving" @click="goBack">取消</button>
-        <button type="submit" class="button button-primary" :disabled="saving">{{ saving ? '保存中…' : '保存备忘录' }}</button>
+        <button v-if="isEdit" type="submit" class="button button-primary" :disabled="saving">{{ saving ? '保存中…' : '保存修改' }}</button>
       </div>
+      <SwipeToSave v-if="!isEdit" :disabled="!form.title.trim() || saving" :loading="saving" label="滑动保存备忘录" @save="save" />
     </form>
+
+    <VoiceMemoBubble v-if="!isEdit && !loading" :processing="voiceProcessing" @result="handleVoice" @error="handleVoiceError" />
   </section>
 </template>
 
@@ -211,6 +289,11 @@ onMounted(async () => {
   margin-bottom: 0;
 }
 
+.voice-status { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; padding: 11px 13px; border-radius: 18px; color: #3d537d; font-size: 12px; }
+.voice-status strong { color: var(--accent); font-size: 13px; }
+.reminder-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; }
+.check-line { display: flex; align-items: center; gap: 7px; color: var(--color-ink); font-size: 13px; }
+.reminder-row select { border: 1px solid var(--glass-border); border-radius: 10px; padding: 7px 9px; background: rgba(255,255,255,.55); color: var(--color-ink); }
 .error-banner {
   margin-bottom: 12px;
   padding: 10px 12px;

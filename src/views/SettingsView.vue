@@ -25,18 +25,18 @@ watch(activeSection, (value) => {
 });
 onBeforeUnmount(() => disposeBack?.());
 
-const rows: Array<{ id: Section; title: string }> = [
-  { id: 'avatar', title: '用户头像' },
-  { id: 'categories', title: '分类管理' },
-  { id: 'style', title: '外观与布局' },
-  { id: 'icon', title: 'APP 图标设置' },
-  { id: 'webdav', title: 'WebDAV 配置' },
-  { id: 'backup', title: '数据备份与恢复' },
-  { id: 'models', title: '大模型配置' },
-  { id: 'agents', title: '智能体配置' },
-  { id: 'prompts', title: '提示词配置' },
-  { id: 'statistics', title: '统计功能' },
-  { id: 'permissions', title: '权限检查' },
+const rows: Array<{ id: Section; icon: string; title: string }> = [
+  { id: 'avatar', icon: '👤', title: '用户头像' },
+  { id: 'categories', icon: '🗂️', title: '分类管理' },
+  { id: 'style', icon: '🎨', title: '外观与布局' },
+  { id: 'icon', icon: '✨', title: 'APP 图标设置' },
+  { id: 'webdav', icon: '☁️', title: 'WebDAV 配置' },
+  { id: 'backup', icon: '💾', title: '数据备份与恢复' },
+  { id: 'models', icon: '🧠', title: '大模型配置' },
+  { id: 'agents', icon: '🤖', title: '智能体配置' },
+  { id: 'prompts', icon: '✍️', title: '提示词配置' },
+  { id: 'statistics', icon: '📊', title: '统计功能' },
+  { id: 'permissions', icon: '🛡️', title: '权限检查' },
 ];
 
 function goBack() {
@@ -57,7 +57,8 @@ function goBack() {
     <template v-if="!activeSection">
       <div class="settings-list">
         <button v-for="row in rows" :key="row.id" type="button" class="setting-row glass-surface" @click="activeSection = row.id">
-          <span v-if="row.id === 'avatar'" class="row-avatar"><AvatarDisplay :avatar="preferences.avatar" :size="40" /></span>
+          <span v-if="row.id === 'avatar'" class="row-avatar"><AvatarDisplay :avatar="preferences.avatar" :size="32" /></span>
+          <span v-else class="row-icon">{{ row.icon }}</span>
           <span class="row-text"><strong>{{ row.title }}</strong></span>
           <span class="chevron">›</span>
         </button>
@@ -81,16 +82,17 @@ function goBack() {
 
 <style scoped>
 .settings-page { position: relative; padding-top: 14px; padding-bottom: calc(108px + var(--safe-bottom)); }
-.settings-header { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
-.round-back { display: grid; place-items: center; flex: 0 0 auto; width: 48px; height: 48px; padding: 0; border: 1px solid rgba(255,255,255,.86); border-radius: 50%; background: rgba(255,255,255,.45); color: #1d2636; cursor: pointer; box-shadow: 0 8px 24px rgba(75,98,140,.13); backdrop-filter: blur(22px) saturate(150%); -webkit-backdrop-filter: blur(22px) saturate(150%); }
-.round-back svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.settings-title { margin: 0; color: var(--color-ink); font-size: 27px; font-weight: 650; letter-spacing: .5px; }
-.settings-list { display: flex; flex-direction: column; gap: 13px; }
-.setting-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 76px; padding: 14px 20px; border-radius: 24px; color: inherit; text-align: left; cursor: pointer; }
+.settings-header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.round-back { display: grid; place-items: center; flex: 0 0 auto; width: 38px; height: 38px; padding: 0; border: 1px solid rgba(255,255,255,.86); border-radius: 50%; background: rgba(255,255,255,.45); color: #1d2636; cursor: pointer; box-shadow: 0 8px 24px rgba(75,98,140,.13); backdrop-filter: blur(22px) saturate(150%); -webkit-backdrop-filter: blur(22px) saturate(150%); }
+.round-back svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.settings-title { margin: 0; color: var(--color-ink); font-size: 21px; font-weight: 600; letter-spacing: .2px; }
+.settings-list { display: flex; flex-direction: column; gap: 11px; }
+.setting-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 62px !important; padding: 11px 17px !important; border-radius: 21px !important; color: inherit; text-align: left; cursor: pointer; }
 .row-avatar { display: grid; place-items: center; flex: 0 0 auto; margin-right: 4px; }
+.row-icon { display: grid; place-items: center; flex: 0 0 auto; width: 32px; height: 32px; border-radius: 11px; background: rgba(79,140,255,.1); font-size: 17px; }
 .row-text { display: flex; flex: 1; min-width: 0; align-items: center; }
-.row-text strong { color: var(--color-ink); font-size: 18px; font-weight: 500; }
-.chevron { color: #39465a; font-size: 29px; font-weight: 300; line-height: 1; }
+.row-text strong { color: var(--color-ink); font-size: 15px; font-weight: 500; }
+.chevron { color: #39465a; font-size: 23px; font-weight: 300; line-height: 1; }
 .section-content { padding: 0; background: transparent; }
 :deep(.model-row), :deep(.agent-row), :deep(.category-row), :deep(.prompt-row), :deep(.order-row), :deep(.upload-row) { background: transparent !important; box-shadow: none !important; border: 0 !important; border-bottom: 1px solid var(--color-line) !important; border-radius: 0 !important; backdrop-filter: none !important; }
 :deep(.section-heading p), :deep(.hint) { display: none; }
