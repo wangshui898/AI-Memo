@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import ClassificationCard from '@/components/ClassificationCard.vue';
 import TopBar from '@/components/TopBar.vue';
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useAssistantStore } from '@/stores/assistant';
 import { speechBridge } from '@/native/speechBridge';
 
@@ -16,6 +16,7 @@ const visibleMessages = computed(() => {
   return store.messages.filter((message) => message.content.toLowerCase().includes(keyword));
 });
 const inputMode = ref<'voice' | 'keyboard'>('voice');
+const messagesEnd = ref<HTMLElement | null>(null);
 const canSend = computed(() => draft.value.trim().length > 0 && !store.streaming);
 
 async function send() {
@@ -52,6 +53,13 @@ function parsePreview(preview: string): string {
   }
 }
 
+watch(
+  () => [store.messages.length, store.messages.at(-1)?.content ?? ''],
+  async () => {
+    await nextTick();
+    messagesEnd.value?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  },
+);
 onMounted(() => {
   void store.initialize();
 });
@@ -98,6 +106,8 @@ onMounted(() => {
       </div>
     </div>
 
+    <div ref="messagesEnd" class="message-end" aria-hidden="true"></div>
+
     <div class="wechat-composer">
       <button type="button" class="mode-toggle" :aria-label="inputMode === 'voice' ? '切换键盘' : '切换语音'" @click="inputMode = inputMode === 'voice' ? 'keyboard' : 'voice'">
         {{ inputMode === 'voice' ? '⌨' : '🎙' }}
@@ -118,14 +128,15 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.assistant-page { display: flex; flex-direction: column; min-height: 100vh; padding-top: 14px; padding-bottom: calc(104px + var(--safe-bottom)); }
+.assistant-page { display: flex; flex-direction: column; min-height: 100vh; padding-top: 14px; padding-bottom: calc(224px + var(--safe-bottom)); }
 .assistant-title-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .assistant-title-row .page-title { font-size: 24px; margin: 0; }
 .new-chat { border: 1px solid var(--glass-border); border-radius: 14px; padding: 6px 12px; background: var(--glass-bg); color: var(--color-muted); font-size: 12px; cursor: pointer; }
 .agent-select { width: 100%; margin-bottom: 6px; border-radius: 16px; padding: 9px 12px; color: var(--color-ink); outline: 0; }
 .route-state { margin: 3px 0 6px; color: var(--accent); font-size: 11px; }
 .error-banner { margin-bottom: 9px; padding: 9px 12px; border-radius: 16px; color: #b42318; font-size: 12px; }
-.message-list { flex: 1; display: flex; flex-direction: column; gap: 14px; margin-bottom: 12px; }
+.message-list { flex: 1; display: flex; flex-direction: column; gap: 14px; margin-bottom: 12px; scroll-margin-bottom: 216px; }
+.message-end { height: 1px; scroll-margin-bottom: calc(216px + var(--safe-bottom)); }
 .empty-chat { padding: 38px 18px; border-radius: 24px; color: var(--color-muted); text-align: center; }
 .empty-icon { font-size: 32px; margin-bottom: 7px; }
 .empty-chat p { margin: 0; font-size: 13px; }
