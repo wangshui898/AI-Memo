@@ -45,6 +45,8 @@
 
 主要目录：`src/database` 存放迁移、驱动与 Repository，`src/services` 存放业务写入通道，`src/views` 与 `src/components` 存放页面和导航，`android` 为 Capacitor 生成的 Android 工程，`.github/workflows` 存放构建流水线。
 
+发布流程只构建签名 Release：先在 GitHub 上运行 `generate-keystore` 工作流，下载生成的 JKS 与四个值，手动填到仓库 Actions Secrets，之后推送 `main` 或手动触发 `android-build` 工作流即可下载 APK。
+
 ## 当前里程碑
 
 1. 阅读并核对 V4.3 需求与原始规划文档。

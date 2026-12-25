@@ -15,7 +15,7 @@
 | 原生扩展 | Kotlin + Capacitor 插件，承载提醒、重启恢复、语音和动态图标 | 需求已确认 |
 | AI 接口 | OpenAI 兼容 Chat Completions，支持 Tool Calling | 需求已确认 |
 | 安全存储 | Android Keystore 保护 API Key 与 WebDAV 密码 | 需求已确认，插件形态待技术选型 |
-| 构建 | GitHub Actions；Debug、Release、正式签名发布分离 | 需求已确认，流程待 Q-001 / Q-006 |
+| 构建 | GitHub Actions；个人使用只产出签名 Release，密钥由生成工作流产出后手动填入 Secrets | 已落地，待 Runner 验证 |
 
 Capacitor 7 系列是匹配 Node.js 20、JDK 21、Android SDK 35 的候选基础版本；第一阶段以 npm 实际解析结果锁定精确版本和锁文件，不手工混用主版本。
 
@@ -160,4 +160,4 @@ V4.3 第 10 节定义 12 张核心表：
 - 数据层：迁移从空库逐级升级、外键与唯一约束、事务回滚、重启后持久化状态。
 - AI：用模拟 OpenAI 兼容响应验证流式降级、坏 JSON、未知工具、越权、超过最大循环与确认前零写入。
 - 原生提醒：必须经过 Android 构建和真机场景；仅验证 TypeScript 调用参数不构成“提醒可靠”的证据。
-- 构建发布：CI 在 GitHub Runner 上验证 Debug 与签名 Release；本地无法执行的环节在状态文档明确标为外部验证待办。
+- 构建发布：CI 在 GitHub Runner 上只验证签名 Release；本地无法执行的环节在状态文档明确标为外部验证待办。

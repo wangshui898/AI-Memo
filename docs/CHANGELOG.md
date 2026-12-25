@@ -11,13 +11,13 @@
 - 实现 SQLite 驱动抽象、Capacitor 原生驱动、开发用内存驱动，以及 12 张核心表的版本化迁移与索引。
 - 实现基础 Repository、MemoService 写入通道，CategoryService 与 ReminderService 接口契约。
 - 搭建 Pinia、Vue Router 四入口底部导航和备忘录、AI 助手、闹钟、设置四个占位页面。
-- 新增 GitHub Actions 工作流：类型检查、测试、Web 构建、Debug APK、Tag 触发的签名 Release。
+- 新增 GitHub Actions：仅构建签名 Release；独立的 generate-keystore 工作流生成 JKS 和四个值供下载，用户手动填入仓库 Secrets。
 
 ### 验证
 
 - `npm run typecheck` 通过；`npm test` 通过 3 个用例，覆盖 12 表迁移与提醒唯一约束；`npm run build` 通过。
 - `npx cap add android` 与 `npx cap sync android` 成功。未在本地执行 Gradle 构建，因为当前环境缺少 JDK 与 Android SDK。
-- GitHub Actions 工作流尚未在 Runner 上执行；签名 Release 需要先配置仓库 Secrets。
+- GitHub Actions 工作流尚未在 Runner 上执行；签名 Release 需要先生成密钥或手动配置仓库签名信息。
 
 ### 文档基线
 

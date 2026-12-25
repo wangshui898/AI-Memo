@@ -23,7 +23,7 @@
 | 建立数据库地基 | 12 张核心表、外键与唯一约束、索引、版本化迁移；Node 端用 sql.js 验证 DDL 与提醒唯一约束 | `src/database/` |
 | 封装 Repository 与 Service | 驱动抽象、原生/内存驱动、基础仓库、MemoService 写入通道与 Category/Reminder 契约 | `src/database/`、`src/services/` |
 | 搭建导航外壳 | Pinia、Vue Router 四入口底部导航与四个占位页面 | `src/router/`、`src/views/` |
-| 配置 CI/CD | 静态检查、Web 构建、Debug APK、Tag 触发签名 Release 工作流与签名开关 | `.github/workflows/android-build.yml` |
+| 配置 CI/CD | 仅签名 Release 构建；独立工作流生成 JKS 与四个值，用户手动填入 Actions Secrets | `.github/workflows/android-build.yml`、`.github/workflows/generate-keystore.yml` |
 
 ## 进行中
 
@@ -32,7 +32,7 @@
 | 规划基线对齐 | [x] 完成 | Q-001：已按用户指示采用原始进度表口径启动第一阶段 |
 | 第一阶段数据模型定稿 | [x] 完成 | Q-002：一次建立 12 张表，备注独立列，重复规则只在提醒表 |
 | Word 稿长期维护 | [/] 持续 | 需求修改后重跑脚本并用 Word 刷新目录；不手改 DOCX |
-| CI 远程验证 | [/] 进行中 | 工作流已写入；需推送到 GitHub 并配置签名 Secrets 后，在 Runner 上验证 Debug / Release |
+| CI 远程验证 | [/] 进行中 | 工作流已改为 Release 单版本；需生成密钥并手动配置四个 Secrets 后，在 Runner 上验证 |
 
 ## 尚未开始
 
@@ -45,7 +45,7 @@
 - Q-003：`rule_score` 在 P0 阶段的确定算法。
 - Q-004：中置信度分类的呈现与落库行为。
 - Q-005：提示词版本的“归档”与“永不归档”边界。
-- Q-006：固定签名 Release 所需的仓库 Secrets 与发布授权。
+- Q-006：已解决。改为个人使用只出 Release；密钥由工作流生成并下载，手动粘贴到仓库 Secrets。
 
 ## 环境事实与验证边界
 
@@ -57,5 +57,5 @@
 
 ## 下一步
 
-1. 配置 GitHub 仓库 Secrets 并推送分支或 Tag，在 Runner 上验证 Debug / 签名 Release 工作流。
+1. 在 GitHub 运行 generate-keystore 工作流，下载 Artifact 并把四个值填到 Actions Secrets，再推送 `main`，在 Runner 上验证签名 Release APK。
 2. 进入第二阶段：备忘录首页统计、分类导航、列表与手动增删改查、搜索和分类管理。

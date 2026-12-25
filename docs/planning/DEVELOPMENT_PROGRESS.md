@@ -14,7 +14,7 @@
 - [x] 搭建目录结构、Pinia 状态、Vue Router 底部四导航框架
 - [x] 设计 SQLite 完整建表脚本（12 张核心表）与版本化迁移机制
 - [x] 封装基础 `Repository` 与 `Service` 唯一数据写入通道接口契约
-- [/] 配置 GitHub Actions 云端自动构建 Debug / Release APK 工作流（含固定签名；工作流与签名开关已落地，签名 Secrets 与 Runner 执行待验证）
+- [/] 配置 GitHub Actions 云端自动构建 Release APK 工作流（个人使用只保留 Release；密钥生成与写入工作流已落地，Runner 执行待验证）
 
 > **模型建议（完成后可删）：** 强模型（如 GPT / Codex / 顶级推理模型）  
 > **理由：** 决定整个项目的目录边界、TypeScript 类型契约、SQL 外键约束（如 `ai_prompts.agent_id UNIQUE`、`reminder.memo_id UNIQUE`）和 CI/CD 流水线，地基写稳后面才不返工。

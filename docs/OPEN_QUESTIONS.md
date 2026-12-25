@@ -10,7 +10,7 @@
 | Q-003 | P0 的 rule_score | 决定分类分数与是否可在 P0 达成阈值 | 否，进入智能分类前 | 用分类描述的词面匹配计算，不依赖 P2 历史数据 |
 | Q-004 | 中置信度行为 | 决定 0.60–0.79 是否展示建议或进入 pending | 否，进入智能分类前 | 不弹自动确认卡，保持未分类，可安静展示可选建议 |
 | Q-005 | 提示词“归档”语义 | 决定版本裁剪与 is_archived 含义 | 否，进入提示词版本管理前 | 活跃/被引用版本不计入裁剪且不归档；其余超出最近 50 个的版本标记归档并保留 |
-| Q-006 | Release 签名与发布 | 决定 Actions 能否真实产出并发布签名 APK | 否，第一阶段只准备可验证的流程骨架 | 配好仓库 Secrets 后由 Tag 发布；未配置时明确失败或跳过，不伪造成功 |
+| Q-006 | Release 签名与发布 | 决定 Actions 能否真实产出并发布签名 APK | 已解决 | 个人使用只出 Release；密钥可生成并写入 Secret/Variable |
 | Q-007 | query_calendar 范围 | 决定权限、数据来源与冲突检查实现 | 否，进入 Agent 工具前 | 只查询 APP 内备忘录与提醒，不接入系统或第三方日历 |
 
 ## Q-001 阶段路线的权威版本
@@ -76,7 +76,9 @@
 
 ## Q-006 Release 签名与发布
 
-需求要求 Release 固定 JKS 签名，并在 Tag 时发布。当前仓库未提供签名材料，当前会话也无法访问 GitHub Secrets。密钥只能由仓库管理员写入 GitHub Secrets，不能发到聊天或提交到仓库。
+**已解决（2026-12-25）：** 按个人使用场景，CI 只保留签名 Release，不再构建 Debug。`generate-keystore.yml` 只生成 JKS 和四个值并作为 Artifact 下载；用户把 `KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD` 手动填到仓库 Actions Secrets。Release 构建只读取这四个 Secrets。
+
+需求要求 Release 固定 JKS 签名。当前仓库未提交任何签名材料；密钥由 GitHub Actions 在 Runner 上生成后下载，再由仓库管理员手动粘贴到 Secrets，不能发到聊天或提交到仓库。
 
 **推荐 Q-006-A：** 第一阶段创建工作流骨架并在起跑前做 YAML/Action 静态检查；Debug 构建在可用 Runner 上验证。签名 Release Job 检查 `KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD` 四类 Secrets，缺失时给出明确错误，不生成未签名或临时密钥冒充的“正式包”。配置好 Secrets 后再验证 Tag 发布与升级安装。
 
