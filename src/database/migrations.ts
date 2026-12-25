@@ -160,4 +160,24 @@ export const migrations: DatabaseMigration[] = [
       `CREATE INDEX IF NOT EXISTS idx_operation_logs_created ON operation_logs (created_at)`,
     ],
   },
+  {
+    version: 2,
+    statements: [
+      `CREATE TABLE category_suggestions_v2 (
+        id TEXT PRIMARY KEY,
+        memo_id TEXT NOT NULL REFERENCES memo(id) ON DELETE CASCADE,
+        suggested_category_id TEXT REFERENCES category(id) ON DELETE SET NULL,
+        confidence REAL NOT NULL CHECK (confidence >= 0 AND confidence <= 1),
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'rejected', 'expired')),
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        handled_at INTEGER
+      )`,
+      `INSERT INTO category_suggestions_v2 (id, memo_id, suggested_category_id, confidence, status, created_at, expires_at, handled_at)
+       SELECT id, memo_id, suggested_category_id, confidence, status, created_at, expires_at, handled_at FROM category_suggestions`,
+      `DROP TABLE category_suggestions`,
+      `ALTER TABLE category_suggestions_v2 RENAME TO category_suggestions`,
+      `CREATE INDEX IF NOT EXISTS idx_suggestions_status_expires ON category_suggestions (status, expires_at)`,
+    ],
+  },
 ];

@@ -1,4 +1,5 @@
 import type { SqliteDriver } from '@/database';
+import { DefaultCategoryService } from './categoryService';
 import { DefaultMemoService } from './memoService';
 import type { CategoryService, MemoService, ReminderService } from './contracts';
 
@@ -11,10 +12,7 @@ export interface ServiceRegistry {
 export function createServices(driver: SqliteDriver): ServiceRegistry {
   return {
     memo: new DefaultMemoService(driver),
-    category: {
-      listEnabled: async () => [],
-      remove: async () => false,
-    },
+    category: new DefaultCategoryService(driver),
     reminder: {
       schedule: async () => null,
       cancelByMemoId: async () => false,
@@ -22,12 +20,18 @@ export function createServices(driver: SqliteDriver): ServiceRegistry {
   };
 }
 
+export { DefaultCategoryService } from './categoryService';
 export { DefaultMemoService } from './memoService';
 export type {
+  CategoryDeleteOptions,
   CategoryService,
+  CreateCategoryInput,
   CreateMemoInput,
   MemoListOptions,
+  MemoListItem,
   MemoService,
+  MemoStats,
   ReminderService,
+  UpdateCategoryInput,
   UpdateMemoInput,
 } from './contracts';

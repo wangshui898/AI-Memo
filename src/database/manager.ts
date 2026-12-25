@@ -19,8 +19,10 @@ export class DatabaseManager {
       const { CapacitorDriver } = await import('./capacitorDriver');
       return new CapacitorDriver();
     }
-    const { MemoryDriver } = await import('./memoryDriver');
-    return new MemoryDriver();
+    const { WebSqliteDriver } = await import('./webSqliteDriver');
+    const driver = new WebSqliteDriver();
+    await driver.init();
+    return driver;
   }
 
   async migrate(): Promise<void> {

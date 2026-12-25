@@ -6,7 +6,7 @@ export interface QueryResult<T = unknown> {
 }
 
 export interface SqliteDriver {
-  readonly kind: 'native' | 'memory';
+  readonly kind: 'native' | 'wasm' | 'memory';
   init(): Promise<void>;
   execute(statement: string, params?: QueryParams): Promise<QueryResult>;
   executeMany(statements: string[]): Promise<void>;

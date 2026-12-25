@@ -1,4 +1,4 @@
-import type { Memo, MemoPriority, MemoStatus } from '@/types/models';
+import type { Category, Memo, MemoPriority, MemoStatus, ReminderStatus } from '@/types/models';
 
 export interface CreateMemoInput {
   title: string;
@@ -21,17 +21,6 @@ export interface UpdateMemoInput {
   priority?: MemoPriority;
 }
 
-export interface MemoService {
-  create(input: CreateMemoInput): Promise<Memo>;
-  update(id: string, patch: UpdateMemoInput): Promise<Memo | null>;
-  findById(id: string): Promise<Memo | null>;
-  list(options?: MemoListOptions): Promise<Memo[]>;
-  remove(id: string): Promise<boolean>;
-  complete(id: string): Promise<Memo | null>;
-  reopen(id: string): Promise<Memo | null>;
-  setStatus(id: string, status: MemoStatus): Promise<Memo | null>;
-}
-
 export interface MemoListOptions {
   categoryId?: string | null;
   status?: MemoStatus;
@@ -39,9 +28,64 @@ export interface MemoListOptions {
   limit?: number;
 }
 
+export interface MemoStats {
+  allPending: number;
+  todayPending: number;
+  upcomingReminders: number;
+  completed: number;
+}
+
+export interface MemoListItem extends Memo {
+  categoryName: string | null;
+  categoryIcon: string | null;
+  categoryColor: string | null;
+  reminderStatus: ReminderStatus | null;
+  reminderAt: number | null;
+}
+
+export interface MemoService {
+  create(input: CreateMemoInput): Promise<Memo>;
+  update(id: string, patch: UpdateMemoInput): Promise<Memo | null>;
+  findById(id: string): Promise<Memo | null>;
+  list(options?: MemoListOptions): Promise<MemoListItem[]>;
+  remove(id: string): Promise<boolean>;
+  complete(id: string): Promise<Memo | null>;
+  reopen(id: string): Promise<Memo | null>;
+  setStatus(id: string, status: MemoStatus): Promise<Memo | null>;
+  getStats(referenceTime?: number): Promise<MemoStats>;
+}
+
+export interface CreateCategoryInput {
+  name: string;
+  icon?: string;
+  color?: string;
+  description?: string;
+  keywords?: string;
+  enabled?: boolean;
+}
+
+export interface UpdateCategoryInput {
+  name?: string;
+  icon?: string;
+  color?: string;
+  description?: string;
+  keywords?: string;
+  enabled?: boolean;
+}
+
+export interface CategoryDeleteOptions {
+  mode: 'uncategorize' | 'transfer';
+  transferToCategoryId?: string | null;
+}
+
 export interface CategoryService {
-  listEnabled(): Promise<unknown[]>;
-  remove(id: string, reassignCategoryId?: string | null): Promise<boolean>;
+  listAll(): Promise<Category[]>;
+  listEnabled(): Promise<Category[]>;
+  create(input: CreateCategoryInput): Promise<Category>;
+  update(id: string, patch: UpdateCategoryInput): Promise<Category | null>;
+  remove(id: string, options: CategoryDeleteOptions): Promise<boolean>;
+  move(id: string, direction: 'up' | 'down'): Promise<Category[]>;
+  countMemos(id: string): Promise<number>;
 }
 
 export interface ReminderService {

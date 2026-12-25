@@ -2,7 +2,7 @@
 
 本地优先的 Android AI 备忘录应用：用自然语言记录、修改、查询和完成事项，由应用负责数据、提醒、分类与操作安全。
 
-> 当前状态：第一阶段工程与数据库主体已完成，本地检查通过。Android 原生构建与 CI 远程验证等待 JDK/SDK 环境或 GitHub Runner。详见 [项目状态](docs/PROJECT_STATUS.md)。
+> 当前状态：第二阶段备忘录与分类基础业务已完成，本地检查通过。原生提醒、AI Agent、提示词与云端能力属于后续阶段。详见 [项目状态](docs/PROJECT_STATUS.md)。
 
 ## 产品基线
 
@@ -21,7 +21,7 @@
 | --- | --- |
 | [产品需求 Word 版](docs/deliverables/AI智能备忘录产品需求与技术实施方案V4.3.docx) | 适合评审、打印和批注的 18 页排版稿，目录与页码已刷新 |
 | [产品需求 Markdown 源](docs/requirements/AI智能备忘录开发需求v4.3.md) | 需求的权威源文件；修改需求先改这里，再重新生成 Word 稿 |
-| [开发进度](docs/planning/DEVELOPMENT_PROGRESS.md) | 原始阶段追踪表；阶段编号尚待与 V4.3 对齐 |
+| [开发进度](docs/planning/DEVELOPMENT_PROGRESS.md) | 阶段追踪表；第一、二阶段已完成项与后续阶段 |
 | [项目状态](docs/PROJECT_STATUS.md) | 已完成、进行中、未开始和当前阻塞 |
 | [架构基线](docs/ARCHITECTURE.md) | 技术边界、逻辑分层、数据不变量和安全红线 |
 | [待确认决策](docs/OPEN_QUESTIONS.md) | 需求与规划中的歧义、推荐默认项和影响阶段 |
@@ -39,19 +39,19 @@
 | `npm install` | 安装依赖 |
 | `npm run dev` | 启动浏览器开发服务器 |
 | `npm run typecheck` | 执行 TypeScript 与模板类型检查 |
-| `npm test` | 运行数据库迁移和服务测试 |
+| `npm test` | 运行数据库迁移、备忘录/分类服务和浏览器 SQLite 持久化测试 |
 | `npm run build` | 产出 Web 生产构建到 `dist/` |
 | `npm run cap:sync` | 把构建结果同步到 Android 工程 |
 
 主要目录：`src/database` 存放迁移、驱动与 Repository，`src/services` 存放业务写入通道，`src/views` 与 `src/components` 存放页面和导航，`android` 为 Capacitor 生成的 Android 工程，`.github/workflows` 存放构建流水线。
 
-发布流程只构建签名 Release：先在 GitHub 上运行 `generate-keystore` 工作流，下载生成的 JKS 与四个值，手动填到仓库 Actions Secrets，之后推送 `main` 或手动触发 `android-build` 工作流即可下载 APK。
+当前可用功能：首页四项全局统计、分类横向筛选与未分类筛选、标题/正文/分类名实时搜索、备忘录详情与手动新增/编辑/删除/完成/重开、分类增删改/启停/排序及删除时转移或转为未分类。\n\n发布流程只构建签名 Release：先在 GitHub 上运行 `generate-keystore` 工作流，下载生成的 JKS 与四个值，手动填到仓库 Actions Secrets，之后推送 `main` 或手动触发 `android-build` 工作流即可下载 APK。
 
 ## 当前里程碑
 
-1. 阅读并核对 V4.3 需求与原始规划文档。
-2. 建立 `docs/` 分类、受控需求源和 Word 评审稿生成脚本。
-3. 确认阶段路线与第一阶段数据基线，然后初始化工程并实施第一阶段。
+1. 第一阶段：工程骨架、12 表数据库地基、导航壳与 CI/CD 已完成。
+2. 第二阶段：备忘录首页、手动增删改查、统计、搜索、分类筛选与分类管理已完成。
+3. 下一阶段：内置 AI Agent 核心引擎（开工前确认 Q-003、Q-004、Q-007）。
 
 ## 文档生成
 

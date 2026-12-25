@@ -20,6 +20,21 @@ const router = createRouter({
       component: () => import('@/views/MemoHomeView.vue'),
     },
     {
+      path: '/memo/new',
+      name: 'memo-create',
+      component: () => import('@/views/MemoEditorView.vue'),
+    },
+    {
+      path: '/memo/:id',
+      name: 'memo-detail',
+      component: () => import('@/views/MemoDetailView.vue'),
+    },
+    {
+      path: '/memo/:id/edit',
+      name: 'memo-edit',
+      component: () => import('@/views/MemoEditorView.vue'),
+    },
+    {
       path: '/assistant',
       name: 'assistant',
       component: () => import('@/views/AssistantView.vue'),

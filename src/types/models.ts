@@ -49,7 +49,7 @@ export type CategorySuggestionStatus = 'pending' | 'accepted' | 'rejected' | 'ex
 export interface CategorySuggestion {
   id: string;
   memoId: string;
-  suggestedCategoryId: string;
+  suggestedCategoryId: string | null;
   confidence: number;
   status: CategorySuggestionStatus;
   createdAt: number;

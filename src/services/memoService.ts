@@ -4,7 +4,9 @@ import { createId } from '@/utils/id';
 import type {
   CreateMemoInput,
   MemoListOptions,
+  MemoListItem,
   MemoService,
+  MemoStats,
   UpdateMemoInput,
 } from './contracts';
 
@@ -22,6 +24,14 @@ interface MemoRow {
   created_at: number;
   updated_at: number;
   completed_at: number | null;
+}
+
+interface MemoListRow extends MemoRow {
+  category_name: string | null;
+  category_icon: string | null;
+  category_color: string | null;
+  reminder_status: MemoListItem['reminderStatus'];
+  reminder_at: number | null;
 }
 
 function mapRow(row: MemoRow): Memo {
@@ -42,6 +52,21 @@ function mapRow(row: MemoRow): Memo {
   };
 }
 
+function mapListRow(row: MemoListRow): MemoListItem {
+  return {
+    ...mapRow(row),
+    categoryName: row.category_name,
+    categoryIcon: row.category_icon,
+    categoryColor: row.category_color,
+    reminderStatus: row.reminder_status,
+    reminderAt: row.reminder_at,
+  };
+}
+
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, '\\$&');
+}
+
 export class DefaultMemoService implements MemoService {
   constructor(private readonly driver: SqliteDriver) {}
 
@@ -49,6 +74,12 @@ export class DefaultMemoService implements MemoService {
     const title = input.title.trim();
     if (!title) {
       throw new Error('备忘录标题不能为空。');
+    }
+    if (input.categoryId) {
+      await this.assertCategoryAssignable(input.categoryId);
+    }
+    if (input.scheduledAt !== undefined && input.scheduledAt !== null && !Number.isFinite(input.scheduledAt)) {
+      throw new Error('计划时间无效。');
     }
     const now = Date.now();
     const memo: Memo = {
@@ -95,9 +126,22 @@ export class DefaultMemoService implements MemoService {
     if (!current) {
       return null;
     }
+    let title = current.title;
+    if (patch.title !== undefined) {
+      title = patch.title.trim();
+      if (!title) {
+        throw new Error('备忘录标题不能为空。');
+      }
+    }
+    if (patch.categoryId !== undefined && patch.categoryId !== null && patch.categoryId !== current.categoryId) {
+      await this.assertCategoryAssignable(patch.categoryId);
+    }
+    if (patch.scheduledAt !== undefined && patch.scheduledAt !== null && !Number.isFinite(patch.scheduledAt)) {
+      throw new Error('计划时间无效。');
+    }
     const updated: Memo = {
       ...current,
-      title: patch.title?.trim() || current.title,
+      title,
       content: patch.content ?? current.content,
       remarks: patch.remarks ?? current.remarks,
       categoryId: patch.categoryId !== undefined ? patch.categoryId : current.categoryId,
@@ -125,43 +169,48 @@ export class DefaultMemoService implements MemoService {
   }
 
   async findById(id: string): Promise<Memo | null> {
-    const rows = await this.driver.query<MemoRow>(
-      'SELECT * FROM memo WHERE id = ? LIMIT 1',
-      [id],
-    );
+    const rows = await this.driver.query<MemoRow>('SELECT * FROM memo WHERE id = ? LIMIT 1', [id]);
     return rows[0] ? mapRow(rows[0]) : null;
   }
 
-  async list(options: MemoListOptions = {}): Promise<Memo[]> {
+  async list(options: MemoListOptions = {}): Promise<MemoListItem[]> {
     const where: string[] = [];
     const params: (string | number | null)[] = [];
     if (options.categoryId !== undefined) {
       if (options.categoryId === null) {
-        where.push('category_id IS NULL');
+        where.push('m.category_id IS NULL');
       } else {
-        where.push('category_id = ?');
+        where.push('m.category_id = ?');
         params.push(options.categoryId);
       }
     }
     if (options.status) {
-      where.push('status = ?');
+      where.push('m.status = ?');
       params.push(options.status);
     }
     if (options.search?.trim()) {
-      where.push('(title LIKE ? OR content LIKE ? OR remarks LIKE ?)');
-      const keyword = `%${options.search.trim()}%`;
+      where.push("(m.title LIKE ? ESCAPE '\\' OR m.content LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\')");
+      const keyword = `%${escapeLike(options.search.trim())}%`;
       params.push(keyword, keyword, keyword);
     }
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-    const limit = options.limit && options.limit > 0 ? ' LIMIT ?' : '';
-    if (limit) {
-      params.push(options.limit ?? 100);
+    let limitSql = '';
+    if (options.limit && options.limit > 0) {
+      limitSql = ' LIMIT ?';
+      params.push(options.limit);
     }
-    const rows = await this.driver.query<MemoRow>(
-      `SELECT * FROM memo ${whereSql} ORDER BY COALESCE(scheduled_at, 9223372036854775807) ASC, created_at DESC${limit}`,
+    const rows = await this.driver.query<MemoListRow>(
+      `SELECT m.*, c.name AS category_name, c.icon AS category_icon, c.color AS category_color,
+        r.status AS reminder_status, r.remind_at AS reminder_at
+       FROM memo m
+       LEFT JOIN category c ON c.id = m.category_id
+       LEFT JOIN reminder r ON r.memo_id = m.id
+       ${whereSql}
+       ORDER BY CASE WHEN m.scheduled_at IS NULL THEN 1 ELSE 0 END,
+         m.scheduled_at ASC, m.created_at DESC${limitSql}`,
       params,
     );
-    return rows.map(mapRow);
+    return rows.map(mapListRow);
   }
 
   async remove(id: string): Promise<boolean> {
@@ -182,10 +231,46 @@ export class DefaultMemoService implements MemoService {
     if (!current) {
       return null;
     }
+    const now = Date.now();
     await this.driver.execute(
       'UPDATE memo SET status = ?, completed_at = ?, updated_at = ? WHERE id = ?',
-      [status, status === 'completed' ? Date.now() : null, Date.now(), id],
+      [status, status === 'completed' ? now : null, now, id],
     );
     return this.findById(id);
+  }
+
+  async getStats(referenceTime = Date.now()): Promise<MemoStats> {
+    const start = new Date(referenceTime);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(start);
+    end.setDate(end.getDate() + 1);
+    const [allPending, todayPending, upcomingReminders, completed] = await Promise.all([
+      this.driver.query<{ count: number }>("SELECT COUNT(*) AS count FROM memo WHERE status = 'active'"),
+      this.driver.query<{ count: number }>(
+        "SELECT COUNT(*) AS count FROM memo WHERE status = 'active' AND scheduled_at >= ? AND scheduled_at < ?",
+        [start.getTime(), end.getTime()],
+      ),
+      this.driver.query<{ count: number }>(
+        "SELECT COUNT(*) AS count FROM memo WHERE status = 'active' AND scheduled_at IS NOT NULL AND scheduled_at >= ?",
+        [referenceTime],
+      ),
+      this.driver.query<{ count: number }>("SELECT COUNT(*) AS count FROM memo WHERE status = 'completed'"),
+    ]);
+    return {
+      allPending: Number(allPending[0]?.count ?? 0),
+      todayPending: Number(todayPending[0]?.count ?? 0),
+      upcomingReminders: Number(upcomingReminders[0]?.count ?? 0),
+      completed: Number(completed[0]?.count ?? 0),
+    };
+  }
+
+  private async assertCategoryAssignable(categoryId: string): Promise<void> {
+    const rows = await this.driver.query<{ enabled: number }>('SELECT enabled FROM category WHERE id = ? LIMIT 1', [categoryId]);
+    if (!rows[0]) {
+      throw new Error('所选分类不存在。');
+    }
+    if (Number(rows[0].enabled) !== 1) {
+      throw new Error('所选分类已停用。');
+    }
   }
 }

@@ -1,6 +1,6 @@
 # 架构基线
 
-> 状态：第一阶段已落地。工程、12 表迁移、Repository/Service 契约、四入口导航壳与 CI 骨架已实现；AI、分类、原生提醒等仍为后续阶段目标。
+> 状态：第一、二阶段已落地。工程、12 表迁移、SQLite 原生/浏览器驱动、Repository/Service 写入通道、四入口导航、备忘录 CRUD、统计搜索与分类管理已实现；AI、智能分类、原生提醒等仍为后续阶段目标。
 
 ## 1. 技术选型
 
@@ -17,7 +17,7 @@
 | 安全存储 | Android Keystore 保护 API Key 与 WebDAV 密码 | 需求已确认，插件形态待技术选型 |
 | 构建 | GitHub Actions；个人使用只产出签名 Release，密钥由生成工作流产出后手动填入 Secrets | 已落地，待 Runner 验证 |
 
-Capacitor 7 系列是匹配 Node.js 20、JDK 21、Android SDK 35 的候选基础版本；第一阶段以 npm 实际解析结果锁定精确版本和锁文件，不手工混用主版本。
+Capacitor core/android/cli 已锁定 7.6.11，Vite 锁定 6.4.6，精确版本记录在 package-lock.json。
 
 ## 2. 分层与依赖方向
 
@@ -69,7 +69,7 @@ ai-memo/
 └── .github/workflows/android-build.yml
 ```
 
-第一阶段实际创建的文件与精确测试布局会在工程初始化后回填。
+当前已创建 `src/database`、`src/services`、`src/stores`、`src/components`、`src/views`、`src/utils` 与 `tests`；备忘录详情和编辑视图、分类管理组件及浏览器 SQLite 驱动均在第二阶段加入。
 
 ## 4. 数据架构
 
@@ -94,7 +94,7 @@ V4.3 第 10 节定义 12 张核心表：
 
 ### 4.2 推荐物理约定
 
-以下约定用于避免第一阶段建表时反复改型，Q-002 确认后成为迁移 v1 的输入：
+以下约定已固化为迁移 v1 的物理基线：
 
 - 主键采用应用生成的 UUID 文本，便于备份、恢复与未来同步；外键列与主键同型。
 - 时间戳统一存 UTC 毫秒整数；需要本地时间含义的字段另存 IANA 时区名。仅展示层按设备时区格式化。
@@ -104,10 +104,12 @@ V4.3 第 10 节定义 12 张核心表：
 - 重复规则以 `reminder.repeat_rule` 为准并采用标准 RRULE；未启用提醒时表单中的重复设置不产生独立提醒实体。若产品需要“重复计划但不提醒”，应在 Q-002 改为在 `memo` 同步保存。
 - 所有高频查询路径由迁移建立索引，例如计划时间、完成状态、分类过滤、待处理建议、会话与消息排序。
 
-精确列清单、状态值域、默认值和索引在执行第一阶段时写入迁移 SQL 与数据字典；本文件不把草案当作已执行结构。
+精确列、约束和索引以 `src/database/migrations.ts` 为唯一结构源。迁移 v2 将 `category_suggestions.suggested_category_id` 改为可空并保持 `ON DELETE SET NULL`，确保删除分类会清空历史建议引用而不会级联删除备忘录或提醒。
 
 ### 4.3 迁移与事务
 
+- Android 使用 `CapacitorDriver` 操作原生 SQLite；浏览器开发预览使用 `WebSqliteDriver`（SQLite WASM），将数据库字节持久化到 localStorage，两者执行同一套迁移和 Service。
+- 第二阶段新增 v2 迁移并在测试中验证：删除分类后，备忘录按“转为未分类”或“转移至其他分类”更新，提醒保留，历史分类建议的目标置空。
 - 数据库版本只向前递增；每个版本拥有不可变的升级步骤和校验查询。
 - 初始化、回滚测试与重复启动测试从空数据库和上一版本快照分别执行。
 - 多表写入由 Service 开启事务；Android 提醒注册是外部副作用，不能假设与 SQLite 事务原子提交，因此需要可重试的状态与补偿流程。
