@@ -1,10 +1,15 @@
 <script setup lang="ts">
+import OnboardingOverlay from '@/components/OnboardingOverlay.vue';
+import { usePreferencesStore } from '@/stores/preferences';
 import BottomNav from '@/components/BottomNav.vue';
+
+const preferences = usePreferencesStore();
 </script>
 
 <template>
   <main class="app-shell">
     <RouterView />
+    <OnboardingOverlay v-if="!preferences.onboardingDone" />
     <BottomNav />
   </main>
 </template>

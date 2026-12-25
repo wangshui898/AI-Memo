@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   --color-bg: #f3f6f8;
   --color-surface: #ffffff;
   --color-ink: #1c2733;
@@ -18,6 +19,16 @@ body,
 #app {
   min-height: 100%;
   margin: 0;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-bg: #101820;
+  --color-surface: #18232e;
+  --color-ink: #e7edf3;
+  --color-muted: #9aa8b6;
+  --color-line: #2b3a47;
+  --color-navy: #dce6ef;
 }
 
 body {

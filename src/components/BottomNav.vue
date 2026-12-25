@@ -1,5 +1,11 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { navEntries } from '@/router';
+import { usePreferencesStore } from '@/stores/preferences';
+
+const preferences = usePreferencesStore();
+
+const items = computed(() => preferences.navOrder.map((id) => navEntries.find((entry) => entry.path.slice(1) === id)).filter((entry): entry is (typeof navEntries)[number] => Boolean(entry && !preferences.hiddenNav.includes(entry.path.slice(1)))));
 
 const icons: Record<string, string> = {
   memo: 'M7 4h10v16H7zM4 6h2v12H4zM18 6h2v12h-2z',
@@ -12,8 +18,8 @@ const icons: Record<string, string> = {
 <template>
   <nav class="bottom-nav" aria-label="主导航">
     <RouterLink
-      v-for="entry in navEntries"
-      :key="entry.path"
+      v-for="entry in items"
+      :key="entry?.path"
       :to="entry.path"
       class="nav-item"
       active-class="nav-item-active"

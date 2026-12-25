@@ -2,9 +2,12 @@
 import ClassificationCard from '@/components/ClassificationCard.vue';
 import { computed, onMounted, ref } from 'vue';
 import { useAssistantStore } from '@/stores/assistant';
+import { speechBridge } from '@/native/speechBridge';
 
 const store = useAssistantStore();
 const draft = ref('');
+const listening = ref(false);
+const speechError = ref('');
 
 const canSend = computed(() => draft.value.trim().length > 0 && !store.streaming);
 
@@ -28,6 +31,18 @@ async function copyLast() {
   const last = store.messages.filter((message) => message.role === 'assistant' && !message.streaming).at(-1);
   if (last?.content) {
     await navigator.clipboard?.writeText(last.content);
+  }
+}
+
+async function startVoice() {
+  listening.value = true;
+  speechError.value = '';
+  try {
+    draft.value = await speechBridge.listen();
+  } catch (cause) {
+    speechError.value = cause instanceof Error ? cause.message : '语音识别失败。';
+  } finally {
+    listening.value = false;
   }
 }
 
@@ -94,9 +109,11 @@ onMounted(() => {
 
     <div class="composer">
       <textarea v-model="draft" rows="2" placeholder="输入你要记录或查询的事项…" @keydown="onKeydown"></textarea>
+      <span v-if="speechError" class="speech-error">{{ speechError }}</span>
       <div class="composer-actions">
         <button v-if="store.streaming" type="button" class="button button-secondary" @click="store.stop">停止</button>
         <button v-else type="button" class="button button-secondary" @click="copyLast">复制回复</button>
+        <button type="button" class="button button-secondary" :disabled="listening" @click="startVoice">{{ listening ? "识别中…" : "语音" }}</button>
         <button type="button" class="button button-primary" :disabled="!canSend" @click="send">发送</button>
       </div>
     </div>
@@ -134,6 +151,7 @@ onMounted(() => {
 .confirm-card pre { margin: 0 0 10px; white-space: pre-wrap; font: inherit; font-size: 12px; line-height: 1.55; }
 .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .composer { position: fixed; left: max(16px, calc((100vw - 760px) / 2 + 16px)); right: max(16px, calc((100vw - 760px) / 2 + 16px)); bottom: calc(70px + var(--safe-bottom)); z-index: 10; display: flex; flex-direction: column; gap: 8px; padding: 11px; border: 1px solid var(--color-line); border-radius: 14px; background: #fff; box-shadow: 0 8px 24px rgb(16 24 40 / 8%); }
+.speech-error { color: #b42318; font-size: 11px; }
 .composer textarea { width: 100%; border: 0; outline: 0; resize: none; background: transparent; color: var(--color-ink); line-height: 1.5; }
 .composer-actions { display: flex; justify-content: flex-end; gap: 8px; }
 </style>

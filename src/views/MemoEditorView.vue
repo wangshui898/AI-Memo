@@ -23,6 +23,8 @@ const form = reactive({
   remarks: '',
   categoryId: '',
   scheduledAt: '',
+  reminderEnabled: false,
+  repeatRule: 'none',
   priority: 'normal' as MemoPriority,
 });
 
@@ -64,6 +66,11 @@ async function save() {
       error.value = '备忘录不存在或已被删除。';
       return;
     }
+    if (form.reminderEnabled && saved.scheduledAt) {
+      await getServiceRegistry().reminder.schedule(saved.id, saved.scheduledAt, form.repeatRule === 'none' ? null : form.repeatRule);
+    } else {
+      await getServiceRegistry().reminder.cancelByMemoId(saved.id);
+    }
     await router.replace({ name: 'memo-detail', params: { id: saved.id } });
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '保存失败，请重试。';
@@ -95,6 +102,9 @@ onMounted(async () => {
       form.remarks = memo.remarks;
       form.categoryId = memo.categoryId ?? '';
       form.scheduledAt = toDateTimeLocal(memo.scheduledAt);
+      const reminder = await getServiceRegistry().reminder.findByMemoId(memo.id);
+      form.reminderEnabled = reminder?.status === 'scheduled';
+      form.repeatRule = reminder?.repeatRule ?? 'none';
       form.priority = memo.priority;
     }
   } catch (cause) {

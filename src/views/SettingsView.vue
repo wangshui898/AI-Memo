@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import AgentManager from '@/components/AgentManager.vue';
+import AppearancePanel from '@/components/AppearancePanel.vue';
 import CategoryManager from '@/components/CategoryManager.vue';
 import ModelManager from '@/components/ModelManager.vue';
 
-const activeTab = ref<'categories' | 'models' | 'agents'>('models');
+const activeTab = ref<'categories' | 'models' | 'agents' | 'appearance'>('models');
 
 const tabs = [
   { id: 'models' as const, label: '模型' },
   { id: 'agents' as const, label: '智能体' },
   { id: 'categories' as const, label: '分类' },
+  { id: 'appearance' as const, label: '外观' },
 ];
 </script>
 
@@ -27,7 +29,8 @@ const tabs = [
     <div class="settings-card">
       <ModelManager v-if="activeTab === 'models'" />
       <AgentManager v-else-if="activeTab === 'agents'" />
-      <CategoryManager v-else />
+      <CategoryManager v-else-if="activeTab === 'categories'" />
+      <AppearancePanel v-else />
     </div>
   </section>
 </template>

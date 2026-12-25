@@ -6,12 +6,15 @@ import { DatabaseManager } from '@/database';
 import { createServices } from '@/services';
 import { setServiceRegistry } from '@/services/runtime';
 import { useAppStore } from '@/stores/app';
+import { usePreferencesStore } from '@/stores/preferences';
 import './styles/main.css';
 
 const app = createApp(App);
 const pinia = createPinia();
 app.use(pinia);
 app.use(router);
+
+usePreferencesStore(pinia).apply();
 
 async function bootstrap(): Promise<void> {
   const appStore = useAppStore(pinia);

@@ -1,0 +1,71 @@
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
+export interface ReminderScheduleInput {
+  id: string;
+  title: string;
+  body: string;
+  triggerAt: number;
+  repeatRule?: string | null;
+}
+
+interface NativeReminderPlugin {
+  schedule(input: ReminderScheduleInput): Promise<{ scheduled: boolean }>;
+  cancel(input: { id: string }): Promise<void>;
+  hasExactAlarmPermission(): Promise<{ value: boolean }>;
+  requestExactAlarmPermission(): Promise<void>;
+  hasNotificationPermission(): Promise<{ value: boolean }>;
+  requestNotificationPermission(): Promise<void>;
+  isIgnoringBatteryOptimizations(): Promise<{ value: boolean }>;
+  requestIgnoreBatteryOptimizations(): Promise<void>;
+  getTriggered(): Promise<{ ids: string[] }>;
+  clearTriggered(): Promise<void>;
+}
+
+const native = registerPlugin<NativeReminderPlugin>('NativeReminder');
+
+export const reminderBridge = {
+  isNative: Capacitor.isNativePlatform(),
+  async schedule(input: ReminderScheduleInput): Promise<boolean> {
+    if (this.isNative) {
+      return (await native.schedule(input)).scheduled;
+    }
+    return true;
+  },
+  async cancel(id: string): Promise<void> {
+    if (this.isNative) {
+      await native.cancel({ id });
+    }
+  },
+  async hasExactAlarmPermission(): Promise<boolean> {
+    return this.isNative ? (await native.hasExactAlarmPermission()).value : true;
+  },
+  async requestExactAlarmPermission(): Promise<void> {
+    if (this.isNative) {
+      await native.requestExactAlarmPermission();
+    }
+  },
+  async hasNotificationPermission(): Promise<boolean> {
+    return this.isNative ? (await native.hasNotificationPermission()).value : true;
+  },
+  async requestNotificationPermission(): Promise<void> {
+    if (this.isNative) {
+      await native.requestNotificationPermission();
+    }
+  },
+  async isIgnoringBatteryOptimizations(): Promise<boolean> {
+    return this.isNative ? (await native.isIgnoringBatteryOptimizations()).value : true;
+  },
+  async requestIgnoreBatteryOptimizations(): Promise<void> {
+    if (this.isNative) {
+      await native.requestIgnoreBatteryOptimizations();
+    }
+  },
+  async getTriggered(): Promise<string[]> {
+    return this.isNative ? (await native.getTriggered()).ids : [];
+  },
+  async clearTriggered(): Promise<void> {
+    if (this.isNative) {
+      await native.clearTriggered();
+    }
+  },
+};
