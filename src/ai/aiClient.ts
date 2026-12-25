@@ -1,4 +1,4 @@
-import type { AiChatClient, AiClientOptions, AssistantMessage, AssistantTurn, ChatMessage, ToolCall, ToolDefinition } from './types';
+import type { AiChatClient, AiClientOptions, AssistantMessage, AssistantTurn, ChatMessage, StreamChatHandler, ToolCall, ToolDefinition } from './types';
 
 export class AiRequestError extends Error {
   constructor(
@@ -58,6 +58,23 @@ export class OpenAiCompatibleClient implements AiChatClient {
     this.options.baseUrl = normalizeBaseUrl(options.baseUrl, options.allowInsecureBaseUrl);
   }
 
+  async stream(
+    onEvent: StreamChatHandler,
+    messages: ChatMessage[],
+    tools: ToolDefinition[] = [],
+    overrides: Partial<AiClientOptions> = {},
+    signal?: AbortSignal,
+  ): Promise<AssistantTurn> {
+    try {
+      return await this.streamChat(messages, tools, overrides, onEvent, signal);
+    } catch (error) {
+      if (error instanceof AiRequestError && error.message.includes('流式')) {
+        return this.completeChat(messages, tools, overrides, signal);
+      }
+      throw error;
+    }
+  }
+
   async chat(
     messages: ChatMessage[],
     tools: ToolDefinition[] = [],
@@ -104,10 +121,12 @@ export class OpenAiCompatibleClient implements AiChatClient {
     return `${base}/v1/chat/completions`;
   }
 
-  private async completeChat(messages: ChatMessage[], tools: ToolDefinition[], overrides: Partial<AiClientOptions>): Promise<AssistantTurn> {
+  private async completeChat(messages: ChatMessage[], tools: ToolDefinition[], overrides: Partial<AiClientOptions>, signal?: AbortSignal): Promise<AssistantTurn> {
     const timeout = overrides.timeoutMs ?? this.options.timeoutMs ?? 30_000;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeout);
+    const abortFromCaller = () => controller.abort();
+    signal?.addEventListener('abort', abortFromCaller);
     try {
       const response = await fetch(this.endpoint(), {
         method: 'POST',
@@ -135,6 +154,7 @@ export class OpenAiCompatibleClient implements AiChatClient {
       }
       throw new AiRequestError(error instanceof Error ? error.message : '非流式请求失败。');
     } finally {
+      signal?.removeEventListener('abort', abortFromCaller);
       clearTimeout(timer);
     }
   }
@@ -143,10 +163,14 @@ export class OpenAiCompatibleClient implements AiChatClient {
     messages: ChatMessage[],
     tools: ToolDefinition[],
     overrides: Partial<AiClientOptions>,
+    onEvent?: StreamChatHandler,
+    signal?: AbortSignal,
   ): Promise<AssistantTurn> {
     const timeout = overrides.timeoutMs ?? this.options.timeoutMs ?? 30_000;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeout);
+    const abortFromCaller = () => controller.abort();
+    signal?.addEventListener('abort', abortFromCaller);
     try {
       const response = await fetch(this.endpoint(), {
         method: 'POST',
@@ -196,6 +220,7 @@ export class OpenAiCompatibleClient implements AiChatClient {
             const delta = event.choices?.[0]?.delta;
             if (delta?.content) {
               content += delta.content;
+              onEvent?.({ type: 'text', text: delta.content });
             }
             if (delta?.tool_calls) {
               for (const chunk of delta.tool_calls) {
@@ -220,17 +245,19 @@ export class OpenAiCompatibleClient implements AiChatClient {
       if (!content && toolCalls.size === 0) {
         throw new AiRequestError('流式响应没有产生内容。');
       }
-      return {
+      const result = {
         content,
         toolCalls: [...toolCalls.values()].filter((call) => call.name),
         finishReason,
       };
+      onEvent?.({ type: 'done', content: result.content, toolCalls: result.toolCalls });
+      return result;
     } catch (error) {
-      if (error instanceof AiRequestError) {
-        throw error;
-      }
-      throw new AiRequestError(error instanceof Error ? error.message : '流式请求失败。');
+      const wrapped = error instanceof AiRequestError ? error : new AiRequestError(error instanceof Error ? error.message : '流式请求失败。');
+      onEvent?.({ type: 'error', error: wrapped });
+      throw wrapped;
     } finally {
+      signal?.removeEventListener('abort', abortFromCaller);
       clearTimeout(timer);
     }
   }

@@ -1,7 +1,7 @@
 import type { PromptManager } from './promptManager';
 import type { ToolExecutor } from './tools/toolExecutor';
 import type { ToolRegistry, ToolPermission } from './tools/toolRegistry';
-import type { AgentRunInput, AgentRunResult, AiChatClient, AssistantMessage, ChatMessage, ToolCall } from './types';
+import type { AgentRunInput, AgentRunResult, AiChatClient, AssistantMessage, ChatMessage, StreamChatHandler, ToolCall } from './types';
 
 export interface AgentRuntimeOptions {
   agentName: string;
@@ -22,7 +22,7 @@ export class AgentRuntime {
     this.maxToolIterations = maxToolIterations ?? client.maxToolIterations;
   }
 
-  async run(input: AgentRunInput, options: AgentRuntimeOptions): Promise<AgentRunResult> {
+  async run(input: AgentRunInput, options: AgentRuntimeOptions, onEvent?: StreamChatHandler, signal?: AbortSignal): Promise<AgentRunResult> {
     const tools = this.resolveTools(input, options.permissions ?? null);
     const systemPrompt = this.promptManager.buildSystemPrompt({
       agentName: options.agentName,
@@ -32,7 +32,9 @@ export class AgentRuntime {
     const history: Array<ChatMessage | AssistantMessage> = [{ role: 'system', content: systemPrompt }, ...input.messages];
     const executedCalls: ToolCall[] = [];
     for (let iteration = 0; iteration < this.maxToolIterations; iteration += 1) {
-      const reply = await this.client.chat(history, tools);
+      const reply = this.client.stream && onEvent
+        ? await this.client.stream(onEvent, history, tools, {}, signal)
+        : await this.client.chat(history, tools);
       if (!reply.toolCalls.length) {
         return {
           finalText: reply.content,

@@ -1,4 +1,4 @@
-import type { ServiceRegistry } from '@/services';
+import type { CategoryService, MemoService, ReminderService } from '@/services';
 import type { ToolCall, ToolExecutionResult } from '../types';
 import { TimeParser } from '../timeParser';
 import type { ToolRegistry } from './toolRegistry';
@@ -8,12 +8,18 @@ export interface ToolExecutionContext {
   now?: number;
 }
 
+export interface ToolServices {
+  memo: MemoService;
+  category: CategoryService;
+  reminder: ReminderService;
+}
+
 export class ToolExecutor {
   private readonly timeParser = new TimeParser();
 
   constructor(
     private readonly registry: ToolRegistry,
-    private readonly services: ServiceRegistry,
+    private readonly services: ToolServices,
   ) {}
 
   async execute(call: ToolCall, context: ToolExecutionContext = {}): Promise<ToolExecutionResult> {

@@ -18,7 +18,9 @@ async function bootstrap(): Promise<void> {
   try {
     const driver = await DatabaseManager.createDriver();
     const database = await DatabaseManager.open(driver);
-    setServiceRegistry(createServices(database.getDriver()));
+    const services = createServices(database.getDriver());
+    await services.agents.ensureBuiltinAgents();
+    setServiceRegistry(services);
     appStore.setDatabaseReady(true);
   } catch (error) {
     console.error('数据库初始化失败', error);

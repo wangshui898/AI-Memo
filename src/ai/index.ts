@@ -18,6 +18,7 @@ export type {
   ChatRole,
   PendingConfirmation,
   StreamChatEvent,
+  StreamChatHandler,
   TimeClarification,
   TimeParseInput,
   TimeParseResult,
