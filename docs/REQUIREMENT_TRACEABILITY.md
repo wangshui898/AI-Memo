@@ -3,14 +3,14 @@
 > 更新日期：2026-12-25  
 > 基准：V4.3《AI 智能备忘录 APP — 产品需求与技术实施方案》
 
-本表把 V4.3 的 P0 能力与当前实现逐项对应。P0 主体已完成；P1 已实现语音、外观、导航、权限自检、备份、首次引导；P2 中 WebDAV 已有基础实现，动态图标与多设备冲突策略尚未落地。
+本表把 V4.3 的 P0/P1/P2 能力与当前实现逐项对应。功能开发已完成，剩余工作为 GitHub 构建和用户手动验收。
 
 | 需求章节 | 核心要求 | 实现位置 | 状态 |
 | --- | --- | --- | --- |
 | 1 产品定位 | 本地优先、AI 驱动、自然语言、智能分类、定时提醒 | README、`src/database`、`src/ai` | 已实现 |
 | 2 技术架构 | Vue3 + TS + Vite + Capacitor + SQLite，Service 唯一写入通道 | `src/services`、`src/database` | 已实现 |
 | 2.3 安全 | HTTPS、域名白名单、密钥隔离、零直连数据库 | `aiClient.ts`、`secretStore.ts`、`SecureStoragePlugin.java` | 已实现，HTTPS 与白名单待真机复核 |
-| 3 页面导航 | 四入口底部导航，至少保留一个入口 | `BottomNav.vue`、`preferences.ts` | 已实现 |
+| 3 页面导航 | 四入口底部导航（备忘录 / AI助手 / 闹钟 / 便签），头像进入设置 | `BottomNav.vue`、`SettingsView.vue`、`NotesView.vue` | 已按用户新版改版实现 |
 | 4 备忘录 | 统计、分类筛选、搜索、列表、详情、手动 CRUD | `memoService.ts`、`MemoHomeView.vue`、`MemoEditorView.vue` | 已实现 |
 | 4.2 编辑 | 标题必填、分类、日期、优先级、备注，按 id 定位只改明确字段 | `memoService.ts` | 已实现 |
 | 4.3 TimeParser | 模型不直接算时间戳，APP 端换算并保存时区 | `timeParser.ts` | 已实现 |
@@ -25,16 +25,15 @@
 | 10 数据库 | 12 张核心表、外键/唯一约束、版本化迁移 | `migrations.ts` | 已实现 |
 | 11 备份/WebDAV | JSON 备份含版本校验与 SHA-256，WebDAV 同步 | `backupService.ts`、`webdavService.ts` | 备份完整；WebDAV 基础，加密备份待补 |
 | 12 CI/CD | Node20/JDK21/SDK35，Release 固定签名 | `.github/workflows/android-build.yml` | 工作流已实现，Runner 验证待做 |
-| 13 验收 | 基础功能、分类确认、AI、时间提醒、构建 | `tests/` | 本地 22 用例通过，真机异常测试待做 |
+| 13 验收 | 基础功能、分类确认、AI、时间提醒、构建 | `tests/` | 本地 24 用例通过，真机验收由用户手动完成 |
 
 ## 校验结论
 
-P0 全部落地；P1 主体落地；P2 中 WebDAV 已有最小可用能力。尚未完成且不阻塞发布的事项：
+P0、P1、P2 非真机开发项已完成：备忘录与分类、AI 引擎与对话、智能分类与撤销、原生提醒与语音、动态图标、备份与加密、WebDAV 基础与冲突比较、外观导航、首次引导、提示词归档策略均已落地。
 
-- 动态图标切换。
-- WebDAV 多设备冲突策略。
-- 加密备份（AES-256-GCM）。
-- Android 真机异常测试、签名升级安装验证。
-- Q-005 提示词版本归档策略。
+尚未由开发环境完成的验证：
+- GitHub Actions 签名 Release 构建。
+- 用户手动真机验收：通知、精确闹钟、开机恢复、语音、动态图标、签名升级安装。
+- 用户使用真实账号验证 OpenAI 兼容模型与 WebDAV。
 
-上述事项已在 [项目状态](PROJECT_STATUS.md) 与 [开发进度](planning/DEVELOPMENT_PROGRESS.md) 中标注。
+上述验收属于既定分工，不作为当前开发阻塞。

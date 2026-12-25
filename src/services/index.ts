@@ -8,6 +8,7 @@ import { DefaultMemoService } from './memoService';
 import { DefaultModelService } from './modelService';
 import { DefaultOperationService } from './operationService';
 import { DefaultPromptService } from './promptService';
+import { DefaultQuickNoteService } from './quickNoteService';
 import { DefaultReminderService } from './reminderService';
 import { DefaultSettingsService } from './settingsService';
 import { DefaultWebdavService } from './webdavService';
@@ -26,6 +27,7 @@ export interface ServiceRegistry {
   agents: DefaultAgentService;
   prompts: DefaultPromptService;
   conversations: DefaultConversationService;
+  quickNotes: DefaultQuickNoteService;
 }
 
 export function createServices(driver: SqliteDriver): ServiceRegistry {
@@ -43,6 +45,7 @@ export function createServices(driver: SqliteDriver): ServiceRegistry {
     agents: new DefaultAgentService(driver),
     prompts: new DefaultPromptService(driver),
     conversations: new DefaultConversationService(driver),
+    quickNotes: new DefaultQuickNoteService(driver),
   };
 }
 
@@ -55,6 +58,7 @@ export { DefaultMemoService } from './memoService';
 export { DefaultModelService, type ConnectionTestResult, type ModelInput } from './modelService';
 export { DefaultOperationService, type OperationRecordInput, type OperationSnapshot } from './operationService';
 export { DefaultPromptService } from './promptService';
+export { DefaultQuickNoteService, type QuickNote } from './quickNoteService';
 export { DefaultReminderService, type ReminderListItem } from './reminderService';
 export { DefaultSettingsService } from './settingsService';
 export { DefaultWebdavService, type WebdavConfig } from './webdavService';

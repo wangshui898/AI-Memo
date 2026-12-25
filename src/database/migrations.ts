@@ -180,4 +180,17 @@ export const migrations: DatabaseMigration[] = [
       `CREATE INDEX IF NOT EXISTS idx_suggestions_status_expires ON category_suggestions (status, expires_at)`,
     ],
   },
+  {
+    version: 3,
+    statements: [
+      `CREATE TABLE IF NOT EXISTS quick_notes (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL CHECK (length(title) > 0),
+        content TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_quick_notes_created ON quick_notes (created_at DESC)`,
+    ],
+  },
 ];

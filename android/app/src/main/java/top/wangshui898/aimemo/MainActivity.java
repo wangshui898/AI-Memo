@@ -11,5 +11,6 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(SecureStoragePlugin.class);
         registerPlugin(NativeReminderPlugin.class);
         registerPlugin(SpeechRecognizerPlugin.class);
+        registerPlugin(DynamicIconPlugin.class);
     }
 }

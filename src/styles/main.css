@@ -1,72 +1,116 @@
 :root {
   color-scheme: light;
-  --color-bg: #f3f6f8;
-  --color-surface: #ffffff;
-  --color-ink: #1c2733;
-  --color-muted: #5b6b7a;
-  --color-line: #d9dedf;
-  --color-brand: #0f766e;
-  --color-navy: #17324d;
+  --accent: #4f8cff;
+  --color-brand: #4f8cff;
+  --color-bg: #eef3ff;
+  --color-surface: rgba(255, 255, 255, .56);
+  --color-ink: #1c2735;
+  --color-muted: #6f7d91;
+  --color-line: rgba(122, 142, 176, .2);
+  --color-navy: #1c2735;
+  --glass-bg: rgba(255, 255, 255, .42);
+  --glass-bg-strong: rgba(255, 255, 255, .62);
+  --glass-border: rgba(255, 255, 255, .72);
+  --glass-shadow: 0 10px 30px rgba(77, 103, 150, .13);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-}
-
-* {
-  box-sizing: border-box;
-}
-
-html,
-body,
-#app {
-  min-height: 100%;
-  margin: 0;
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --color-bg: #101820;
-  --color-surface: #18232e;
-  --color-ink: #e7edf3;
-  --color-muted: #9aa8b6;
-  --color-line: #2b3a47;
-  --color-navy: #dce6ef;
+  --color-bg: #111827;
+  --color-surface: rgba(30, 41, 59, .55);
+  --color-ink: #edf2f7;
+  --color-muted: #a8b3c3;
+  --color-line: rgba(190, 205, 225, .16);
+  --color-navy: #edf2f7;
+  --glass-bg: rgba(30, 41, 59, .46);
+  --glass-bg-strong: rgba(30, 41, 59, .68);
+  --glass-border: rgba(255, 255, 255, .12);
+  --glass-shadow: 0 12px 34px rgba(0, 0, 0, .28);
 }
 
+* { box-sizing: border-box; }
+html, body, #app { min-height: 100%; margin: 0; }
 body {
-  background: var(--color-bg);
+  background:
+    radial-gradient(circle at 8% 4%, rgba(184, 213, 255, .82), transparent 35%),
+    radial-gradient(circle at 92% 14%, rgba(223, 204, 255, .72), transparent 34%),
+    radial-gradient(circle at 78% 88%, rgba(193, 236, 228, .72), transparent 36%),
+    linear-gradient(145deg, #eef4ff 0%, #f6f2ff 48%, #eaf8f7 100%);
+  background-attachment: fixed;
   color: var(--color-ink);
-  font-family: "Microsoft YaHei", "PingFang SC", system-ui, -apple-system, sans-serif;
+  font-family: "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
   font-size: 15px;
   line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
 }
-
-button,
-input,
-textarea,
-select {
-  font: inherit;
+[data-theme="dark"] body {
+  background:
+    radial-gradient(circle at 8% 4%, rgba(45, 79, 140, .55), transparent 35%),
+    radial-gradient(circle at 92% 14%, rgba(93, 61, 147, .5), transparent 34%),
+    radial-gradient(circle at 78% 88%, rgba(34, 105, 102, .42), transparent 36%),
+    linear-gradient(145deg, #0f172a 0%, #151c32 52%, #112124 100%);
+  background-attachment: fixed;
 }
-
-.page {
-  max-width: 760px;
-  margin: 0 auto;
-  padding: 18px 16px calc(76px + var(--safe-bottom));
-}
-
-.page-title {
-  margin: 0 0 4px;
-  font-size: 24px;
-  font-weight: 700;
-  color: var(--color-navy);
-}
-
-.page-subtitle {
-  margin: 0 0 18px;
-  color: var(--color-muted);
-}
-
+button, input, textarea, select { font: inherit; }
+.page { max-width: 760px; margin: 0 auto; padding: 18px 16px calc(104px + var(--safe-bottom)); }
+.page-title { margin: 0 0 4px; font-size: 24px; font-weight: 750; color: var(--color-ink); letter-spacing: .3px; }
+.page-subtitle { margin: 0 0 16px; color: var(--color-muted); }
 .card {
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: 12px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: 22px;
   padding: 16px;
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  box-shadow: var(--glass-shadow);
 }
+.glass-surface {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  box-shadow: var(--glass-shadow);
+}
+/* 统一毛玻璃视觉：覆盖各业务组件原先的白色实底 */
+.memo-card, .form-card, .detail-card, .category-row, .model-row, .agent-row,
+.prompt-editor, .permission-card, .reminder-row, .modal-card, .classification-card,
+.confirm-card, .onboarding-card, .settings-card, .glass-modal, .notice, .permission-hint {
+  background: var(--glass-bg-strong) !important;
+  border-color: var(--glass-border) !important;
+  backdrop-filter: blur(24px) saturate(155%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(155%) !important;
+  box-shadow: var(--glass-shadow);
+}
+.memo-card, .form-card, .detail-card, .category-row, .model-row, .agent-row, .prompt-editor,
+.permission-card, .reminder-row, .classification-card, .confirm-card, .onboarding-card {
+  border-radius: 22px !important;
+}
+.memo-card { padding: 15px 17px !important; }
+.memo-card + .memo-card { margin-top: 0 !important; }
+input, textarea, select {
+  color-scheme: inherit;
+}
+.field input:not([type="color"]), .field select, .modal-field input:not([type="color"]), .modal-field textarea, .modal-field select,
+.model-row input, .agent-row input, .composer textarea, .appearance-panel input:not([type="color"]), .appearance-panel select {
+  background: rgba(255, 255, 255, .52) !important;
+  border-color: var(--glass-border) !important;
+  color: var(--color-ink) !important;
+}
+[data-theme="dark"] .field input:not([type="color"]), [data-theme="dark"] .field select,
+[data-theme="dark"] .modal-field input:not([type="color"]), [data-theme="dark"] .modal-field textarea,
+[data-theme="dark"] .appearance-panel input:not([type="color"]), [data-theme="dark"] .appearance-panel select {
+  background: rgba(15, 23, 42, .5) !important;
+}
+.category-pill {
+  background: var(--glass-bg) !important;
+  border-color: var(--glass-border) !important;
+  color: var(--color-ink) !important;
+  backdrop-filter: blur(16px);
+}
+.category-pill.active { background: var(--accent) !important; border-color: transparent !important; color: #fff !important; box-shadow: 0 6px 16px rgba(79,140,255,.25); }
+.status-badge { background: rgba(79,140,255,.13) !important; color: var(--accent) !important; }
+.status-badge.done { background: rgba(148,163,184,.18) !important; color: var(--color-muted) !important; }
+.category-tag { background: rgba(255,255,255,.45) !important; color: var(--color-ink) !important; }
+.error-banner { background: rgba(254,226,226,.76) !important; border-color: rgba(248,113,113,.3) !important; backdrop-filter: blur(16px); }
+::-webkit-scrollbar { width: 0; height: 0; }

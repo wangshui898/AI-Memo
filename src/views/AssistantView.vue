@@ -8,13 +8,11 @@ const store = useAssistantStore();
 const draft = ref('');
 const listening = ref(false);
 const speechError = ref('');
-
+const inputMode = ref<'voice' | 'keyboard'>('voice');
 const canSend = computed(() => draft.value.trim().length > 0 && !store.streaming);
 
 async function send() {
-  if (!canSend.value) {
-    return;
-  }
+  if (!canSend.value) return;
   const text = draft.value;
   draft.value = '';
   await store.send(text);
@@ -24,13 +22,6 @@ function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
     event.preventDefault();
     void send();
-  }
-}
-
-async function copyLast() {
-  const last = store.messages.filter((message) => message.role === 'assistant' && !message.streaming).at(-1);
-  if (last?.content) {
-    await navigator.clipboard?.writeText(last.content);
   }
 }
 
@@ -62,96 +53,100 @@ onMounted(() => {
 <template>
   <section class="page assistant-page">
     <header class="assistant-header">
-      <h1 class="page-title">AI 助手</h1>
-      <p v-if="store.routedAgentName" class="route-state">已路由到「{{ store.routedAgentName }}」，点击上方选择可切换</p>
-      <p v-else class="page-subtitle">用自然语言创建、查询和整理备忘录。</p>
-    </header>
-
-    <div class="toolbar">
-      <select v-model="store.agentId" class="agent-select" aria-label="选择智能体" @change="store.selectAgent(store.agentId)">
+      <div class="assistant-title-row">
+        <h1 class="page-title">AI 助手</h1>
+        <button type="button" class="new-chat" @click="store.clearConversation">新对话</button>
+      </div>
+      <select v-model="store.agentId" class="agent-select glass-surface" aria-label="选择智能体" @change="store.selectAgent(store.agentId)">
         <option v-for="agent in store.agents" :key="agent.id" :value="agent.id">{{ agent.icon }} {{ agent.name }}</option>
       </select>
-      <button type="button" class="button button-secondary small" @click="store.clearConversation">新对话</button>
-    </div>
+      <p v-if="store.routedAgentName" class="route-state">已路由到「{{ store.routedAgentName }}」</p>
+    </header>
 
-    <div v-if="store.error" class="error-banner">{{ store.error }}</div>
+    <div v-if="store.error" class="error-banner glass-surface">{{ store.error }}</div>
 
     <div class="message-list" aria-live="polite">
-      <div v-if="store.messages.length === 0" class="empty-chat">
+      <div v-if="store.messages.length === 0" class="empty-chat glass-surface">
         <div class="empty-icon">💬</div>
-        <p>例如：明天下午三点提醒我去超市买东西</p>
+        <p>像微信聊天一样，直接说或输入你想记录的事。</p>
       </div>
-      <article v-for="message in store.messages" :key="message.id" class="message-row" :class="message.role">
-        <div class="message-bubble">
+      <div v-for="message in store.messages" :key="message.id" class="message-line" :class="message.role">
+        <div v-if="message.role === 'assistant'" class="mini-avatar">AI</div>
+        <div class="bubble">
           <div class="message-content">{{ message.content || '…' }}</div>
-          <span v-if="message.streaming" class="streaming-dot">生成中</span>
+          <span v-if="message.streaming" class="streaming-dot">正在回复…</span>
         </div>
-      </article>
+      </div>
     </div>
 
     <div v-if="store.pendingSuggestions.length" class="suggestion-list">
-      <ClassificationCard
-        v-for="id in store.pendingSuggestions"
-        :key="id"
-        :suggestion-id="id"
-        @changed="store.loadPendingSuggestions()"
-      />
+      <ClassificationCard v-for="id in store.pendingSuggestions" :key="id" :suggestion-id="id" @changed="store.loadPendingSuggestions()" />
     </div>
 
-    <div v-if="store.pendingConfirmation" class="confirm-card">
-      <div class="confirm-title">需要你确认「{{ store.pendingConfirmation.toolName }}」</div>
+    <div v-if="store.pendingConfirmation" class="confirm-card glass-surface">
+      <div class="confirm-title">需要确认「{{ store.pendingConfirmation.toolName }}」</div>
       <pre>{{ parsePreview(store.pendingConfirmation.preview) }}</pre>
       <div class="confirm-actions">
-        <button type="button" class="button button-secondary" :disabled="store.streaming" @click="store.resolveConfirmation(false)">拒绝</button>
-        <button type="button" class="button button-danger" :disabled="store.streaming" @click="store.resolveConfirmation(true)">确认执行</button>
+        <button type="button" class="wx-small-btn" :disabled="store.streaming" @click="store.resolveConfirmation(false)">拒绝</button>
+        <button type="button" class="wx-small-btn danger" :disabled="store.streaming" @click="store.resolveConfirmation(true)">确认执行</button>
       </div>
     </div>
 
-    <div class="composer">
-      <textarea v-model="draft" rows="2" placeholder="输入你要记录或查询的事项…" @keydown="onKeydown"></textarea>
-      <span v-if="speechError" class="speech-error">{{ speechError }}</span>
-      <div class="composer-actions">
-        <button v-if="store.streaming" type="button" class="button button-secondary" @click="store.stop">停止</button>
-        <button v-else type="button" class="button button-secondary" @click="copyLast">复制回复</button>
-        <button type="button" class="button button-secondary" :disabled="listening" @click="startVoice">{{ listening ? "识别中…" : "语音" }}</button>
-        <button type="button" class="button button-primary" :disabled="!canSend" @click="send">发送</button>
+    <div class="wechat-composer">
+      <button type="button" class="mode-toggle" :aria-label="inputMode === 'voice' ? '切换键盘' : '切换语音'" @click="inputMode = inputMode === 'voice' ? 'keyboard' : 'voice'">
+        {{ inputMode === 'voice' ? '⌨' : '🎙' }}
+      </button>
+      <div class="input-area">
+        <button v-if="inputMode === 'voice'" type="button" class="voice-pad" :disabled="listening" @click="startVoice">
+          {{ listening ? '正在聆听…' : '按住 说话' }}
+        </button>
+        <textarea v-else v-model="draft" rows="1" placeholder="输入消息…" @keydown="onKeydown"></textarea>
+        <div v-if="inputMode === 'voice' && draft" class="voice-draft">{{ draft }}</div>
+        <div v-if="speechError" class="speech-error">{{ speechError }}</div>
       </div>
+      <button type="button" class="send-button" :disabled="!store.streaming && !canSend" @click="store.streaming ? store.stop() : send()">
+        {{ store.streaming ? '停止' : '发送' }}
+      </button>
     </div>
   </section>
 </template>
 
 <style scoped>
-.assistant-page { display: flex; flex-direction: column; min-height: 100vh; padding-bottom: calc(88px + var(--safe-bottom)); }
-.assistant-header { margin-bottom: 10px; }
-.route-state { margin: 0 0 4px; color: var(--color-brand); font-size: 12px; }
-.assistant-header .page-subtitle { margin-bottom: 8px; }
-.toolbar { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
-.agent-select { flex: 1; min-width: 0; border: 1px solid var(--color-line); border-radius: 10px; background: #fff; padding: 9px 10px; color: var(--color-ink); }
-.button { border: 1px solid transparent; border-radius: 10px; padding: 9px 14px; cursor: pointer; }
-.button.small { padding: 7px 11px; font-size: 12px; }
-.button:disabled { opacity: 0.6; cursor: not-allowed; }
-.button-primary { background: var(--color-brand); color: #fff; }
-.button-secondary { border-color: var(--color-line); background: #fff; color: var(--color-ink); }
-.button-danger { border-color: #f3c1bc; background: #fff5f4; color: #b42318; }
-.error-banner { margin-bottom: 10px; padding: 9px 11px; border: 1px solid #f3c1bc; border-radius: 10px; background: #fff3f2; color: #b42318; font-size: 13px; }
-.message-list { flex: 1; display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
-.empty-chat { padding: 40px 16px; border: 1px dashed var(--color-line); border-radius: 14px; color: var(--color-muted); text-align: center; }
-.empty-icon { font-size: 32px; margin-bottom: 6px; }
+.assistant-page { display: flex; flex-direction: column; min-height: 100vh; padding-top: 14px; padding-bottom: calc(104px + var(--safe-bottom)); }
+.assistant-title-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.assistant-title-row .page-title { font-size: 24px; margin: 0; }
+.new-chat { border: 1px solid var(--glass-border); border-radius: 14px; padding: 6px 12px; background: var(--glass-bg); color: var(--color-muted); font-size: 12px; cursor: pointer; }
+.agent-select { width: 100%; margin-bottom: 6px; border-radius: 16px; padding: 9px 12px; color: var(--color-ink); outline: 0; }
+.route-state { margin: 3px 0 6px; color: var(--accent); font-size: 11px; }
+.error-banner { margin-bottom: 9px; padding: 9px 12px; border-radius: 16px; color: #b42318; font-size: 12px; }
+.message-list { flex: 1; display: flex; flex-direction: column; gap: 14px; margin-bottom: 12px; }
+.empty-chat { padding: 38px 18px; border-radius: 24px; color: var(--color-muted); text-align: center; }
+.empty-icon { font-size: 32px; margin-bottom: 7px; }
 .empty-chat p { margin: 0; font-size: 13px; }
-.message-row { display: flex; }
-.message-row.user { justify-content: flex-end; }
-.message-row.assistant { justify-content: flex-start; }
-.message-bubble { max-width: 86%; padding: 10px 12px; border-radius: 14px; font-size: 14px; line-height: 1.65; }
-.message-row.user .message-bubble { background: var(--color-brand); color: #fff; border-bottom-right-radius: 4px; }
-.message-row.assistant .message-bubble { background: #fff; border: 1px solid var(--color-line); color: var(--color-ink); border-bottom-left-radius: 4px; }
+.message-line { display: flex; align-items: flex-start; gap: 8px; }
+.message-line.user { justify-content: flex-end; }
+.message-line.assistant { justify-content: flex-start; }
+.mini-avatar { display: grid; place-items: center; flex: 0 0 auto; width: 32px; height: 32px; border-radius: 10px; background: linear-gradient(135deg, #7c6cff, #4f8cff); color: white; font-size: 11px; font-weight: 700; }
+.bubble { max-width: 78%; padding: 10px 13px; border-radius: 18px; font-size: 14px; line-height: 1.62; }
+.user .bubble { border-bottom-right-radius: 5px; background: linear-gradient(135deg, #8ad86b, #6bc95b); color: #12351d; box-shadow: 0 5px 16px rgba(97,191,84,.22); }
+.assistant .bubble { border: 1px solid var(--glass-border); border-bottom-left-radius: 5px; background: var(--glass-bg-strong); color: var(--color-ink); backdrop-filter: blur(18px); }
 .message-content { white-space: pre-wrap; }
-.streaming-dot { display: block; margin-top: 5px; color: var(--color-muted); font-size: 11px; }
-.confirm-card { margin-bottom: 12px; padding: 12px; border: 1px solid #f3c1bc; border-radius: 12px; background: #fff8f7; }
-.confirm-title { color: #b42318; font-weight: 700; font-size: 13px; margin-bottom: 7px; }
-.confirm-card pre { margin: 0 0 10px; white-space: pre-wrap; font: inherit; font-size: 12px; line-height: 1.55; }
+.streaming-dot { display: block; margin-top: 4px; color: var(--color-muted); font-size: 10px; }
+.confirm-card { margin-bottom: 12px; padding: 13px; border-radius: 20px; }
+.confirm-title { margin-bottom: 6px; color: #b45309; font-size: 13px; font-weight: 700; }
+.confirm-card pre { margin: 0 0 9px; white-space: pre-wrap; font: inherit; font-size: 12px; }
 .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.composer { position: fixed; left: max(16px, calc((100vw - 760px) / 2 + 16px)); right: max(16px, calc((100vw - 760px) / 2 + 16px)); bottom: calc(70px + var(--safe-bottom)); z-index: 10; display: flex; flex-direction: column; gap: 8px; padding: 11px; border: 1px solid var(--color-line); border-radius: 14px; background: #fff; box-shadow: 0 8px 24px rgb(16 24 40 / 8%); }
-.speech-error { color: #b42318; font-size: 11px; }
-.composer textarea { width: 100%; border: 0; outline: 0; resize: none; background: transparent; color: var(--color-ink); line-height: 1.5; }
-.composer-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.wx-small-btn { border: 1px solid var(--glass-border); border-radius: 11px; padding: 6px 11px; background: var(--glass-bg-strong); color: var(--color-ink); font-size: 12px; cursor: pointer; }
+.wx-small-btn.danger { background: #fee2e2; color: #b42318; }
+.chat-history { transition: width .2s ease; }
+.wechat-composer { position: fixed; left: max(12px, calc((100vw - 760px) / 2 + 12px)); right: max(12px, calc((100vw - 760px) / 2 + 12px)); bottom: calc(86px + var(--safe-bottom)); z-index: 20; display: flex; align-items: flex-end; gap: 8px; padding: 9px; border: 1px solid var(--glass-border); border-radius: 22px; background: var(--glass-bg-strong); backdrop-filter: blur(28px) saturate(160%); box-shadow: 0 10px 30px rgba(57,75,110,.24); }
+.mode-toggle { display: grid; place-items: center; flex: 0 0 auto; width: 38px; height: 38px; border: 1px solid var(--glass-border); border-radius: 50%; background: rgba(255,255,255,.42); font-size: 18px; cursor: pointer; }
+.input-area { flex: 1; min-width: 0; }
+.voice-pad { width: 100%; height: 38px; border: 1px solid rgba(92,130,160,.18); border-radius: 12px; background: rgba(255,255,255,.58); color: var(--color-ink); font-weight: 600; letter-spacing: 1px; cursor: pointer; }
+.voice-pad:disabled { opacity: .65; }
+.input-area textarea { width: 100%; max-height: 92px; border: 0; outline: 0; resize: none; border-radius: 12px; padding: 8px 10px; background: rgba(255,255,255,.55); color: var(--color-ink); font: inherit; line-height: 1.45; }
+.voice-draft { margin-top: 4px; padding: 3px 6px; color: var(--color-muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.speech-error { margin-top: 3px; color: #b42318; font-size: 10px; }
+.send-button { flex: 0 0 auto; height: 38px; border: 0; border-radius: 12px; padding: 0 15px; background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; box-shadow: 0 6px 16px rgba(79,140,255,.28); }
+.send-button:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
 </style>

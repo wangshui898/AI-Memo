@@ -5,29 +5,33 @@ import { usePreferencesStore } from '@/stores/preferences';
 
 const preferences = usePreferencesStore();
 
-const items = computed(() => preferences.navOrder.map((id) => navEntries.find((entry) => entry.path.slice(1) === id)).filter((entry): entry is (typeof navEntries)[number] => Boolean(entry && !preferences.hiddenNav.includes(entry.path.slice(1)))));
+const items = computed(() =>
+  preferences.navOrder
+    .map((id) => navEntries.find((entry) => entry.path.slice(1) === id))
+    .filter((entry): entry is (typeof navEntries)[number] => Boolean(entry && !preferences.hiddenNav.includes(entry.path.slice(1)))),
+);
 
-const icons: Record<string, string> = {
-  memo: 'M7 4h10v16H7zM4 6h2v12H4zM18 6h2v12h-2z',
-  assistant: 'M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z',
-  alarm: 'M12 6a7 7 0 100 14 7 7 0 000-14zm0 3v4l3 2',
-  settings: 'M12 8.5A3.5 3.5 0 100 12a3.5 3.5 0 000-3.5zM10 3h4l.7 2.2 1.7-.6 1.3 2.2-.8 2.1.8 2.1-1.3 2.2-1.7-.6L13 15h-2l-.7-2.2-1.7.6-1.3-2.2.8-2.1-.8-2.1 1.3-2.2 1.7.6z',
+const icons: Record<string, string[]> = {
+  memo: ['M7 3.5h10a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Z', 'M8.5 8h7M8.5 12h7M8.5 16h4'],
+  assistant: ['M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7A2.5 2.5 0 0 1 17.5 16H11l-4.5 3.5V16A2.5 2.5 0 0 1 4 13.5v-7Z', 'M8.5 9.5h.01M12 9.5h.01M15.5 9.5h.01'],
+  alarm: ['M12 7a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Z', 'M12 10v3.5l2.2 1.3', 'M5.5 4.5 3.5 6.5M18.5 4.5l2 2'],
+  notes: ['M6 3.5h9l3 3V20a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5 20V5A1.5 1.5 0 0 1 6.5 3.5H6Z', 'M14.5 3.5V7H18', 'M8.5 11h7M8.5 15h5'],
 };
 </script>
 
 <template>
   <nav class="bottom-nav" aria-label="主导航">
     <RouterLink
-      v-for="entry in items"
-      :key="entry?.path"
-      :to="entry.path"
+      v-for="item in items"
+      :key="item.path"
+      :to="item.path"
       class="nav-item"
       active-class="nav-item-active"
     >
       <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
-        <path :d="icons[entry.icon]" fill="none" stroke="currentColor" stroke-width="1.7" />
+        <path v-for="(d, index) in icons[item.icon]" :key="index" :d="d" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" />
       </svg>
-      <span>{{ entry.label }}</span>
+      <span>{{ item.label }}</span>
     </RouterLink>
   </nav>
 </template>
@@ -35,34 +39,23 @@ const icons: Record<string, string> = {
 <style scoped>
 .bottom-nav {
   position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 20;
+  left: max(14px, calc((100vw - 760px) / 2 + 14px));
+  right: max(14px, calc((100vw - 760px) / 2 + 14px));
+  bottom: calc(10px + var(--safe-bottom));
+  z-index: 30;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  background: rgba(255, 255, 255, 0.96);
-  border-top: 1px solid var(--color-line);
-  padding-bottom: var(--safe-bottom);
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+  padding: 7px 9px;
+  border: 1px solid var(--glass-border);
+  border-radius: 26px;
+  background: var(--glass-bg-strong);
+  box-shadow: 0 10px 32px rgba(60, 82, 120, .22);
+  backdrop-filter: blur(26px) saturate(160%);
+  -webkit-backdrop-filter: blur(26px) saturate(160%);
 }
-
-.nav-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  padding: 9px 4px 10px;
-  color: var(--color-muted);
-  text-decoration: none;
-  font-size: 12px;
-}
-
-.nav-item-active {
-  color: var(--color-brand);
-}
-
-.nav-icon {
-  width: 22px;
-  height: 22px;
-}
+.nav-item { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 4px; border-radius: 18px; color: var(--color-muted); text-decoration: none; font-size: 11px; transition: .2s ease; }
+.nav-item-active { color: var(--accent); background: rgba(255,255,255,.48); transform: translateY(-1px); }
+.nav-icon { width: 23px; height: 23px; }
 </style>

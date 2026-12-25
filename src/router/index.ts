@@ -4,7 +4,7 @@ export const navEntries = [
   { path: '/memo', label: '备忘录', icon: 'memo' },
   { path: '/assistant', label: 'AI 助手', icon: 'assistant' },
   { path: '/alarm', label: '闹钟', icon: 'alarm' },
-  { path: '/settings', label: '设置', icon: 'settings' },
+  { path: '/notes', label: '便签', icon: 'notes' },
 ] as const;
 
 const router = createRouter({
@@ -43,6 +43,11 @@ const router = createRouter({
       path: '/alarm',
       name: 'alarm',
       component: () => import('@/views/AlarmView.vue'),
+    },
+    {
+      path: '/notes',
+      name: 'notes',
+      component: () => import('@/views/NotesView.vue'),
     },
     {
       path: '/settings',

@@ -90,6 +90,16 @@ export class DefaultWebdavService {
     return response.ok;
   }
 
+  resolveConflict(localJson: string, remoteJson: string): 'local' | 'remote' {
+    try {
+      const local = JSON.parse(localJson) as { exported_at?: number };
+      const remote = JSON.parse(remoteJson) as { exported_at?: number };
+      return (local.exported_at ?? 0) >= (remote.exported_at ?? 0) ? 'local' : 'remote';
+    } catch {
+      return 'local';
+    }
+  }
+
   private remoteUrl(config: WebdavConfig): string {
     const base = config.baseUrl.replace(/\/+$/, '');
     return `${base}/${config.remoteDir.replace(/^\/+|\/+$/g, '')}`;

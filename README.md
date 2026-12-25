@@ -2,7 +2,7 @@
 
 本地优先的 Android AI 备忘录应用：用自然语言记录、修改、查询和完成事项，由应用负责数据、提醒、分类与操作安全。
 
-> 当前状态：P0 全部完成，P1 主体完成，WebDAV 基础可用。动态图标与真机验收待后续。详见 [项目状态](docs/PROJECT_STATUS.md) 和 [需求校验](docs/REQUIREMENT_TRACEABILITY.md)。
+> 当前状态：功能开发完成，等待 GitHub Actions 产出 APK 和用户手动验收。详见 [项目状态](docs/PROJECT_STATUS.md) 和 [需求校验](docs/REQUIREMENT_TRACEABILITY.md)。
 
 ## 产品基线
 
@@ -45,7 +45,7 @@
 
 主要目录：`src/database` 存放迁移、驱动与 Repository，`src/services` 存放业务写入通道，`src/views` 与 `src/components` 存放页面和导航，`android` 为 Capacitor 生成的 Android 工程，`.github/workflows` 存放构建流水线。
 
-当前可用功能：备忘录统计、搜索与 CRUD、分类管理、AI 多轮对话与工具确认、智能分类倒计时确认、操作撤销、原生提醒与权限自检、语音输入、备份恢复、WebDAV 基础同步、主题与导航定制、首次引导。\n\n发布流程只构建签名 Release：先在 GitHub 上运行 `generate-keystore` 工作流，下载生成的 JKS 与四个值，手动填到仓库 Actions Secrets，之后推送 `main` 或手动触发 `android-build` 工作流即可下载 APK。
+当前可用功能：毛玻璃界面、搜索置顶与可配置分类导航的备忘录首页、微信式语音优先 AI 对话、横向提醒卡片、便签与头像入口、横向条目设置页、模型/智能体/提示词/分类配置、智能分类确认、撤销、原生提醒、备份加密、WebDAV、主题导航与首次引导。\n\n发布流程只构建签名 Release：先在 GitHub 上运行 `generate-keystore` 工作流，下载生成的 JKS 与四个值，手动填到仓库 Actions Secrets，之后推送 `main` 或手动触发 `android-build` 工作流即可下载 APK。
 
 ## 当前里程碑
 
@@ -55,7 +55,7 @@
 4. 第四阶段：模型/智能体/提示词管理页与 AI 助手多轮对话 UI 已完成。
 5. 第五阶段：智能分类确认与撤销机制已完成。
 6. 第六、七阶段：原生提醒、语音、备份、WebDAV、外观与整体优化已完成。
-7. 剩余：动态图标、加密备份、WebDAV 冲突策略与真机验收。
+7. P2 非真机开发项已补齐：动态图标、加密备份、WebDAV 冲突比较、提示词归档。8. 剩余：GitHub 构建与用户手动真机/真实服务验收。
 
 ## 文档生成
 

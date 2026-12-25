@@ -82,6 +82,16 @@ export class DefaultPromptService {
         'UPDATE ai_prompts SET custom_prompt = ?, active_version_id = ?, is_customized = 1, updated_at = ? WHERE id = ?',
         [content, versionId, now, prompt.id],
       );
+      const promptRows = await executor.query<{ active_version_id: string | null }>('SELECT active_version_id FROM ai_prompts WHERE id = ?', [prompt.id]);
+      const referenced = await executor.query<{ prompt_version_id: string | null }>('SELECT DISTINCT prompt_version_id FROM ai_conversations WHERE prompt_version_id IS NOT NULL');
+      const referencedIds = new Set(referenced.map((row) => row.prompt_version_id));
+      const allVersions = await executor.query<{ id: string; version: number }>('SELECT id, version FROM ai_prompt_versions WHERE prompt_id = ? ORDER BY version DESC', [prompt.id]);
+      for (let index = 0; index < allVersions.length; index += 1) {
+        const row = allVersions[index] as { id: string; version: number };
+        const protectedVersion = row.id === promptRows[0]?.active_version_id || referencedIds.has(row.id);
+        const archived = index >= 50 && !protectedVersion ? 1 : 0;
+        await executor.execute('UPDATE ai_prompt_versions SET is_archived = ? WHERE id = ?', [archived, row.id]);
+      }
     });
     return (await this.getByAgent(agentId)) as AiPrompt;
   }
