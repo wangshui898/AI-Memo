@@ -190,7 +190,8 @@ onActivated(async () => {
 <template>
   <section class="page assistant-page">
     <div class="assistant-workspace">
-      <Transition name="history-squeeze">
+      <div v-if="historyOpen" class="history-dismiss" @click="historyOpen = false"></div>
+      <Transition name="history-pop">
         <aside v-if="historyOpen" class="history-drawer" aria-label="最近会话">
           <div class="history-head">
             <div><strong>最近会话</strong><span>{{ historyConversations.length }}</span></div>
@@ -326,7 +327,7 @@ onActivated(async () => {
   padding-bottom: var(--nav-clearance);
   overflow: hidden;
 }
-.assistant-workspace { display: flex; flex: 1 1 auto; width: 100%; min-width: 0; min-height: 0; }
+.assistant-workspace { position: relative; display: flex; flex: 1 1 auto; width: 100%; min-width: 0; min-height: 0; }
 .assistant-main { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
 .assistant-header { position: relative; z-index: 44; flex: none; margin-bottom: 10px; }
 .assistant-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -419,21 +420,25 @@ onActivated(async () => {
 .new-chat:disabled { opacity: .5; cursor: not-allowed; }
 .new-chat:active { transform: scale(.96); }
 .history-drawer {
+  position: absolute;
+  z-index: 52;
+  inset: 0 auto 0 0;
   display: flex;
   flex: none;
   flex-direction: column;
-  width: min(62%, 320px);
+  width: min(72%, 304px);
   min-width: 0;
   height: 100%;
   overflow: hidden;
   border-right: 1px solid var(--glass-border);
   border-radius: 0 20px 20px 0;
-  background: rgba(247, 249, 255, .94);
-  box-shadow: 12px 0 32px rgba(38, 52, 96, .12);
-  backdrop-filter: blur(28px) saturate(145%);
-  -webkit-backdrop-filter: blur(28px) saturate(145%);
+  background: linear-gradient(145deg, rgba(238, 244, 255, .97), rgba(246, 242, 255, .97) 52%, rgba(234, 248, 247, .97));
+  box-shadow: 12px 0 34px rgba(38, 52, 96, .18);
+  backdrop-filter: blur(26px) saturate(140%);
+  -webkit-backdrop-filter: blur(26px) saturate(140%);
 }
-[data-theme="dark"] .history-drawer { background: rgba(15, 23, 42, .94); box-shadow: 12px 0 32px rgba(0, 0, 0, .3); }
+[data-theme="dark"] .history-drawer { background: linear-gradient(145deg, rgba(15, 23, 42, .97), rgba(21, 28, 50, .97) 52%, rgba(17, 33, 36, .97)); box-shadow: 12px 0 34px rgba(0, 0, 0, .38); }
+.history-dismiss { position: absolute; inset: 0; z-index: 51; background: transparent; }
 .history-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; min-height: 46px; padding: 7px 8px 6px 12px; border-bottom: 1px solid var(--separator); }
 .history-head > div { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .history-head strong { color: var(--color-ink); font-size: 13px; font-weight: 650; white-space: nowrap; }
@@ -449,8 +454,8 @@ onActivated(async () => {
 .history-title { flex: 1; min-width: 0; overflow: hidden; font-size: 12px; font-weight: 550; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
 .history-time { flex: none; color: var(--color-muted); font-size: 9.5px; line-height: 1.2; white-space: nowrap; }
 .history-empty { padding: 26px 8px; color: var(--color-muted); font-size: 11.5px; text-align: center; }
-.history-squeeze-enter-active, .history-squeeze-leave-active { overflow: hidden; transition: width .24s cubic-bezier(.2, .8, .2, 1), opacity .18s ease; }
-.history-squeeze-enter-from, .history-squeeze-leave-to { width: 0; opacity: 0; }
+.history-pop-enter-active, .history-pop-leave-active { transition: transform .2s cubic-bezier(.2, .8, .2, 1), opacity .16s ease; }
+.history-pop-enter-from, .history-pop-leave-to { opacity: 0; transform: translateX(-16px) scale(.985); }
 .route-state {
   display: inline-flex;
   align-items: center;
@@ -669,6 +674,6 @@ onActivated(async () => {
 @keyframes assistantPulse { 0%, 100% { opacity: .35; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.15); } }
 @media (prefers-reduced-motion: reduce) {
   .streaming-dot::before { animation: none; }
-  .new-chat, .wechat-composer, .mode-toggle, .voice-pad, .send-button, .model-trigger, .model-menu-pop-enter-active, .model-menu-pop-leave-active, .history-squeeze-enter-active, .history-squeeze-leave-active { transition: none; }
+  .new-chat, .wechat-composer, .mode-toggle, .voice-pad, .send-button, .model-trigger, .model-menu-pop-enter-active, .model-menu-pop-leave-active, .history-pop-enter-active, .history-pop-leave-active { transition: none; }
 }
 </style>

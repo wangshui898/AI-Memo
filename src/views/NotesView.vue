@@ -5,6 +5,7 @@ import { useLongPressReorder } from '@/composables/useLongPressReorder';
 import { getServiceRegistry } from '@/services/runtime';
 import { setBackHandler } from '@/utils/backHandler';
 import { useUiStore } from '@/stores/ui';
+import { formatCreatedAt } from '@/utils/format';
 import type { QuickNote } from '@/services';
 
 const ui = useUiStore();
@@ -125,16 +126,16 @@ onBeforeUnmount(() => disposeBack?.());
 
 <template>
   <section class="page notes-page">
-    <TopBar v-model="search" placeholder="搜索便签" />
+    <TopBar v-model="search" compact placeholder="搜索便签" />
 
     <div class="notes-toolbar">
-      <button type="button" class="archive-toggle glass-surface" :class="{ active: archivedView }" @click="toggleArchiveView">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v13H4zM3 4h18v3H3zM9 11h6" /></svg>
-        <span>{{ archivedView ? '返回' : '归档' }}</span>
+      <button type="button" class="archive-toggle glass-surface" :class="{ active: archivedView }" :aria-pressed="archivedView" :title="archivedView ? '返回便签' : '查看归档'" @click="toggleArchiveView">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+        <span>归档</span>
       </button>
       <button type="button" class="add-note glass-surface" @click="showForm = true">
         <span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13" /></svg></span>
-        <span>新建便签</span>
+        <span>新便签</span>
       </button>
     </div>
 
@@ -160,11 +161,14 @@ onBeforeUnmount(() => disposeBack?.());
         <span class="reorder-handle" data-reorder-handle aria-hidden="true" title="长按拖动排序">
           <svg viewBox="0 0 24 24"><circle cx="9" cy="7" r="1.5" /><circle cx="15" cy="7" r="1.5" /><circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="12" r="1.5" /><circle cx="9" cy="17" r="1.5" /><circle cx="15" cy="17" r="1.5" /></svg>
         </span>
-        <div class="note-main"><h2>{{ note.title }}</h2><p>{{ note.content || '没有正文内容' }}</p></div>
+        <div class="note-main"><div class="note-head"><h2>{{ note.title }}</h2><time class="note-time" :datetime="new Date(note.updatedAt).toISOString()">{{ formatCreatedAt(note.updatedAt) }}</time></div><p>{{ note.content || '没有正文内容' }}</p></div>
         <div class="note-actions">
-          <button type="button" class="note-action pin" :class="{ active: note.pinnedAt !== null }" aria-label="置顶便签" @click.stop="togglePin(note)"><svg viewBox="0 0 24 24"><path d="M9 4h6l1 5 3 2v2H5v-2l3-2 1-5ZM12 13v7" /></svg></button>
-          <button type="button" class="note-action archive" aria-label="归档便签" @click.stop="archiveCard(note)"><svg viewBox="0 0 24 24"><path d="M4 7h16v13H4zM3 4h18v3H3zM9 11h6" /></svg></button>
-          <button type="button" class="note-action delete" aria-label="删除便签" @click.stop="deleteCard(note)"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 10.5v6M14 10.5v6" /></svg></button>
+          <button v-if="archivedView" type="button" class="note-text-action return" aria-label="移除归档并返回便签" @pointerdown.stop @click.stop="archiveCard(note)">返回</button>
+          <template v-else>
+            <button type="button" class="note-text-action pin" :class="{ active: note.pinnedAt !== null }" :aria-label="note.pinnedAt !== null ? '取消置顶便签' : '置顶便签'" @pointerdown.stop @click.stop="togglePin(note)">{{ note.pinnedAt !== null ? '已置顶' : '置顶' }}</button>
+            <button type="button" class="note-action archive" aria-label="归档便签" @pointerdown.stop @click.stop="archiveCard(note)"><svg viewBox="0 0 24 24"><path d="M4 7h16v13H4zM3 4h18v3H3zM9 11h6" /></svg></button>
+          </template>
+          <button type="button" class="note-action delete" aria-label="删除便签" @pointerdown.stop @click.stop="deleteCard(note)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 10.5v6M14 10.5v6" /></svg></button>
         </div>
       </article>
     </div>
@@ -195,33 +199,38 @@ onBeforeUnmount(() => disposeBack?.());
 </template>
 
 <style scoped>
-.notes-page { padding-top: calc(var(--safe-top) + 14px); padding-bottom: calc(var(--nav-clearance) + 24px); }
-.notes-toolbar { display: flex; gap: 10px; margin-bottom: 15px; }
-.add-note { display: flex; align-items: center; justify-content: center; flex: 1; gap: 10px; min-height: 54px; padding: 11px 15px; border-radius: 20px; color: var(--accent); font-size: 15px; font-weight: 650; cursor: pointer; }
-.plus { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--accent); box-shadow: 0 5px 13px rgba(79,110,247,.22); color: white; }
-.plus svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
-.archive-toggle { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; gap: 6px; min-height: 54px; border: 1px solid var(--glass-border); border-radius: 20px; padding: 0 14px; background: var(--glass-bg); box-shadow: var(--glass-shadow); color: var(--color-muted); font-size: 13px; font-weight: 550; cursor: pointer; backdrop-filter: blur(var(--glass-blur)) saturate(140%); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%); }
-.archive-toggle svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.archive-toggle.active { color: var(--accent); font-weight: 650; }
-.archive-caption { margin: 0 2px 9px; color: var(--color-muted); font-size: 12px; }
-.glass-empty { padding: 34px 18px; border-radius: 24px; color: var(--color-muted); text-align: center; }
-.note-list { display: flex; flex-direction: column; gap: 11px; }
-.note-row { display: flex; align-items: center; gap: 8px; padding: 15px 14px 15px 10px; border-radius: 22px; cursor: pointer; transition: transform .16s ease, opacity .16s ease, border-color .16s ease; touch-action: pan-y; user-select: none; }
+.notes-page { padding-top: calc(var(--safe-top) + 12px); padding-bottom: calc(var(--nav-clearance) + 24px); }
+.notes-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.add-note { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 34px; padding: 6px 12px; border-radius: 999px; color: var(--accent); font-size: 12.5px; font-weight: 650; cursor: pointer; }
+.plus { display: grid; place-items: center; width: 16px; height: 16px; color: currentColor; }
+.plus svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.15; stroke-linecap: round; }
+.archive-toggle { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; gap: 5px; min-height: 34px; border: 1px solid var(--glass-border); border-radius: 999px; padding: 0 11px; background: var(--glass-bg); box-shadow: var(--glass-shadow); color: var(--color-muted); font-size: 12.5px; font-weight: 550; cursor: pointer; backdrop-filter: blur(var(--glass-blur)) saturate(140%); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%); }
+.archive-toggle svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.85; stroke-linecap: round; }
+.archive-toggle.active { color: var(--accent); font-weight: 650; background: rgba(79, 110, 247, .1) !important; }
+.archive-caption { margin: -1px 2px 8px; color: var(--color-muted); font-size: 11.5px; }
+.glass-empty { padding: 26px 16px; border-radius: 20px; color: var(--color-muted); text-align: center; font-size: 13px; }
+.note-list { display: flex; flex-direction: column; gap: 8px; }
+.note-row { display: flex; align-items: center; gap: 7px; padding: 10px 11px 10px 9px !important; border-radius: 18px !important; cursor: pointer; transition: transform .16s ease, opacity .16s ease, border-color .16s ease; touch-action: pan-y; user-select: none; }
 .note-row.dragging { opacity: .55; transform: scale(.985); box-shadow: 0 12px 30px rgba(79,140,255,.24); }
 .note-row.pinned { border-color: rgba(79,140,255,.32) !important; }
 .note-row:active { transform: scale(.99); }
 .note-main { flex: 1; min-width: 0; }
-.note-main h2 { margin: 0 0 4px; color: var(--color-ink); font-size: 16px; font-weight: 700; }
-.note-main p { margin: 0; overflow: hidden; color: var(--color-muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
-.note-actions { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
-.note-action { display: grid; place-items: center; width: 29px; height: 29px; border: 0; border-radius: 10px; background: var(--control-bg); cursor: pointer; transition: transform .15s ease, background .15s ease; }
+.note-head { display: flex; align-items: baseline; gap: 7px; min-width: 0; margin-bottom: 2px; }
+.note-main h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; color: var(--color-ink); font-size: 15px; font-weight: 700; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.note-time { flex: none; color: var(--color-muted); font-size: 9.5px; line-height: 1.2; opacity: .82; white-space: nowrap; }
+.note-main p { margin: 0; overflow: hidden; color: var(--color-muted); font-size: 12.5px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.note-actions { display: flex; align-items: center; gap: 3px; flex: 0 0 auto; }
+.note-action { display: grid; place-items: center; width: 27px; height: 27px; border: 0; border-radius: 9px; background: var(--control-bg); cursor: pointer; transition: transform .15s ease, background .15s ease; }
 .note-action:active { transform: scale(.92); }
-.note-action svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.note-action.pin { color: var(--color-muted); }
-.note-action.pin.active { color: var(--accent); background: rgba(79,140,255,.14); }
+.note-action svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.note-text-action { flex: none; height: 27px; padding: 0 8px; border: 1px solid var(--glass-border); border-radius: 999px; background: var(--control-bg); color: var(--color-muted); font-size: 11px; font-weight: 550; line-height: 1; cursor: pointer; transition: transform .15s ease, background .15s ease; }
+.note-text-action:active { transform: scale(.94); }
+.note-text-action.pin.active { background: rgba(79, 140, 255, .14); color: var(--accent); font-weight: 650; }
+.note-text-action.return { border-color: rgba(16, 155, 128, .25); background: rgba(16, 155, 128, .14); color: #0f9b82; font-weight: 650; }
 .note-action.archive { color: #7c6ccf; }
 .note-action.delete { color: var(--danger); background: var(--danger-surface); }
 [data-theme="dark"] .note-action.archive { color: #b9adff; }
+[data-theme="dark"] .note-text-action.return { color: #6fd8c4; }
 .note-edit { display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: 24px; }
 .note-edit-head { display: flex; align-items: center; justify-content: space-between; }
 .note-edit-head h2 { margin: 0; color: var(--color-ink); font-size: 19px; }
