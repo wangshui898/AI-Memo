@@ -42,6 +42,42 @@ describe('phase 3 assistant language protocol', () => {
     expect(buildAssistantSystemPrompt()).toContain(DEFAULT_ASSISTANT_PROMPT);
   });
 
+  it('specifies standard time output and everyday inference habits in the fixed protocol', () => {
+    const prompt = buildAssistantSystemPrompt({ now: new Date(2026, 11, 26, 18, 9, 0, 0).getTime() });
+    expect(prompt).toContain('date_expr 只能输出 today、tomorrow、yesterday、YYYY-MM-DD 或 null');
+    expect(prompt).toContain('time_expr 只能输出 24 小时制 HH:mm');
+    expect(prompt).toContain('绝不能输出“今天、今晚、明天、明早、明晚、后天”等中文日期');
+    expect(prompt).toContain('中文数字表达时刻');
+    expect(prompt).toContain('date_expr 默认填 today');
+    expect(prompt).toContain('08:30 说“10点去开会”是今天 10:00');
+    expect(prompt).toContain('15:00 说“5点接孩子”是今天 17:00');
+    expect(prompt).toContain('{"action":"create","title":"烤蛋挞","date_expr":"today","time_expr":"20:00","schedule_requested":true}');
+    expect(prompt).toContain('{"action":"create","title":"烤蛋挞","date_expr":"tomorrow","time_expr":"07:00","schedule_requested":true}');
+    expect(prompt).toContain('绝不能擅自改成 tomorrow');
+  });
+
+  it('covers Chinese colloquial dates, clock arithmetic, titles and pragmatic corrections', () => {
+    const prompt = buildAssistantSystemPrompt({ now: new Date(2026, 11, 26, 16, 40, 0, 0).getTime() });
+    expect(prompt).toContain('中文日常口语归一化');
+    expect(prompt).toContain('“今儿/今儿个/今早/今天早上/今晚/今天晚上”都归为 today');
+    expect(prompt).toContain('“明儿/明儿个/明早/明天早上/明晚”都归为 tomorrow');
+    expect(prompt).toContain('“两点”和“二点”都表示 2 点');
+    expect(prompt).toContain('“X点半”是 X:30');
+    expect(prompt).toContain('“一个半小时”按 90 分钟计算');
+    expect(prompt).toContain('如果跨过午夜，日期同步变成 tomorrow 或 YYYY-MM-DD');
+    expect(prompt).toContain('“一会儿、待会、晚点、回头、马上、过阵子”不是精确时刻');
+    expect(prompt).toContain('明确说“明早/明晚”，仍应把 date_expr 填 tomorrow');
+    expect(prompt).toContain('自动去掉“嗯、啊、那个、就是、帮我、麻烦、记一下');
+    expect(prompt).toContain('“记得买牛奶、记一下带伞、备忘：xxx”这类只是内容记忆');
+    expect(prompt).toContain('“不是明天，是后天”“改成五点”');
+    expect(prompt).toContain('“去不了了、参加不了、不开了、饭局吹了/黄了、算了不去了');
+    expect(prompt).toContain('“别提醒我、把提醒关了、不用叫我”只是关闭提醒');
+    expect(prompt).toContain('当前 23:45，用户“半小时后关火”');
+    expect(prompt).toContain('date_expr="tomorrow"、time_expr="00:15"');
+    expect(prompt).toContain('用户“晚点提醒我交水费”');
+    expect(prompt).toContain('date_expr=null、time_expr=null、schedule_requested=true');
+  });
+
   it('parses and validates structured time expressions', () => {
     const parser = new TimeParser();
     const now = new Date(2026, 11, 25, 10, 0, 0, 0).getTime();

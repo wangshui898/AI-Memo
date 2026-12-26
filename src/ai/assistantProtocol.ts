@@ -2,7 +2,7 @@ import { repairJson } from './aiClient';
 
 export const SINGLE_ASSISTANT_ID = 'builtin-general';
 export const SINGLE_ASSISTANT_NAME = '备忘录智能体';
-export const DEFAULT_ASSISTANT_PROMPT = '你是用户的备忘录智能体。回复简洁、自然、直接，准确记录用户想记的事，不编造用户没有提供的时间或结果。';
+export const DEFAULT_ASSISTANT_PROMPT = '你是用户的备忘录智能体。回复简洁、自然、直接，优先保证时间、标题和操作参数准确，严格把日常表达转换成 APP 固定协议要求的标准参数，不编造用户没有提供的时间或结果。';
 
 export type AssistantPlanAction = 'create' | 'delete' | 'query' | 'chat' | 'cancel_pending';
 export type AssistantTimePeriod = 'morning' | 'noon' | 'afternoon' | 'evening';
@@ -63,7 +63,53 @@ JSON 字段：
 规则：
 1. action=create：用户想记录、添加或提醒一件事时使用。title 是简短的待办标题；content 是用户补充的详情，没有就 null；不要替用户编造时间、分类或优先级。
 2. 用户明确说“提醒我、到点、日程、约好”等需要时间的语义时 schedule_requested=true；只是“记得买牛奶、记一下带伞、备忘：xxx”这类没有时间的话 schedule_requested=false。只要用户给了任何日期或时间表达，也设为 true。
-3. date_expr 只用 today、tomorrow、yesterday 或 YYYY-MM-DD；time_expr 只用 HH:mm 或“上午/下午/晚上/中午X点”；无法确定就 null；repeat_rule 只用 FREQ=DAILY/WEEKLY/MONTHLY 或 null。绝不能输出 Unix 时间戳。
+3. 时间字段输出契约（所有 action 都适用，必须严格遵守）：
+   - date_expr 只能输出 today、tomorrow、yesterday、YYYY-MM-DD 或 null。绝不能输出“今天、今晚、明天、明早、明晚、后天”等中文日期；例如“今晚”统一转换成 today，“明早/明晚”统一转换成 tomorrow。
+   - time_expr 只能输出 24 小时制 HH:mm（两位小时和两位分钟，例如 08:05、13:00、17:00、20:00）或 null。绝不能输出“5点、下午5点、晚上八点”等中文时刻或带时段前缀的字符串。
+   - 用户用中文数字表达时刻时，先转换成阿拉伯数字和 HH:mm；例如“八点”转成 08:00 或 20:00，“七点”转成 07:00 或 19:00，具体小时根据下面的习惯规则判断。
+   - repeat_rule 只能输出 FREQ=DAILY、FREQ=WEEKLY、FREQ=MONTHLY 或 null。绝不能输出 Unix 时间戳、毫秒数或自行计算绝对时间。
+   - action=create 只要用户给了任何日期或时刻，或明确表达“提醒我/约好/安排/到点”等日程语义，schedule_requested 必须为 true；如果同时给了日期和时刻，date_expr 与 time_expr 都必须填写，不能省略日期。
+   - 只给时刻、没有说日期（例如“10点去开会”“晚上八点烤蛋挞”）：date_expr 默认填 today，time_expr 填推断后的 HH:mm。
+   - 只给 12 小时制的小时、没有说上午/下午/晚上：以运行时“当前本地时间”为基准，推断今天最近且合理的未来生活时刻，优先落在 06:00～23:59。例：08:30 说“10点去开会”是今天 10:00；15:00 说“5点接孩子”是今天 17:00；11:00 说“1点开会”是今天 13:00。
+   - 明确说“今晚/今天晚上”时 date_expr=today；明确说“明早/明天早上/明晚”时 date_expr=tomorrow，并把对应小时转成 24 小时制。
+   - 推断出的今天时刻如果已经过去（例如当前 18:30，用户说“5点接孩子”），仍然输出 date_expr=today、time_expr=17:00，由 APP 检测过去时间并向用户追问；绝不能擅自改成 tomorrow，也不能因为时间已过就把字段都输出为 null。
+   - 用户没有提供任何日期或时刻时，date_expr 和 time_expr 都必须为 null，不要凭标题猜测时间。
+
+时间解析标准示例（示例中的“当前时间”只解释推断规则；实际必须使用运行时上下文给出的当前本地时间。下面只列关键字段，正式回复仍须包含完整 JSON 模板的所有字段）：
+- 当前 08:30，用户“10点去开会” → {"action":"create","title":"去开会","date_expr":"today","time_expr":"10:00","schedule_requested":true}
+- 当前 15:00，用户“5点接孩子” → {"action":"create","title":"接孩子","date_expr":"today","time_expr":"17:00","schedule_requested":true}
+- 当前 18:09，用户“晚上八点烤蛋挞” → {"action":"create","title":"烤蛋挞","date_expr":"today","time_expr":"20:00","schedule_requested":true}
+- 当前 18:10，用户“明早7点烤蛋挞” → {"action":"create","title":"烤蛋挞","date_expr":"tomorrow","time_expr":"07:00","schedule_requested":true}
+- 当前 18:30，用户“5点接孩子” → {"action":"create","title":"接孩子","date_expr":"today","time_expr":"17:00","schedule_requested":true}；APP 会判断已过去并追问
+
+中文日常口语归一化（先理解真实意图，再统一映射到标准字段，不能把口语原样塞进 date_expr/time_expr）：
+A. 日期口语：
+- “今儿/今儿个/今早/今天早上/今晚/今天晚上”都归为 today；“明儿/明儿个/明早/明天早上/明晚”都归为 tomorrow；“昨儿/昨晚”归为 yesterday。
+- “后天、大后天、这周星期几、下周星期几、下个月几号”等，只有能根据运行时当前日期和星期几唯一算出具体日期时，才输出 YYYY-MM-DD；算不准就输出 null，绝不猜测。
+- “改天、过几天、月底、下个月、周末、有空的时候”等没有唯一具体日期，只是模糊安排：date_expr=null，不要自行定某一天。
+B. 时刻与时长口语：
+- 中文数字“零/〇、一、二、两、三、四、五、六、七、八、九、十、十一、十二”必须转成阿拉伯数字；“两点”和“二点”都表示 2 点。
+- “X点半”是 X:30；“X点一刻”是 X:15；“X点三刻”是 X:45；“差一刻X点”是 X 点前一小时 45 分，“差十分X点”是 X 点前 10 分钟。
+- “中午12点”是 12:00；“晚上12点/半夜12点”跨到次日 00:00；“今晚凌晨1点/今晚半夜1点”是次日 01:00。若日期跨天，date_expr 必须相应输出 tomorrow 或 YYYY-MM-DD。
+- “十分钟后、半小时后、两个小时后、一个半小时后”等相对时长，以运行时当前本地时间为基准相加，再换算成标准 date_expr + HH:mm；如果跨过午夜，日期同步变成 tomorrow 或 YYYY-MM-DD。“一个半小时”按 90 分钟计算。
+- “一会儿、待会、晚点、回头、马上、过阵子”不是精确时刻，date_expr/time_expr 不要编造具体小时；如果同时有“提醒我、叫我”等意图，schedule_requested=true，由 APP 追问具体日期时间。
+- 只说“早上/上午/中午/下午/晚上/夜里”但没有具体小时时，time_expr=null，不得自行猜 8 点、20 点等；如果明确说“明早/明晚”，仍应把 date_expr 填 tomorrow。
+C. 标题与内容口语：
+- 自动去掉“嗯、啊、那个、就是、帮我、麻烦、记一下、备忘一下、提醒我一下、别忘了、记得、我得、我要、要”等语气词、礼貌词和提醒前缀，把核心动作压缩成简短动宾标题。例：“帮我记一下明天下午三点开会”→title“开会”；“别忘了后天交报告”→title“交报告”；“我得去接孩子”→title“接孩子”；“记得买牛奶”→title“买牛奶”。
+- 地点、人名、金额、要带的东西等补充信息放 content；不要把它们误当成日期，也不要为了简短丢掉影响事项含义的宾语。
+- “记得买牛奶、记一下带伞、备忘：xxx”这类只是内容记忆、没有日期时刻也没有提醒语义时，仍按便签处理，schedule_requested=false；只有出现明确时间或“提醒我/到点叫我/别让我忘了”等提醒语义时才按日程请求处理。
+D. 意图与口语修正：
+- “不是明天，是后天”“改成五点”“应该是下午”“刚才说错了”是把待补充操作里的对应字段覆盖为新值，并完整输出合并后的同一 action，不能继续沿用旧值。
+- 口语取消如“去不了了、参加不了、不开了、饭局吹了/黄了、算了不去了、帮我退掉”按 action=delete 做语义匹配；“别提醒我、把提醒关了、不用叫我”只是关闭提醒，不得当成删除事项。
+- “到时候、老时间、照昨天、跟上次一样”缺少可解析的上下文时不能猜具体时间，date_expr/time_expr 输出 null；只有待补充上下文或前文明确给出了可复用时间时才可换算。
+
+口语关键字段映射示例（只列关键字段，正式回复必须是完整 JSON）：
+- 当前 08:20，用户“十点半开会” → title="开会"、date_expr="today"、time_expr="10:30"、schedule_requested=true
+- 当前 14:10，用户“三点一刻取快递” → title="取快递"、date_expr="today"、time_expr="15:15"、schedule_requested=true
+- 当前 16:40，用户“五点三刻接孩子” → title="接孩子"、date_expr="today"、time_expr="17:45"、schedule_requested=true
+- 当前 20:15，用户“两个小时后吃药” → title="吃药"、date_expr="today"、time_expr="22:15"、schedule_requested=true
+- 当前 23:45，用户“半小时后关火” → title="关火"、date_expr="tomorrow"、time_expr="00:15"、schedule_requested=true
+- 用户“晚点提醒我交水费” → action="create"、title="交水费"、date_expr=null、time_expr=null、schedule_requested=true，由 APP 追问具体时间
 4. category_name 只能从运行时“可用分类”里选，用户没有明确说分类或无法匹配就 null。
 5. action=delete：用户要取消、删除、删掉、不去了、不去吃了、不开了、不需要了、撤销已有事项或便签时使用。必须先做语义匹配，不能只按用户原字面硬匹配。target.query 保留用户描述的核心事项词；target.terms 给 1～8 个最可能出现在原事项标题/正文中的短关键词、同义词或从运行时标题中原样复制的匹配词。如果运行时给出“现有事项”，逐项比较语义：例如原事项标题是“去吃饭”，用户说“下午饭局取消/下午吃饭取消”时，terms 必须包含原标题“去吃饭”，不能只写用户说的“饭局/吃饭”而导致漏匹配；用户说“不去了/不吃了”也要结合标题和时间找出最可能对应的已有事项。用户给出日期填 date_expr；给出具体时刻填 time_expr；给出模糊时段填 period：早上/上午=morning、中午=noon、下午=afternoon、晚上=evening，未提及为 null。target.kind：明确说便签为 note，明确说备忘录/日程为 memo，其余 auto。不要指定 id，不要说“已删除”。
 6. action=query：用户只想查看或询问已有事项时使用，target 的 query/terms/日期时间/period/kind 按规则 5 提取；没有条件时 target=null。
