@@ -118,6 +118,15 @@ describe('database migrations', () => {
       ),
     ).rejects.toThrow();
   });
+
+  it('adds verified assistant operations and soft-delete fields in migration v9', async () => {
+    const memoColumns = (await driver.query<{ name: string }>('PRAGMA table_info(memo)')).map((row) => row.name);
+    const noteColumns = (await driver.query<{ name: string }>('PRAGMA table_info(quick_notes)')).map((row) => row.name);
+    const tables = (await driver.query<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'")).map((row) => row.name);
+    expect(memoColumns).toContain('assistant_operation_id');
+    expect(noteColumns).toEqual(expect.arrayContaining(['deleted_at', 'assistant_operation_id']));
+    expect(tables).toContain('assistant_operations');
+  });
 });
 
 describe('memo service', () => {

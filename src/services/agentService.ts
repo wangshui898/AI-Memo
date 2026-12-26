@@ -1,8 +1,12 @@
-import { BUILTIN_AGENT_PROMPTS } from '@/ai/prompts/builtin';
-import type { ToolPermission } from '@/ai';
+import { DEFAULT_ASSISTANT_PROMPT, SINGLE_ASSISTANT_ID, SINGLE_ASSISTANT_NAME } from '@/ai/assistantProtocol';
 import type { AiAgent } from '@/types/models';
 import type { SqliteDriver } from '@/database';
 import { createId } from '@/utils/id';
+
+export interface ToolPermission {
+  v: number;
+  allowed: string[];
+}
 
 export interface AgentInput {
   name: string;
@@ -78,30 +82,41 @@ export class DefaultAgentService {
   }
 
   async ensureBuiltinAgents(): Promise<void> {
-    const existing = await this.driver.query<{ id: string }>("SELECT id FROM ai_agents WHERE is_builtin = 1");
-    const existingIds = new Set(existing.map((row) => row.id));
-    for (let index = 0; index < BUILTIN_AGENT_PROMPTS.length; index += 1) {
-      const builtin = BUILTIN_AGENT_PROMPTS[index] as (typeof BUILTIN_AGENT_PROMPTS)[number];
-      const id = `builtin-${builtin.id}`;
-      if (existingIds.has(id)) {
-        continue;
-      }
-      const now = Date.now();
-      const permissions = builtin.id === 'general' ? FULL_TOOLS : SAFE_TOOLS;
-      await this.driver.transaction(async (executor) => {
+    const now = Date.now();
+    const id = SINGLE_ASSISTANT_ID;
+    const description = '单一备忘录助手：理解自然语言、提取参数，并由 APP 校验后新增、删除或查询备忘录与便签。';
+    await this.driver.transaction(async (executor) => {
+      // Keep legacy rows for conversation/backup compatibility, but expose only the single assistant.
+      await executor.execute(
+        'UPDATE ai_agents SET is_enabled = 0, auto_route_enabled = 0, is_deleted = 1, updated_at = ? WHERE id <> ? AND (is_deleted = 0 OR is_enabled = 1 OR auto_route_enabled = 1)',
+        [now, id],
+      );
+      const existing = await executor.query<{ id: string }>('SELECT id FROM ai_agents WHERE id = ? LIMIT 1', [id]);
+      if (existing[0]) {
+        await executor.execute(
+          `UPDATE ai_agents SET name = ?, description = ?, icon = ?, tool_permissions = ?, is_builtin = 1, is_enabled = 1,
+            is_default = 1, auto_route_enabled = 0, sort_order = 0, is_deleted = 0, updated_at = ? WHERE id = ?`,
+          [SINGLE_ASSISTANT_NAME, description, '📝', JSON.stringify(FULL_TOOLS), now, id],
+        );
+      } else {
         await executor.execute(
           `INSERT INTO ai_agents (id, name, description, icon, model_id, tool_permissions, temperature, max_tokens, timeout,
             is_builtin, is_enabled, is_default, auto_route_enabled, sort_order, is_deleted, created_at, updated_at)
-           VALUES (?, ?, ?, ?, NULL, ?, NULL, NULL, NULL, 1, 1, ?, 1, ?, 0, ?, ?)`,
-          [id, builtin.name, builtin.description, this.iconFor(builtin.id), JSON.stringify(permissions), builtin.protectedAgent ? 1 : 0, index, now, now],
+           VALUES (?, ?, ?, ?, NULL, ?, NULL, NULL, NULL, 1, 1, 1, 0, 0, 0, ?, ?)`,
+          [id, SINGLE_ASSISTANT_NAME, description, '📝', JSON.stringify(FULL_TOOLS), now, now],
         );
+      }
+      const prompt = await executor.query<{ id: string }>('SELECT id FROM ai_prompts WHERE agent_id = ? LIMIT 1', [id]);
+      if (prompt[0]) {
+        await executor.execute('UPDATE ai_prompts SET default_prompt = ?, updated_at = ? WHERE agent_id = ?', [DEFAULT_ASSISTANT_PROMPT, now, id]);
+      } else {
         await executor.execute(
           `INSERT INTO ai_prompts (id, agent_id, default_prompt, custom_prompt, active_version_id, is_customized, created_at, updated_at)
            VALUES (?, ?, ?, NULL, NULL, 0, ?, ?)`,
-          [createId(), id, builtin.prompt, now, now],
+          [createId(), id, DEFAULT_ASSISTANT_PROMPT, now, now],
         );
-      });
-    }
+      }
+    });
   }
 
   async create(input: AgentInput): Promise<AiAgent> {
@@ -230,11 +245,6 @@ export class DefaultAgentService {
     } catch {
       return { v: 1, allowed: [] };
     }
-  }
-
-  private iconFor(id: string): string {
-    const icons: Record<string, string> = { general: '🧠', work: '💼', life: '🏠', schedule: '🗓️', health: '❤️', study: '📚' };
-    return icons[id] ?? '🤖';
   }
 
   private async nextSortOrder(): Promise<number> {

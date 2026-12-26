@@ -9,6 +9,8 @@ export interface QuickNote {
   updatedAt: number;
   archivedAt: number | null;
   pinnedAt: number | null;
+  deletedAt: number | null;
+  assistantOperationId: string | null;
 }
 
 interface QuickNoteRow {
@@ -20,12 +22,15 @@ interface QuickNoteRow {
   archived_at: number | null;
   pinned_at: number | null;
   sort_order: number | null;
+  deleted_at: number | null;
+  assistant_operation_id: string | null;
 }
 
 function mapRow(row: QuickNoteRow): QuickNote {
   return {
     id: row.id, title: row.title, content: row.content, createdAt: Number(row.created_at), updatedAt: Number(row.updated_at),
     archivedAt: row.archived_at ? Number(row.archived_at) : null, pinnedAt: row.pinned_at ? Number(row.pinned_at) : null,
+    deletedAt: row.deleted_at ? Number(row.deleted_at) : null, assistantOperationId: row.assistant_operation_id ?? null,
   };
 }
 
@@ -37,8 +42,8 @@ export class DefaultQuickNoteService {
   async list(archived = false): Promise<QuickNote[]> {
     const rows = await this.driver.query<QuickNoteRow>(
       archived
-        ? `SELECT * FROM quick_notes WHERE archived_at IS NOT NULL ${ORDER_BY}`
-        : `SELECT * FROM quick_notes WHERE archived_at IS NULL ${ORDER_BY}`,
+        ? `SELECT * FROM quick_notes WHERE deleted_at IS NULL AND archived_at IS NOT NULL ${ORDER_BY}`
+        : `SELECT * FROM quick_notes WHERE deleted_at IS NULL AND archived_at IS NULL ${ORDER_BY}`,
     );
     return rows.map(mapRow);
   }
@@ -48,16 +53,16 @@ export class DefaultQuickNoteService {
     return rows[0] ? mapRow(rows[0]) : null;
   }
 
-  async create(title: string, content: string): Promise<QuickNote> {
+  async create(title: string, content: string, assistantOperationId: string | null = null): Promise<QuickNote> {
     const trimmed = title.trim();
     if (!trimmed) throw new Error('便签主题不能为空。');
     const now = Date.now();
-    const minRows = await this.driver.query<{ min_order: number | null }>('SELECT MIN(sort_order) AS min_order FROM quick_notes WHERE archived_at IS NULL');
+    const minRows = await this.driver.query<{ min_order: number | null }>('SELECT MIN(sort_order) AS min_order FROM quick_notes WHERE deleted_at IS NULL AND archived_at IS NULL');
     const sortOrder = Number(minRows[0]?.min_order ?? 0) - 1;
-    const note: QuickNote = { id: createId(), title: trimmed, content: content.trim(), createdAt: now, updatedAt: now, archivedAt: null, pinnedAt: null };
+    const note: QuickNote = { id: createId(), title: trimmed, content: content.trim(), createdAt: now, updatedAt: now, archivedAt: null, pinnedAt: null, deletedAt: null, assistantOperationId };
     await this.driver.execute(
-      'INSERT INTO quick_notes (id, title, content, created_at, updated_at, archived_at, pinned_at, sort_order) VALUES (?, ?, ?, ?, ?, NULL, NULL, ?)',
-      [note.id, note.title, note.content, now, now, sortOrder],
+      'INSERT INTO quick_notes (id, title, content, created_at, updated_at, archived_at, pinned_at, sort_order, deleted_at, assistant_operation_id) VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, NULL, ?)',
+      [note.id, note.title, note.content, now, now, sortOrder, assistantOperationId],
     );
     return note;
   }
@@ -82,7 +87,7 @@ export class DefaultQuickNoteService {
     const current = await this.findById(id);
     if (!current) return null;
     if (pinned) {
-      const minRows = await this.driver.query<{ min_order: number | null }>('SELECT MIN(sort_order) AS min_order FROM quick_notes WHERE archived_at IS NULL');
+      const minRows = await this.driver.query<{ min_order: number | null }>('SELECT MIN(sort_order) AS min_order FROM quick_notes WHERE deleted_at IS NULL AND archived_at IS NULL');
       await this.driver.execute('UPDATE quick_notes SET pinned_at = ?, sort_order = ?, updated_at = ? WHERE id = ?', [now, Number(minRows[0]?.min_order ?? 0) - 1, now, id]);
     } else {
       await this.driver.execute('UPDATE quick_notes SET pinned_at = NULL, updated_at = ? WHERE id = ?', [now, id]);
@@ -114,7 +119,8 @@ export class DefaultQuickNoteService {
   }
 
   async remove(id: string): Promise<boolean> {
-    const result = await this.driver.execute('DELETE FROM quick_notes WHERE id = ?', [id]);
+    const now = Date.now();
+    const result = await this.driver.execute('UPDATE quick_notes SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL', [now, now, id]);
     return (result.changes ?? 0) > 0;
   }
 }

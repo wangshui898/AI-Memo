@@ -9,6 +9,7 @@ export interface CreateMemoInput {
   timezone?: string | null;
   priority?: MemoPriority;
   source?: 'manual' | 'ai';
+  assistantOperationId?: string | null;
 }
 
 export interface UpdateMemoInput {

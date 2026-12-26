@@ -235,12 +235,15 @@ export class DefaultModelService {
       apiKey,
       modelName: model.modelName,
       temperature: model.temperature ?? undefined,
-      maxTokens: 8,
+      // A connectivity probe must tolerate providers that spend a few tokens on reasoning before content.
+      maxTokens: Math.max(model.maxTokens ?? 64, 64),
       timeoutMs: model.timeout ?? 15_000,
       allowInsecureBaseUrl: model.baseUrl.startsWith('http://'),
     });
     const started = performance.now();
     try {
+      // `chat` is a single non-streaming request. Any schema-valid API response proves the connection works,
+      // even if a reasoning model returns no visible prose.
       await client.chat([{ role: 'user', content: '请只回复 ok' }]);
       return { ok: true, latencyMs: Math.round(performance.now() - started), message: '连接成功。' };
     } catch (error) {

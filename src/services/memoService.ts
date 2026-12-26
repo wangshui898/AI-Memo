@@ -27,6 +27,7 @@ interface MemoRow {
   completed_at: number | null;
   pinned_at: number | null;
   deleted_at: number | null;
+  assistant_operation_id: string | null;
 }
 
 interface MemoListRow extends MemoRow {
@@ -54,6 +55,7 @@ function mapRow(row: MemoRow): Memo {
     completedAt: row.completed_at,
     pinnedAt: row.pinned_at,
     deletedAt: row.deleted_at,
+    assistantOperationId: row.assistant_operation_id ?? null,
   };
 }
 
@@ -106,12 +108,13 @@ export class DefaultMemoService implements MemoService {
       completedAt: null,
       pinnedAt: null,
       deletedAt: null,
+      assistantOperationId: input.assistantOperationId ?? null,
     };
     await this.driver.execute(
       `INSERT INTO memo (
         id, title, content, remarks, category_id, scheduled_at, timezone,
-        priority, status, source, created_at, updated_at, completed_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        priority, status, source, created_at, updated_at, completed_at, assistant_operation_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         memo.id,
         memo.title,
@@ -126,6 +129,7 @@ export class DefaultMemoService implements MemoService {
         memo.createdAt,
         memo.updatedAt,
         memo.completedAt,
+        memo.assistantOperationId,
       ],
     );
     await this.operations?.record({ actionType: 'create', targetId: memo.id, afterData: this.snapshot(memo), canUndo: true });

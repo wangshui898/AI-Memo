@@ -46,15 +46,32 @@ describe('phase 4 AI configuration services', () => {
     expect(await models.findById(first.id)).toBeNull();
   });
 
-  it('seeds six builtin agents and protects the fallback', async () => {
+  it('tests connectivity with one non-streaming request and tolerates reasoning-only responses', async () => {
+    const models = new DefaultModelService(driver);
+    const model = await models.create({ name: '推理模型', baseUrl: 'https://model.example.test/v1', modelName: 'reasoner', apiKey: 'sk-test' });
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content: '' }, finish_reason: 'length' }] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    const result = await models.testConnection(model.id);
+    expect(result.ok).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const request = JSON.parse(String((fetchMock.mock.calls[0]?.[1] as RequestInit).body)) as { stream: boolean; max_tokens: number };
+    expect(request.stream).toBe(false);
+    expect(request.max_tokens).toBeGreaterThanOrEqual(64);
+  });
+
+  it('seeds only one canonical memo assistant without routing', async () => {
     const agents = new DefaultAgentService(driver);
     await agents.ensureBuiltinAgents();
     const list = await agents.list();
-    expect(list).toHaveLength(6);
-    const fallback = list.find((agent) => agent.isDefault === 1);
-    expect(fallback?.name).toBe('全能备忘录助手');
-    await expect(agents.setEnabled(fallback?.id ?? '', false)).rejects.toThrow('不可停用');
-    await expect(agents.remove(fallback?.id ?? '')).rejects.toThrow('不可删除');
+    expect(list).toHaveLength(1);
+    expect(list[0]?.id).toBe('builtin-general');
+    expect(list[0]?.name).toBe('备忘录助手');
+    expect(list[0]?.autoRouteEnabled).toBe(0);
+    await expect(agents.setEnabled(list[0]?.id ?? '', false)).rejects.toThrow('不可停用');
+    await expect(agents.remove(list[0]?.id ?? '')).rejects.toThrow('不可删除');
   });
 
   it('creates, clones and soft-deletes custom agents with prompts and versions', async () => {
@@ -71,7 +88,7 @@ describe('phase 4 AI configuration services', () => {
     expect(prompt?.isCustomized).toBe(1);
     expect(prompt?.activeVersionId).not.toBeNull();
     expect(await prompts.versions(custom.id)).toHaveLength(1);
-    await expect(prompts.saveCustom(custom.id, '{{bad}}')).rejects.toThrow('未允许的变量');
+    await expect(prompts.saveCustom(custom.id, '   ')).rejects.toThrow('不能为空');
 
     const cloned = await agents.clone(custom.id);
     expect(cloned?.name).toBe('测试助手 副本');

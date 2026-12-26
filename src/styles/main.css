@@ -37,7 +37,10 @@
     linear-gradient(145deg, #eef4ff 0%, #f6f2ff 48%, #eaf8f7 100%);
 
   /* Fixed bottom navigation geometry: content and floating controls share one safe area. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
   --bottom-nav-offset: 10px;
   --bottom-nav-height: 64px;
   --nav-clearance: calc(var(--safe-bottom) + var(--bottom-nav-offset) + var(--bottom-nav-height) + 24px);
@@ -99,7 +102,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   width: 100%;
   max-width: 760px;
   margin: 0 auto;
-  padding: 16px 16px var(--nav-clearance);
+  padding: calc(var(--safe-top) + 16px) calc(var(--safe-right) + 16px) var(--nav-clearance) calc(var(--safe-left) + 16px);
 }
 .page-title { margin: 0 0 4px; font-size: 24px; font-weight: 700; color: var(--color-ink); letter-spacing: .2px; }
 .page-subtitle { margin: 0 0 16px; color: var(--color-muted); }
@@ -139,6 +142,20 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .note-row { padding-top: var(--card-padding-y) !important; padding-bottom: var(--card-padding-y) !important; border-radius: var(--glass-radius) !important; }
 .setting-row { min-height: var(--card-control-height) !important; padding-top: var(--card-padding-y) !important; padding-bottom: var(--card-padding-y) !important; border-radius: var(--glass-radius) !important; }
 .memo-card + .memo-card { margin-top: 0 !important; }
+.reorder-handle {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  color: var(--color-muted);
+  cursor: grab;
+  opacity: .72;
+  touch-action: none;
+}
+.reorder-handle:active { cursor: grabbing; background: var(--control-bg); opacity: 1; }
+.reorder-handle svg { width: 18px; height: 18px; fill: currentColor; }
 
 /* Inputs and secondary controls use one palette in light and dark themes. */
 input, textarea, select { color-scheme: inherit; }

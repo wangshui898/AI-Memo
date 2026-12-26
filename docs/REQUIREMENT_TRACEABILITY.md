@@ -8,35 +8,37 @@
 
 技术工具链按用户 2026-12-26 的最新指示整体升级，覆盖 V4.3 原文中的 Node 20 / JDK 21 / SDK 35 立项数值：当前为 Node.js 24 LTS、npm 12.2.3、JDK 25、Android SDK 37、Gradle 9.8.2、AGP 9.4.1、Capacitor 9.2.1、Vite 8.4.6、Vue Router 5.7.7、Pinia 4.1.1、TypeScript 6.0.3 与 Vitest 5.1.2。
 
+助手产品规则同样按用户最新明确指示覆盖 V4.3 旧设计：只保留一个“备忘录助手”，删除多智能体路由与独立提示词配置；模型只理解自然语言并返回结构化参数，APP 负责校验、追问、执行、UUID 幂等和回读。只有内容的简单记忆进便签，有具体日期时间的内容进备忘录，唯一精确匹配的删除直接软删除，多候选先让用户选择。
+
 | 需求章节 | 核心要求 | 实现位置 | 状态 |
 | --- | --- | --- | --- |
 | 1 产品定位 | 本地优先、AI 驱动、自然语言、智能分类、定时提醒 | README、`src/database`、`src/ai` | 已实现 |
 | 2 技术架构 | Vue3 + TS + Vite + Capacitor + SQLite，Service 唯一写入通道 | `src/services`、`src/database` | 已实现 |
 | 2.3 安全 | HTTPS、域名白名单、密钥隔离、零直连数据库 | `aiClient.ts`、`secretStore.ts`、`SecureStoragePlugin.java` | 已实现，HTTPS 与白名单待真机复核 |
 | 3 页面导航 | 四入口底部导航；备忘录 / AI 助手 / 闹钟 / 便签，头像进入设置 | `BottomNav.vue`、`TopBar.vue`、`SettingsView.vue`、`NotesView.vue` | 已按用户新版改版实现 |
-| 3 / 6 体验细节 | 参照 NaviX 统一玻璃主题、紧凑删除确认、AI 对话独立滚动与弹性输入栏、底部导航安全区 | `styles/main.css`、`ConfirmDialog.vue`、`AssistantView.vue`、各列表视图 | 已实现并推送，待云端构建与真机验收 |
+| 3 / 6 体验细节 | 参照 NaviX 统一玻璃主题、紧凑手动删除确认、AI 对话独立滚动/切回末条定位、四向安全区、卡片原生竖向滚动与拖拽手柄 | `styles/main.css`、`ConfirmDialog.vue`、`AssistantView.vue`、`MemoCard.vue`、`NotesView.vue`、`useLongPressReorder.ts` | 已实现，待真机复验状态栏与手势 |
 | 4 备忘录 | 统计、分类筛选、搜索、列表、详情、手动 CRUD | `memoService.ts`、`MemoHomeView.vue`、`MemoEditorView.vue` | 已实现 |
 | 4.2 编辑 | 标题必填、分类、日期、优先级、备注，按 id 定位只改明确字段 | `memoService.ts` | 已实现 |
-| 4.3 TimeParser | 模型不直接算时间戳，APP 端换算并保存时区；工具调用传递显式 `context.now` | `timeParser.ts`、`agentRuntime.ts`、`toolExecutor.ts`、`tests/phase3.spec.ts` | 已实现并修复跨午夜时钟漂移 |
+| 4.3 TimeParser | 模型禁止返回最终时间戳；APP 按固定 `now` 与本地时区换算，缺日期/时间、时间模糊或过去时追问，补齐后才写入 | `timeParser.ts`、`assistantProtocol.ts`、`chatService.ts`、`tests/assistant.spec.ts` | 已实现，按新协议验证 |
 | 5 智能分类 | 三路加权、阈值可配、三按钮确认、持久化倒计时 | `classificationService.ts`、`ClassificationCard.vue` | 已实现；Q-003、Q-004 已解决 |
-| 6 Agent 与对话 | 意图/工具调用、流式、停止、复制、路由、6 个预设智能体 | `src/ai`、`AssistantView.vue` | 已实现 |
+| 6 助手与对话 | 单一助手、单次非流式参数理解、固定 JSON 协议、最多一次无副作用格式重试、缺参追问、多候选持久化、APP 真实结果回复 | `assistantProtocol.ts`、`chatService.ts`、`assistantOperationService.ts`、`AssistantView.vue` | 已按用户最新指示重构；旧路由与自由工具循环已移除 |
 | 6.3 模型管理 | 多模型、连接测试、参数优先级、默认模型、删除清理密钥 | `modelService.ts`、`ModelManager.vue` | 已实现 |
-| 6.4 预设智能体 | 6 个内置智能体，兜底不可停用/删除 | `agentService.ts` | 已实现 |
-| 7 提示词 | 1:1 维护、动态变量、版本归档、恢复默认、预览 | `promptService.ts`、`PromptEditor.vue` | 已实现；归档按 Q-005 保留并标记 |
+| 6.4 预设智能体 | 用户最新指示取代六智能体方案：只初始化 `builtin-general`“备忘录助手”，旧记录归档不参与运行 | `agentService.ts`、`SettingsView.vue` | 已实现单助手 |
+| 7 提示词 | “大模型配置”保留；唯一“备忘录助手”配置集成模型、提示词、高级参数和与实际请求一致的只读预览 | `AssistantConfig.vue`、`assistantProtocol.ts`、`promptService.ts` | 已实现；独立提示词/智能体入口已移除 |
 | 8 原生提醒 | 1:1 提醒、通知与精确闹钟、重启/时区恢复 | `reminderService.ts`、`NativeReminderPlugin.java`、`ReminderRescheduleReceiver.java` | 已实现，真机验证待做 |
 | 8.2 注册流程 | 先保存备忘录再注册，失败不丢事项 | `reminderService.ts`、`MemoEditorView.vue` | 已实现 |
-| 9 操作日志与撤销 | 最近一次/同批次，窗口内原子回滚 | `operationService.ts` | 已实现，具体真机副作用由用户验收 |
-| 10 数据库 | 12 张核心表及后续扩展，外键/唯一约束、版本化迁移 v1-v8 | `migrations.ts` | 已实现，迁移测试覆盖基线与约束 |
+| 9 操作日志与撤销 | 手动操作撤销日志；AI 独立 `assistant_operations` 账本、UUID 幂等、写入/删除回读、内容去重 | `operationService.ts`、`assistantOperationService.ts` | 已实现并覆盖场景测试 |
+| 10 数据库 | 12 张核心表及便签/统计/助手账本扩展，外键/唯一约束、版本化迁移 v1-v9 | `migrations.ts` | 已实现，v9 验证软删除与助手操作字段 |
 | 11 备份/WebDAV | JSON 备份、版本与完整性校验、PBKDF2+AES-256-GCM 加密恢复、WebDAV 基础与冲突比较 | `backupService.ts`、`webdavService.ts` | 已实现，真实账号联调由用户完成 |
 | 12 CI/CD | Node24 / npm12 / JDK25 / SDK37，Gradle 9.8.2 / AGP 9.4.1 / Capacitor 9.2.1；Actions 升级到 Node24 兼容稳定版，Release 固定签名 | `.github/workflows/android-build.yml`、`.github/workflows/generate-keystore.yml`、`android/`、`package.json` | 已完成升级，前端检查通过；Android Runner 结果由用户确认 |
-| 13 验收 | 基础功能、分类确认、AI、时间提醒、构建 | `tests/` | 升级后 npm12 全新 `npm ci`、类型检查、7 个文件 28 个用例及 Vite8 构建通过；Android 真机与云端结果由用户确认 |
+| 13 验收 | 基础功能、分类确认、单助手增删查闭环、时间提醒、构建 | `tests/` | 类型检查、8 个文件 38 个用例、Vite8 构建与 Capacitor 同步通过；真实模型、Android 真机与云端结果由用户确认 |
 
 ## 校验结论
 
-功能与视觉代码已完成，最新修复已经推送。尚未由当前开发会话完成的验证：
+功能、视觉与单助手受控闭环代码已完成并通过本地自动化验证。尚未由当前开发会话完成的验证：
 
-- GitHub Actions 对升级后提交的 npm12 安装、类型检查、28 个测试、Vite8 Web 构建和 Gradle9/AGP9 签名 Release 构建结果。
+- GitHub Actions 对最新单助手重构提交的 npm12 安装、类型检查、38 个测试、Vite8 Web 构建和 Gradle9/AGP9 签名 Release 构建结果。
 - 用户手动真机验收：通知、精确闹钟、开机恢复、语音、动态图标、签名升级安装。
-- 用户使用真实账号验证 OpenAI 兼容模型与 WebDAV。
+- 用户使用真实 OpenAI 兼容模型验证“记得买牛奶进便签、有时间进备忘录、缺时间追问、取消饭局直接软删除、多候选选择、重复请求不重复写入”等实际对话；WebDAV 仍需真实账号联调。
 
 上述验收由用户执行，不因文档更新而视为已通过。

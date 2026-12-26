@@ -4,16 +4,15 @@ import { useRouter } from 'vue-router';
 import { usePreferencesStore } from '@/stores/preferences';
 import { setBackHandler } from '@/utils/backHandler';
 import AppearancePanel from '@/components/AppearancePanel.vue';
-import AgentManager from '@/components/AgentManager.vue';
+import AssistantConfig from '@/components/AssistantConfig.vue';
 import AvatarDisplay from '@/components/AvatarDisplay.vue';
 import AvatarSettings from '@/components/AvatarSettings.vue';
 import CategoryManager from '@/components/CategoryManager.vue';
 import ModelManager from '@/components/ModelManager.vue';
 import PermissionSettings from '@/components/PermissionSettings.vue';
-import PromptSettings from '@/components/PromptSettings.vue';
 import StatisticsPanel from '@/components/StatisticsPanel.vue';
 
-type Section = 'avatar' | 'categories' | 'style' | 'icon' | 'webdav' | 'backup' | 'models' | 'agents' | 'prompts' | 'statistics' | 'permissions';
+type Section = 'avatar' | 'categories' | 'style' | 'icon' | 'webdav' | 'backup' | 'models' | 'assistant' | 'statistics' | 'permissions';
 const router = useRouter();
 const preferences = usePreferencesStore();
 const activeSection = ref<Section | null>(null);
@@ -33,8 +32,7 @@ const rows: Array<{ id: Section; icon: string; title: string }> = [
   { id: 'webdav', icon: '☁️', title: 'WebDAV 配置' },
   { id: 'backup', icon: '💾', title: '数据备份与恢复' },
   { id: 'models', icon: '🧠', title: '大模型配置' },
-  { id: 'agents', icon: '🤖', title: '智能体配置' },
-  { id: 'prompts', icon: '✍️', title: '提示词配置' },
+  { id: 'assistant', icon: '🤖', title: '备忘录助手' },
   { id: 'statistics', icon: '📊', title: '统计功能' },
   { id: 'permissions', icon: '🛡️', title: '权限检查' },
 ];
@@ -70,8 +68,7 @@ function goBack() {
         <AvatarSettings v-if="activeSection === 'avatar'" />
         <CategoryManager v-else-if="activeSection === 'categories'" />
         <ModelManager v-else-if="activeSection === 'models'" />
-        <AgentManager v-else-if="activeSection === 'agents'" />
-        <PromptSettings v-else-if="activeSection === 'prompts'" />
+        <AssistantConfig v-else-if="activeSection === 'assistant'" />
         <StatisticsPanel v-else-if="activeSection === 'statistics'" />
         <PermissionSettings v-else-if="activeSection === 'permissions'" />
         <AppearancePanel v-else :section="activeSection" />
@@ -81,7 +78,7 @@ function goBack() {
 </template>
 
 <style scoped>
-.settings-page { position: relative; padding-top: 14px; padding-bottom: calc(var(--nav-clearance) + 8px); }
+.settings-page { position: relative; padding-top: calc(var(--safe-top) + 14px); padding-bottom: calc(var(--nav-clearance) + 8px); }
 .settings-header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
 .round-back { display: grid; place-items: center; flex: 0 0 auto; width: 38px; height: 38px; padding: 0; border: 1px solid rgba(255,255,255,.86); border-radius: 50%; background: rgba(255,255,255,.45); color: #1d2636; cursor: pointer; box-shadow: 0 8px 24px rgba(75,98,140,.13); backdrop-filter: blur(22px) saturate(150%); -webkit-backdrop-filter: blur(22px) saturate(150%); }
 .round-back svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

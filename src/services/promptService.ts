@@ -1,4 +1,4 @@
-import { PromptManager } from '@/ai';
+import { buildAssistantSystemPrompt } from '@/ai';
 import type { AiPrompt, AiPromptVersion, PromptVersionSource } from '@/types/models';
 import type { SqliteDriver } from '@/database';
 import { createId } from '@/utils/id';
@@ -64,9 +64,8 @@ export class DefaultPromptService {
     if (!prompt) {
       throw new Error('该智能体还没有提示词记录。');
     }
-    const unknown = new PromptManager().validateTemplate(content);
-    if (unknown.length) {
-      throw new Error(`提示词包含未允许的变量：${unknown.join(', ')}`);
+    if (!content.trim()) {
+      throw new Error('助手提示词不能为空。');
     }
     const now = Date.now();
     await this.driver.transaction(async (executor) => {
@@ -127,14 +126,14 @@ export class DefaultPromptService {
     return rows.map(mapVersion);
   }
 
-  async preview(agentId: string, agentName: string, categories: Array<{ id: string; name: string }>): Promise<string> {
+  async preview(agentId: string, _agentName: string, categories: Array<{ id: string; name: string }>): Promise<string> {
     const prompt = await this.getByAgent(agentId);
     if (!prompt) {
       return '';
     }
-    return new PromptManager({ activePrompt: prompt.customPrompt, fallbackPrompt: prompt.defaultPrompt }).buildSystemPrompt({
-      agentName,
-      categories,
+    return buildAssistantSystemPrompt({
+      editablePrompt: prompt.customPrompt || prompt.defaultPrompt,
+      categories: categories.map((category) => category.name),
     });
   }
 }

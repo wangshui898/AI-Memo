@@ -18,7 +18,7 @@ export interface BackupDocument {
   tables: Record<string, Record<string, unknown>[]>;
 }
 
-const TABLE_ORDER = ['category', 'ai_models', 'memo', 'reminder', 'category_suggestions', 'ai_agents', 'ai_prompts', 'ai_prompt_versions', 'ai_conversations', 'ai_messages', 'operation_logs', 'app_settings'];
+const TABLE_ORDER = ['category', 'ai_models', 'memo', 'reminder', 'category_suggestions', 'ai_agents', 'ai_prompts', 'ai_prompt_versions', 'ai_conversations', 'ai_messages', 'operation_logs', 'app_settings', 'quick_notes', 'usage_events', 'assistant_operations'];
 
 export class DefaultBackupService {
   constructor(private readonly driver: SqliteDriver) {}

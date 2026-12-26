@@ -1,6 +1,6 @@
 # 架构基线
 
-> 状态：功能开发完成，2026-12-26 按 NaviX 视觉基线完成玻璃样式与布局细节优化，并将应用框架、Capacitor Android 工程和 GitHub Actions 工具链整体升级到当前稳定基线。新增便签表迁移 v3、语音优先微信式对话、横向提醒卡片、便签页与头像入口、普通横向条目设置页和可配置首页分类布局；构建与真机验收由 GitHub Actions 和用户完成。
+> 状态：功能开发完成，2026-12-26 完成 NaviX 风格优化、框架/Android/Actions 整体升级，并按用户最新指示把多智能体路由与自由工具循环重构为单一“备忘录助手”的受控操作闭环。历史表与旧会话保留兼容，当前运行入口只使用一个助手。构建与真机验收由 GitHub Actions 和用户完成。
 
 ## 1. 技术选型
 
@@ -29,12 +29,14 @@ Android 9 原生基线：Gradle Wrapper 9.8.2、Android Gradle Plugin 9.4.1、Go
 表现层  views / components / stores / router
    │ 只调用应用服务与状态编排，不执行 SQL
    ▼
-Agent 层  AgentManager / AgentRouter / AgentRuntime
-   │ AIClient / PromptManager / ContextManager / TimeParser
-   │ ToolRegistry / ToolExecutor
-   │ 只能提出并执行经校验的白名单工具调用
+助手理解层  AssistantProtocol / OpenAiCompatibleClient / TimeParser
+   │ 模型只把自然语言转成受约束 JSON 参数
+   │ APP 校验结构、时间、缺失字段、候选与操作 UUID
    ▼
-业务层  MemoService / CategoryService / ReminderService
+AssistantOperationService 操作账本与幂等执行
+   │ 真实 Service 写入/删除 → 按 operationId 回读校验 → 真实结果回复
+   ▼
+业务层  MemoService / QuickNoteService / CategoryService / ReminderService
    │ OperationService / BackupService 等
    │ 唯一业务写入通道；负责事务、校验、日志与确认
    ▼
@@ -51,8 +53,9 @@ Capacitor 桥接  Local Notifications / Exact Alarm / BootReceiver
 2. Agent 层提出操作，业务层决定是否允许、是否要确认以及如何落库。
 3. 原生提醒是独立可靠性边界。提醒注册失败不回滚已经保存的备忘录，但必须回写失败状态并提示权限或系统能力问题。
 4. 外部 AI 与 WebDAV 均为可选能力；不可用时，手动备忘录与本地数据仍可用。
-5. `main.css` 是主题令牌与底部几何基线的维护入口；`BottomNav`、悬浮新增按钮、AI 输入栏和长列表留白必须引用同一组安全区变量，禁止各自硬编码互相抵消的固定高度。
+5. `main.css` 是主题令牌与四向安全区基线的维护入口；`--safe-top/right/bottom/left` 使用 `env(safe-area-inset-*)`，`BottomNav`、悬浮新增按钮、AI 输入栏、各页顶部与长列表留白必须引用同一组变量，禁止各自硬编码互相抵消的固定高度。
 6. AI 对话页使用视口内弹性布局：消息流独立滚动，输入栏处于正常文档流；新增浮层或底部栏时不得重新覆盖最后一条消息或待确认卡片。
+7. 触摸列表的卡片主体使用 `touch-action: pan-y` 保留原生滚动，自定义长按排序只允许从 `data-reorder-handle` 手柄接管；页面重新挂载/激活后，对话滚动容器必须恢复到底部。
 
 ## 3. 目标目录
 
@@ -90,13 +93,15 @@ V4.3 第 10 节定义 12 张核心表：
 | 提醒 | `reminder` | `memo_id UNIQUE`；每条备忘录最多一条有效提醒 |
 | 智能分类 | `category_suggestions` | `expires_at` 持久化；多条建议独立，不阻塞对话 |
 | 模型 | `ai_models` | 不存 API Key；引用安全存储中的凭据标识 |
-| 智能体 | `ai_agents` | 内置全能助手不可停用、不可关路由、不可删；自定义采用软删除 |
+| 智能体 | `ai_agents` | 当前仅 `builtin-general`“备忘录助手”启用且不可停用/删除；旧内置与自定义记录归档保留，不参与路由或执行 |
 | 提示词 | `ai_prompts` | `agent_id UNIQUE`；只保留这一条指向智能体的关联字段 |
 | 提示词历史 | `ai_prompt_versions` | 保存内容、来源与归档状态；会话引用版本快照 |
 | 会话 | `ai_conversations` | 保存智能体、模型、提示词版本及其快照，避免配置变更破坏历史 |
-| 消息 | `ai_messages` | 包含角色、正文与工具调用记录 |
+| 消息 | `ai_messages` | 保存会话角色、正文；旧 `tool_calls` 字段仅兼容历史数据 |
 | 操作日志 | `operation_logs` | 保存前后快照、批次和撤销状态，是事务回滚的数据基础 |
 | 全局设置 | `app_settings` | JSON 值；保存分类权重阈值、倒计时、撤销窗口等 |
+
+迁移 v3-v9 的扩展表：`quick_notes`（便签，v9 起支持软删除与助手操作 UUID）、`usage_events`（统计事件）、`assistant_operations`（单助手操作账本：UUID、会话、原话、动作、状态、参数/候选、澄清、目标类型/id、结构化结果、时间戳）。
 
 ### 4.2 推荐物理约定
 
@@ -116,7 +121,7 @@ V4.3 第 10 节定义 12 张核心表：
 
 - Android 使用 `CapacitorDriver` 操作原生 SQLite；浏览器开发预览使用 `WebSqliteDriver`（SQLite WASM），将数据库字节持久化到 localStorage，两者执行同一套迁移和 Service。
 - 第二阶段新增 v2 迁移并在测试中验证：删除分类后，备忘录按“转为未分类”或“转移至其他分类”更新，提醒保留，历史分类建议的目标置空。
-- 后续迁移依次增加 v3 便签表、v4 使用统计事件、v5 备忘录置顶、v6 便签归档、v7 备忘录/便签排序字段、v8 备忘录软删除回收站；迁移版本只向前递增，类别与备份完整性以迁移测试为准。
+- 后续迁移依次增加 v3 便签表、v4 使用统计事件、v5 备忘录置顶、v6 便签归档、v7 备忘录/便签排序字段、v8 备忘录软删除回收站；v9 增加 `assistant_operations` 操作账本，并为 `memo`、`quick_notes` 增加 `assistant_operation_id`，为便签增加 `deleted_at` 软删除字段。迁移版本只向前递增，类别与备份完整性以迁移测试为准。
 - 数据库版本只向前递增；每个版本拥有不可变的升级步骤和校验查询。
 - 初始化、回滚测试与重复启动测试从空数据库和上一版本快照分别执行。
 - 多表写入由 Service 开启事务；Android 提醒注册是外部副作用，不能假设与 SQLite 事务原子提交，因此需要可重试的状态与补偿流程。
@@ -124,26 +129,29 @@ V4.3 第 10 节定义 12 张核心表：
 
 ## 5. AI 与提示词边界
 
-第三阶段已把上述链路落为可测试模块：`OpenAiCompatibleClient`、`ToolRegistry`、`ToolExecutor`、`AgentRuntime`、`AgentRouter`、`TimeParser` 与 `PromptManager`。高风险删除/批量操作在未确认时中断执行。
+用户最新指示取代 V4.3 与旧实现中的多智能体路由、自由 Tool Calling 循环和独立提示词页。当前只存在一个 `builtin-general`“备忘录助手”；旧智能体/提示词/会话记录归档保留用于备份与历史兼容，不参与运行时决策。旧 `AgentRouter`、`AgentRuntime`、`PromptManager` 和工具执行模块已移除。
 
 ```text
 用户输入
-  → AgentRouter（手动指定优先；新会话关键词路由；兜底全能助手）
-  → PromptManager（只读安全层 + 通用层 + 可编辑提示词 + 隔离的动态数据）
-  → AIClient（流式，可降级非流式；有界工具循环）
-  → ToolRegistry（工具白名单、Schema、权限、风险）
-  → 参数校验 / 必要确认
-  → ToolExecutor → Service → SQLite / 原生桥
-  → 工具结果回传模型 → 最终回复
+  → APP 创建 operationId（UUID）并载入待补充操作/候选
+  → 单一助手构造“固定 JSON 协议 + 可编辑个性提示词 + 运行时上下文”
+  → 模型单次非流式理解，只返回一个受约束 JSON 参数对象
+  → APP 严格校验 schema / 禁止时间戳 / 最多一次格式重试（此前无业务写入）
+  → CREATE：有时间→TimeParser→备忘录；纯内容无时间→便签；缺时间→持久化追问
+  → DELETE：APP 按标题/内容/时间解析候选；唯一→按真实 id 软删除；多条→保存候选并等用户选
+  → QUERY：APP 读取真实记录并格式化回复
+  → 写入/删除后按 assistantOperationId 或目标 id 回读校验
+  → APP 根据已提交事实生成成功/失败回复；模型文本不能宣布业务成功
 ```
 
-- 默认最大工具循环 `max_tool_iterations = 5`，由运行时硬限制，提示词不承担唯一守卫职责。
-- 工具执行使用同一时钟上下文：`AgentRuntime` 将 `AgentRunInput.context.now`（当其为数字时）传给 `ToolExecutor`，`TimeParser` 与分类评估使用该值；未显式提供时才回退到 `Date.now()`。这保证相对日期（今天/明天/昨天）在测试、重放与跨午夜场景中具有确定结果。
-- 工具 Schema 由 ToolRegistry 生成并随请求发送；提示词只描述调用策略。
-- 提示词中的用户数据放入隔离区块，不能覆盖只读安全层或获得额外工具权限。
-- 参数优先级固定为：智能体显式值 > 模型默认参数 > 系统内置默认值；`NULL` 表示跟随模型。
-- 新会话绑定最新提示词版本；已有会话保留创建时的版本快照。版本不足时按需求降级并记录日志。
-- `rule_score` 的 P0 词面匹配与中置信度不自动归类策略已按 Q-003、Q-004 固化；历史偏好仍属于后续 P2 范围。
+- **模型只做自然语言理解**：不直接访问 SQLite，不再自主多轮调用工具，也不生成最终时间戳或目标 UUID。业务判断与执行全部在 APP。
+- **参数不足先问再写**：待补充操作保存在 `assistant_operations`，下一句合并已有参数；有日期但无具体时间、明确说“提醒我”却无时间、时间已过去时不得写入。
+- **内容与时间分流**：只有内容/“记得买牛奶”没有明确时间时直接进入 `quick_notes`；即使模型误标日程意图，APP 的显式提醒语言校验也会阻止生成无时间备忘录。
+- **删除确定性**：唯一匹配直接软删除到回收站，不弹模型工具确认卡；多候选序号由 APP 校验属于持久化候选列表；取消提醒的语句禁止落入事项删除。
+- **幂等与校验**：`operationId` 由 APP 生成并唯一索引写入业务记录；同一操作重试返回已存在目标；相同有效标题+计划时间的备忘录或相同标题+内容的便签不重复插入；创建/删除后回读字段并核对 `deleted_at`。
+- **提示词单一来源**：`buildAssistantSystemPrompt` 固定组装 APP 只读操作协议、唯一可编辑的助手个性提示词、当前时间/时区/分类和待补充上下文。配置页的只读预览与草稿实时一致，不再存在编辑框与高级预览两套口径。
+- **时钟**：`TimeParser` 使用传入的 `now`，调用方未提供时才取系统时钟；相对日期在测试和运行时均确定。
+- **范围**：新闭环当前支持新增、删除、只读查询及待补充/闲聊；原生提醒开关、重复提醒、批量修改与自然语言更新/完成不交给模型假装执行，相关能力仍可从界面手动操作。
 
 ## 6. 提醒可靠性边界
 
@@ -162,14 +170,14 @@ V4.3 第 10 节定义 12 张核心表：
 | 模型地址 | 仅 HTTPS；本地调试放行内网必须是显式开关且不进入生产默认 |
 | 密钥 | API Key、WebDAV 密码经本地 `SecureStorage` 插件用 Android Keystore AES/GCM 加密后保存；UI 只显示掩码，浏览器开发使用显式回退 |
 | 普通备份 | 不导出明文密钥；加密备份仅保护备份内容，不能替代安全存储 |
-| AI 工具 | 白名单、参数 Schema、业务校验、风险确认、有界循环，禁止 SQL 工具 |
+| AI 操作 | 模型只输出固定 JSON 意图参数；APP 严格校验 schema、禁止时间戳、检查待补充/候选归属；业务执行经 Service 和操作账本，模型不能直接访问 SQLite |
 | 日志 | 不记录 Authorization、API Key、密码、完整敏感配置或原始密钥响应 |
 | 仓库 | 签名文件与环境密钥不入库；CI 只从 Secrets 注入 |
 
 ## 8. 验证策略
 
-- 纯函数和状态机：TimeParser、权重融合、路由、提示词组装、撤销规则用单元测试覆盖边界与失败分支；涉及相对日期的工具调用测试必须注入 `context.now`，不得依赖执行测试当天的真实日期。
+- 纯函数和状态机：TimeParser、权重融合、助手 JSON 协议、提示词组装、撤销规则用单元测试覆盖边界与失败分支；相对日期测试必须固定时钟，不得依赖执行测试当天的真实日期。
 - 数据层：迁移从空库逐级升级、外键与唯一约束、事务回滚、重启后持久化状态。
-- AI：用模拟 OpenAI 兼容响应验证流式降级、坏 JSON、未知工具、越权、超过最大循环与确认前零写入。
+- AI：用模拟 OpenAI 兼容非流式响应验证坏 JSON、虚假成功文本、缺参数追问、纯内容分流便签、唯一/多候选删除、UUID 幂等、内容去重和操作后回读；格式重试只发生在业务写入前且最多一次。
 - 原生提醒：必须经过 Android 构建和真机场景；仅验证 TypeScript 调用参数不构成“提醒可靠”的证据。
 - 构建发布：CI 在 GitHub Runner 上只验证签名 Release；本地无法执行的环节在状态文档明确标为外部验证待办。

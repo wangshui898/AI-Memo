@@ -242,4 +242,33 @@ export const migrations: DatabaseMigration[] = [
       `CREATE INDEX IF NOT EXISTS idx_memo_deleted_at ON memo (deleted_at)`,
     ],
   },
+  {
+    version: 9,
+    statements: [
+      `ALTER TABLE memo ADD COLUMN assistant_operation_id TEXT`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_memo_assistant_operation ON memo (assistant_operation_id) WHERE assistant_operation_id IS NOT NULL`,
+      `ALTER TABLE quick_notes ADD COLUMN deleted_at INTEGER`,
+      `ALTER TABLE quick_notes ADD COLUMN assistant_operation_id TEXT`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_quick_notes_assistant_operation ON quick_notes (assistant_operation_id) WHERE assistant_operation_id IS NOT NULL`,
+      `CREATE INDEX IF NOT EXISTS idx_quick_notes_deleted_at ON quick_notes (deleted_at)`,
+      `CREATE TABLE IF NOT EXISTS assistant_operations (
+        id TEXT PRIMARY KEY,
+        conversation_id TEXT,
+        user_message TEXT NOT NULL,
+        action TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('planned', 'awaiting_input', 'succeeded', 'failed', 'cancelled')),
+        payload TEXT NOT NULL DEFAULT '{}',
+        clarification TEXT,
+        target_type TEXT,
+        target_id TEXT,
+        result TEXT,
+        error TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        completed_at INTEGER
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_assistant_operations_conversation ON assistant_operations (conversation_id, created_at DESC)`,
+      `CREATE INDEX IF NOT EXISTS idx_assistant_operations_status ON assistant_operations (status, updated_at DESC)`,
+    ],
+  },
 ];

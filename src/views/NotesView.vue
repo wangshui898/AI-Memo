@@ -151,6 +151,9 @@ onBeforeUnmount(() => disposeBack?.());
         @pointerup="onPointerUp"
         @pointercancel="onPointerCancel"
       >
+        <span class="reorder-handle" data-reorder-handle aria-hidden="true" title="长按拖动排序">
+          <svg viewBox="0 0 24 24"><circle cx="9" cy="7" r="1.5" /><circle cx="15" cy="7" r="1.5" /><circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="12" r="1.5" /><circle cx="9" cy="17" r="1.5" /><circle cx="15" cy="17" r="1.5" /></svg>
+        </span>
         <div class="note-main"><h2>{{ note.title }}</h2><p>{{ note.content || '没有正文内容' }}</p></div>
         <div class="note-actions">
           <button type="button" class="note-action pin" :class="{ active: note.pinnedAt !== null }" aria-label="置顶便签" @click.stop="togglePin(note)"><svg viewBox="0 0 24 24"><path d="M9 4h6l1 5 3 2v2H5v-2l3-2 1-5ZM12 13v7" /></svg></button>
@@ -186,7 +189,7 @@ onBeforeUnmount(() => disposeBack?.());
 </template>
 
 <style scoped>
-.notes-page { padding-top: 14px; padding-bottom: calc(var(--nav-clearance) + 24px); }
+.notes-page { padding-top: calc(var(--safe-top) + 14px); padding-bottom: calc(var(--nav-clearance) + 24px); }
 .notes-toolbar { display: flex; gap: 10px; margin-bottom: 15px; }
 .add-note { display: flex; align-items: center; flex: 1; gap: 10px; min-height: 54px; padding: 11px 15px; border-radius: 20px; color: var(--color-ink); font-size: 15px; font-weight: 550; text-align: left; cursor: pointer; }
 .plus { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--accent); box-shadow: 0 5px 13px rgba(79,110,247,.22); color: white; font-size: 21px; line-height: 1; }
@@ -195,7 +198,7 @@ onBeforeUnmount(() => disposeBack?.());
 .archive-caption { margin: 0 2px 9px; color: var(--color-muted); font-size: 12px; }
 .glass-empty { padding: 34px 18px; border-radius: 24px; color: var(--color-muted); text-align: center; }
 .note-list { display: flex; flex-direction: column; gap: 11px; }
-.note-row { display: flex; align-items: center; gap: 10px; padding: 15px 14px 15px 17px; border-radius: 22px; cursor: pointer; transition: transform .16s ease, opacity .16s ease, border-color .16s ease; touch-action: none; user-select: none; }
+.note-row { display: flex; align-items: center; gap: 8px; padding: 15px 14px 15px 10px; border-radius: 22px; cursor: pointer; transition: transform .16s ease, opacity .16s ease, border-color .16s ease; touch-action: pan-y; user-select: none; }
 .note-row.dragging { opacity: .55; transform: scale(.985); box-shadow: 0 12px 30px rgba(79,140,255,.24); }
 .note-row.pinned { border-color: rgba(79,140,255,.32) !important; }
 .note-row:active { transform: scale(.99); }

@@ -67,7 +67,6 @@ onMounted(() => { applyPreset(30); void load(); });
       <div class="detail-block"><h3>未完成事项</h3><p v-if="!report.memosPending.length" class="muted">暂无</p><span v-for="item in report.memosPending" :key="item.id" class="line-item">○ {{ item.title }}</span></div>
       <div class="detail-block"><h3>新建便签</h3><p v-if="!report.notesCreated.length" class="muted">暂无</p><span v-for="item in report.notesCreated" :key="item.id" class="line-item">📝 {{ item.title }}</span></div>
       <div class="detail-block"><h3>模型请求次数</h3><p v-if="!report.modelRequests.length" class="muted">暂无记录</p><div v-for="item in report.modelRequests" :key="item.name" class="usage-row"><span>{{ item.name }}</span><strong>{{ item.count }} 次</strong></div></div>
-      <div class="detail-block"><h3>智能体路由次数</h3><p v-if="!report.agentRoutes.length" class="muted">暂无记录</p><div v-for="item in report.agentRoutes" :key="item.name" class="usage-row"><span>{{ item.name }}</span><strong>{{ item.count }} 次</strong></div></div>
     </template>
   </section>
 </template>

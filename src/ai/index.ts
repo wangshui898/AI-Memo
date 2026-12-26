@@ -1,12 +1,17 @@
 export { AiRequestError, OpenAiCompatibleClient, normalizeBaseUrl, repairJson } from './aiClient';
-export { AgentRouter, type RoutableAgent } from './agentRouter';
-export { AgentRuntime, type AgentRuntimeOptions } from './agentRuntime';
-export { PromptManager, type PromptManagerOptions } from './promptManager';
 export { TimeParser } from './timeParser';
-export { ToolRegistry, type ToolPermission } from './tools/toolRegistry';
-export { ToolExecutor, type ToolExecutionContext } from './tools/toolExecutor';
-export { toolDefinitions } from './tools/toolDefinitions';
-export { BUILTIN_AGENT_PROMPTS, COMMON_RULES, SAFETY_RULES, type BuiltinAgentPrompt } from './prompts/builtin';
+export {
+  AssistantReplyError,
+  DEFAULT_ASSISTANT_PROMPT,
+  SINGLE_ASSISTANT_ID,
+  SINGLE_ASSISTANT_NAME,
+  buildAssistantSystemPrompt,
+  parseAssistantPlan,
+  type AssistantPlan,
+  type AssistantPlanAction,
+  type AssistantRuntimeContext,
+  type AssistantTarget,
+} from './assistantProtocol';
 export type {
   AgentRunInput,
   AgentRunResult,

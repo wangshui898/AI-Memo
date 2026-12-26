@@ -18,6 +18,7 @@ export interface Memo {
   completedAt: number | null;
   pinnedAt: number | null;
   deletedAt: number | null;
+  assistantOperationId: string | null;
 }
 
 export interface Category {

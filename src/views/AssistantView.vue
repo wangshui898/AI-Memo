@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import ClassificationCard from '@/components/ClassificationCard.vue';
 import TopBar from '@/components/TopBar.vue';
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onActivated, onMounted, ref, watch } from 'vue';
 import { useAssistantStore } from '@/stores/assistant';
 import { speechBridge } from '@/native/speechBridge';
 
@@ -16,7 +16,7 @@ const visibleMessages = computed(() => {
   return store.messages.filter((message) => message.content.toLowerCase().includes(keyword));
 });
 const inputMode = ref<'voice' | 'keyboard'>('voice');
-const messagesEnd = ref<HTMLElement | null>(null);
+const chatStream = ref<HTMLElement | null>(null);
 const canSend = computed(() => draft.value.trim().length > 0 && !store.streaming);
 
 async function send() {
@@ -45,23 +45,31 @@ async function startVoice() {
   }
 }
 
-function parsePreview(preview: string): string {
-  try {
-    return JSON.stringify(JSON.parse(preview), null, 2);
-  } catch {
-    return preview;
-  }
+function scrollToLatest(behavior: ScrollBehavior) {
+  const container = chatStream.value;
+  if (container) container.scrollTo({ top: container.scrollHeight, behavior });
+}
+
+async function restoreLatestPosition() {
+  await nextTick();
+  // Wait one frame so flex layout and restored history have their final scrollHeight.
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  scrollToLatest('auto');
 }
 
 watch(
-  () => [store.messages.length, store.messages.at(-1)?.content ?? ''],
+  () => [store.messages.length, store.messages.at(-1)?.content ?? '', store.pendingSuggestions.length],
   async () => {
     await nextTick();
-    messagesEnd.value?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    scrollToLatest('smooth');
   },
 );
-onMounted(() => {
-  void store.initialize();
+onMounted(async () => {
+  await store.initialize();
+  await restoreLatestPosition();
+});
+onActivated(() => {
+  void restoreLatestPosition();
 });
 </script>
 
@@ -74,12 +82,11 @@ onMounted(() => {
         <button type="button" class="new-chat" @click="store.clearConversation">新对话</button>
       </div>
 
-      <p v-if="store.routedAgentName" class="route-state">已路由到「{{ store.routedAgentName }}」</p>
     </header>
 
     <div v-if="store.error" class="error-banner glass-surface">{{ store.error }}</div>
 
-    <div class="chat-stream">
+    <div ref="chatStream" class="chat-stream">
       <div class="message-list" aria-live="polite">
         <div v-if="visibleMessages.length === 0" class="empty-chat glass-surface">
           <div class="empty-icon" aria-hidden="true">
@@ -91,7 +98,7 @@ onMounted(() => {
           <div v-if="message.role === 'assistant'" class="mini-avatar" aria-hidden="true">AI</div>
           <div class="bubble">
             <div class="message-content">{{ message.content || '…' }}</div>
-            <span v-if="message.streaming" class="streaming-dot">正在回复…</span>
+            <span v-if="message.streaming" class="streaming-dot">正在理解并校验参数…</span>
           </div>
         </div>
       </div>
@@ -100,16 +107,6 @@ onMounted(() => {
         <ClassificationCard v-for="id in store.pendingSuggestions" :key="id" :suggestion-id="id" @changed="store.loadPendingSuggestions()" />
       </div>
 
-      <div v-if="store.pendingConfirmation" class="confirm-card glass-surface">
-        <div class="confirm-title">需要确认「{{ store.pendingConfirmation.toolName }}」</div>
-        <pre>{{ parsePreview(store.pendingConfirmation.preview) }}</pre>
-        <div class="confirm-actions">
-          <button type="button" class="wx-small-btn" :disabled="store.streaming" @click="store.resolveConfirmation(false)">拒绝</button>
-          <button type="button" class="wx-small-btn danger" :disabled="store.streaming" @click="store.resolveConfirmation(true)">确认执行</button>
-        </div>
-      </div>
-
-      <div ref="messagesEnd" class="message-end" aria-hidden="true"></div>
     </div>
 
     <div class="wechat-composer">
@@ -139,7 +136,7 @@ onMounted(() => {
   height: 100vh;
   height: 100dvh;
   min-height: 0;
-  padding-top: 14px;
+  padding-top: calc(var(--safe-top) + 14px);
   padding-bottom: var(--nav-clearance);
   overflow: hidden;
 }

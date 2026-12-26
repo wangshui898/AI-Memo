@@ -74,7 +74,7 @@ export type StreamChatHandler = (event: StreamChatEvent) => void;
 
 export interface AiChatClient {
   readonly maxToolIterations: number;
-  chat(messages: ChatMessage[], tools?: ToolDefinition[], options?: Partial<AiClientOptions>): Promise<AssistantTurn>;
+  chat(messages: ChatMessage[], tools?: ToolDefinition[], options?: Partial<AiClientOptions>, signal?: AbortSignal): Promise<AssistantTurn>;
   stream?(onEvent: StreamChatHandler, messages: ChatMessage[], tools?: ToolDefinition[], options?: Partial<AiClientOptions>, signal?: AbortSignal): Promise<AssistantTurn>;
 }
 

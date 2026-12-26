@@ -99,8 +99,8 @@ async function persistVoiceConversation(memoIdValue: string, memoTitle: string, 
   assistant.conversationId = conversation.id;
   assistant.agentId = agent.id;
   assistant.routedAgentName = agent.name;
+  assistant.historyLoaded = true;
   assistant.error = null;
-  assistant.pendingConfirmation = null;
   assistant.pendingSuggestions = [];
   return memoIdValue;
 }

@@ -27,6 +27,8 @@ export function useLongPressReorder(
     if (event.button !== 0 && event.pointerType === 'mouse') return;
     const target = event.target as Element | null;
     if (target?.closest('button, a button, input, textarea, select')) return;
+    // Touch scrolling owns gestures on the card body. Reordering starts only from the explicit grip.
+    if (event.pointerType !== 'mouse' && !target?.closest('[data-reorder-handle]')) return;
     clearTimer();
     pressedIndex = index;
     startX = event.clientX;

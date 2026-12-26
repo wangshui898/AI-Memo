@@ -14,6 +14,7 @@ import { DefaultReminderService } from './reminderService';
 import { DefaultSettingsService } from './settingsService';
 import { DefaultStatisticsService } from './statisticsService';
 import { DefaultWebdavService } from './webdavService';
+import { AssistantOperationService } from './assistantOperationService';
 import type { CategoryService, MemoService } from './contracts';
 
 export interface ServiceRegistry {
@@ -32,17 +33,21 @@ export interface ServiceRegistry {
   conversations: DefaultConversationService;
   quickNotes: DefaultQuickNoteService;
   memoVoice: MemoVoiceExtractionService;
+  assistantOperations: AssistantOperationService;
 }
 
 export function createServices(driver: SqliteDriver): ServiceRegistry {
   const operations = new DefaultOperationService(driver);
+  const memo = new DefaultMemoService(driver, operations);
+  const quickNotes = new DefaultQuickNoteService(driver);
+  const classification = new DefaultClassificationService(driver);
   return {
-    memo: new DefaultMemoService(driver, operations),
+    memo,
     category: new DefaultCategoryService(driver),
     reminder: new DefaultReminderService(driver),
     settings: new DefaultSettingsService(driver),
     operations,
-    classification: new DefaultClassificationService(driver),
+    classification,
     backup: new DefaultBackupService(driver),
     webdav: new DefaultWebdavService(driver),
     statistics: new DefaultStatisticsService(driver),
@@ -50,8 +55,9 @@ export function createServices(driver: SqliteDriver): ServiceRegistry {
     agents: new DefaultAgentService(driver),
     prompts: new DefaultPromptService(driver),
     conversations: new DefaultConversationService(driver),
-    quickNotes: new DefaultQuickNoteService(driver),
+    quickNotes,
     memoVoice: new MemoVoiceExtractionService(driver),
+    assistantOperations: new AssistantOperationService(driver, memo, quickNotes, classification),
   };
 }
 
@@ -71,6 +77,7 @@ export { DefaultSettingsService } from './settingsService';
 export { DefaultStatisticsService, type StatisticsReport, type UsageCount } from './statisticsService';
 export { DefaultWebdavService, type WebdavConfig } from './webdavService';
 export { ChatService, type ChatReply, type SendMessageInput } from './chatService';
+export { AssistantOperationService, type AssistantOperation, type AssistantOperationResult, type OperationCandidate } from './assistantOperationService';
 export type {
   CategoryDeleteOptions,
   CategoryService,

@@ -1,0 +1,407 @@
+import type { SqliteDriver } from '@/database';
+import type { MemoPriority } from '@/types/models';
+import { formatDateTime } from '@/utils/format';
+import type { AssistantTarget } from '@/ai/assistantProtocol';
+import type { DefaultClassificationService } from './classificationService';
+import type { DefaultMemoService } from './memoService';
+import type { DefaultQuickNoteService } from './quickNoteService';
+
+export type AssistantOperationStatus = 'planned' | 'awaiting_input' | 'succeeded' | 'failed' | 'cancelled';
+export type AssistantTargetType = 'memo' | 'note';
+
+export interface AssistantOperation {
+  id: string;
+  conversationId: string | null;
+  userMessage: string;
+  action: string;
+  status: AssistantOperationStatus;
+  payload: Record<string, unknown>;
+  clarification: string | null;
+  targetType: AssistantTargetType | null;
+  targetId: string | null;
+  result: AssistantOperationResult | null;
+  error: string | null;
+  createdAt: number;
+  updatedAt: number;
+  completedAt: number | null;
+}
+
+export interface AssistantOperationResult {
+  summary: string;
+  targetType: AssistantTargetType | null;
+  targetId: string | null;
+  duplicate?: boolean;
+}
+
+export interface OperationCandidate {
+  type: AssistantTargetType;
+  id: string;
+  title: string;
+  scheduledAt: number | null;
+}
+
+export interface AssistantMemoDraft {
+  title: string;
+  content: string;
+  remarks: string;
+  categoryId: string | null;
+  scheduledAt: number;
+  timezone: string;
+  priority: MemoPriority;
+}
+
+export interface AssistantNoteDraft {
+  title: string;
+  content: string;
+}
+
+interface OperationRow {
+  id: string;
+  conversation_id: string | null;
+  user_message: string;
+  action: string;
+  status: AssistantOperationStatus;
+  payload: string;
+  clarification: string | null;
+  target_type: AssistantTargetType | null;
+  target_id: string | null;
+  result: string | null;
+  error: string | null;
+  created_at: number;
+  updated_at: number;
+  completed_at: number | null;
+}
+
+function parseObject(value: string | null): Record<string, unknown> {
+  if (!value) return {};
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {};
+  } catch {
+    return {};
+  }
+}
+
+function mapOperation(row: OperationRow): AssistantOperation {
+  let result: AssistantOperationResult | null = null;
+  if (row.result) {
+    try {
+      result = JSON.parse(row.result) as AssistantOperationResult;
+    } catch {
+      result = null;
+    }
+  }
+  return {
+    id: row.id,
+    conversationId: row.conversation_id,
+    userMessage: row.user_message,
+    action: row.action,
+    status: row.status,
+    payload: parseObject(row.payload),
+    clarification: row.clarification,
+    targetType: row.target_type,
+    targetId: row.target_id,
+    result,
+    error: row.error,
+    createdAt: Number(row.created_at),
+    updatedAt: Number(row.updated_at),
+    completedAt: row.completed_at === null ? null : Number(row.completed_at),
+  };
+}
+
+function normalizeText(value: string): string {
+  return value.toLowerCase().replace(/[\s，。,.!?！？、"'“”‘’：:；;（）()【】\[\]-]/g, '');
+}
+
+function startOfLocalDay(timestamp: number): number {
+  const value = new Date(timestamp);
+  value.setHours(0, 0, 0, 0);
+  return value.getTime();
+}
+
+function dateRange(expr: string | null, now: number): [number, number] | null {
+  if (!expr) return null;
+  const value = expr.trim().toLowerCase();
+  if (value === 'today' || value === '今天') {
+    const start = startOfLocalDay(now);
+    const end = new Date(start);
+    end.setDate(end.getDate() + 1);
+    return [start, end.getTime()];
+  }
+  if (value === 'tomorrow' || value === '明天') {
+    const start = startOfLocalDay(now);
+    const date = new Date(start);
+    date.setDate(date.getDate() + 1);
+    const end = new Date(date);
+    end.setDate(end.getDate() + 1);
+    return [date.getTime(), end.getTime()];
+  }
+  if (value === 'yesterday' || value === '昨天') {
+    const start = startOfLocalDay(now);
+    const date = new Date(start);
+    date.setDate(date.getDate() - 1);
+    return [date.getTime(), start];
+  }
+  const match = value.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (!match) return null;
+  const start = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])).getTime();
+  if (!Number.isFinite(start)) return null;
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
+  return [start, end.getTime()];
+}
+
+function localClock(timestamp: number): [number, number] {
+  const value = new Date(timestamp);
+  return [value.getHours(), value.getMinutes()];
+}
+
+function parseClock(expr: string | null): [number, number] | null {
+  if (!expr) return null;
+  const clock = expr.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (clock) return [Number(clock[1]), Number(clock[2])];
+  const chinese = expr.trim().match(/^(上午|下午|晚上|中午)?\s*(\d{1,2})点(?:\s*(\d{1,2})分)?$/);
+  if (!chinese) return null;
+  let hour = Number(chinese[2]);
+  if ((chinese[1] === '下午' || chinese[1] === '晚上') && hour < 12) hour += 12;
+  if (chinese[1] === '中午' && hour < 11) hour += 12;
+  if (chinese[1] === '上午' && hour === 12) hour = 0;
+  return [hour, Number(chinese[3] ?? 0)];
+}
+
+export class AssistantOperationService {
+  constructor(
+    private readonly driver: SqliteDriver,
+    private readonly memos: DefaultMemoService,
+    private readonly notes: DefaultQuickNoteService,
+    private readonly classification?: DefaultClassificationService,
+  ) {}
+
+  async create(input: { id: string; conversationId: string | null; userMessage: string; action: string; payload: Record<string, unknown> }): Promise<AssistantOperation> {
+    const now = Date.now();
+    await this.driver.execute(
+      `INSERT INTO assistant_operations (id, conversation_id, user_message, action, status, payload, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'planned', ?, ?, ?)`,
+      [input.id, input.conversationId, input.userMessage, input.action, JSON.stringify(input.payload), now, now],
+    );
+    return (await this.findById(input.id)) as AssistantOperation;
+  }
+
+  async findById(id: string): Promise<AssistantOperation | null> {
+    const rows = await this.driver.query<OperationRow>('SELECT * FROM assistant_operations WHERE id = ? LIMIT 1', [id]);
+    return rows[0] ? mapOperation(rows[0]) : null;
+  }
+
+  async findLatestAwaiting(conversationId?: string | null): Promise<AssistantOperation | null> {
+    const rows = conversationId
+      ? await this.driver.query<OperationRow>("SELECT * FROM assistant_operations WHERE status = 'awaiting_input' AND conversation_id = ? ORDER BY updated_at DESC LIMIT 1", [conversationId])
+      : await this.driver.query<OperationRow>("SELECT * FROM assistant_operations WHERE status = 'awaiting_input' ORDER BY updated_at DESC LIMIT 1");
+    return rows[0] ? mapOperation(rows[0]) : null;
+  }
+
+  async attachConversation(id: string, conversationId: string): Promise<void> {
+    await this.driver.execute('UPDATE assistant_operations SET conversation_id = ?, updated_at = ? WHERE id = ?', [conversationId, Date.now(), id]);
+  }
+
+  async awaitInput(id: string, action: string, payload: Record<string, unknown>, clarification: string, userMessage?: string): Promise<AssistantOperation> {
+    const now = Date.now();
+    const current = await this.findById(id);
+    if (current) {
+      await this.driver.execute(
+        "UPDATE assistant_operations SET action = ?, status = 'awaiting_input', payload = ?, clarification = ?, error = NULL, user_message = COALESCE(?, user_message), updated_at = ? WHERE id = ?",
+        [action, JSON.stringify(payload), clarification, userMessage ?? null, now, id],
+      );
+    } else {
+      await this.driver.execute(
+        "INSERT INTO assistant_operations (id, conversation_id, user_message, action, status, payload, clarification, created_at, updated_at) VALUES (?, NULL, ?, ?, 'awaiting_input', ?, ?, ?, ?)",
+        [id, userMessage ?? '', action, JSON.stringify(payload), clarification, now, now],
+      );
+    }
+    return (await this.findById(id)) as AssistantOperation;
+  }
+
+  async updatePlanned(id: string, action: string, payload: Record<string, unknown>, targetType: AssistantTargetType | null = null, targetId: string | null = null): Promise<void> {
+    await this.driver.execute(
+      "UPDATE assistant_operations SET action = ?, status = 'planned', payload = ?, target_type = ?, target_id = ?, clarification = NULL, error = NULL, updated_at = ? WHERE id = ?",
+      [action, JSON.stringify(payload), targetType, targetId, Date.now(), id],
+    );
+  }
+
+  async markSucceeded(id: string, result: AssistantOperationResult): Promise<void> {
+    const now = Date.now();
+    await this.driver.execute(
+      "UPDATE assistant_operations SET status = 'succeeded', result = ?, target_type = ?, target_id = ?, clarification = NULL, error = NULL, updated_at = ?, completed_at = ? WHERE id = ?",
+      [JSON.stringify(result), result.targetType, result.targetId, now, now, id],
+    );
+  }
+
+  async markFailed(id: string, message: string): Promise<void> {
+    const now = Date.now();
+    await this.driver.execute(
+      "UPDATE assistant_operations SET status = 'failed', error = ?, updated_at = ?, completed_at = ? WHERE id = ?",
+      [message, now, now, id],
+    );
+  }
+
+  async cancel(id: string): Promise<void> {
+    const now = Date.now();
+    await this.driver.execute(
+      "UPDATE assistant_operations SET status = 'cancelled', updated_at = ?, completed_at = ? WHERE id = ? AND status IN ('planned', 'awaiting_input')",
+      [now, now, id],
+    );
+  }
+
+  async cancelLatestAwaiting(conversationId?: string | null): Promise<void> {
+    const pending = await this.findLatestAwaiting(conversationId);
+    if (pending) await this.cancel(pending.id);
+  }
+
+  async createMemo(operationId: string, draft: AssistantMemoDraft): Promise<AssistantOperationResult> {
+    const existing = await this.driver.query<{ id: string; title: string; scheduled_at: number; deleted_at: number | null }>(
+      'SELECT id, title, scheduled_at, deleted_at FROM memo WHERE assistant_operation_id = ? LIMIT 1',
+      [operationId],
+    );
+    if (existing[0]) {
+      if (existing[0].deleted_at !== null) throw new Error('该操作对应的备忘录已被删除，不能重复确认成功。');
+      const result = this.memoCreatedResult(existing[0].title, existing[0].scheduled_at, existing[0].id, false);
+      await this.markSucceeded(operationId, result);
+      return result;
+    }
+    const duplicate = await this.driver.query<{ id: string; title: string; scheduled_at: number }>(
+      'SELECT id, title, scheduled_at FROM memo WHERE deleted_at IS NULL AND title = ? AND scheduled_at = ? ORDER BY created_at ASC LIMIT 1',
+      [draft.title, draft.scheduledAt],
+    );
+    if (duplicate[0]) {
+      const result = this.memoCreatedResult(duplicate[0].title, duplicate[0].scheduled_at, duplicate[0].id, true);
+      await this.markSucceeded(operationId, result);
+      return result;
+    }
+    const created = await this.memos.create({
+      title: draft.title,
+      content: draft.content,
+      remarks: draft.remarks,
+      categoryId: draft.categoryId,
+      scheduledAt: draft.scheduledAt,
+      timezone: draft.timezone,
+      priority: draft.priority,
+      source: 'ai',
+      assistantOperationId: operationId,
+    });
+    const verified = await this.memos.findById(created.id);
+    if (!verified || verified.deletedAt !== null || verified.assistantOperationId !== operationId || verified.scheduledAt !== draft.scheduledAt) {
+      throw new Error('备忘录写入后的校验未通过，未确认保存成功。');
+    }
+    if (this.classification) {
+      try {
+        await this.classification.evaluate({ memo: verified, modelScore: null });
+      } catch {
+        // Classification is an optional follow-up; a suggestion failure never changes the verified memo result.
+      }
+    }
+    const result = this.memoCreatedResult(verified.title, draft.scheduledAt, verified.id, false);
+    await this.markSucceeded(operationId, result);
+    return result;
+  }
+
+  private memoCreatedResult(title: string, scheduledAt: number, id: string, duplicate: boolean): AssistantOperationResult {
+    const prefix = duplicate ? '已有一条相同安排，没有重复添加：' : '已添加到备忘录：';
+    return {
+      summary: `${prefix}${formatDateTime(scheduledAt)} · ${title}`,
+      targetType: 'memo',
+      targetId: id,
+      duplicate,
+    };
+  }
+
+  async createNote(operationId: string, draft: AssistantNoteDraft): Promise<AssistantOperationResult> {
+    const existing = await this.driver.query<{ id: string; title: string; deleted_at: number | null }>(
+      'SELECT id, title, deleted_at FROM quick_notes WHERE assistant_operation_id = ? LIMIT 1',
+      [operationId],
+    );
+    if (existing[0]) {
+      if (existing[0].deleted_at !== null) throw new Error('该操作对应的便签已被删除，不能重复确认成功。');
+      const result: AssistantOperationResult = { summary: `已保存到便签：${existing[0].title}`, targetType: 'note', targetId: existing[0].id, duplicate: false };
+      await this.markSucceeded(operationId, result);
+      return result;
+    }
+    const duplicate = await this.driver.query<{ id: string; title: string }>(
+      'SELECT id, title FROM quick_notes WHERE deleted_at IS NULL AND title = ? AND content = ? ORDER BY created_at ASC LIMIT 1',
+      [draft.title, draft.content],
+    );
+    if (duplicate[0]) {
+      const result: AssistantOperationResult = { summary: `已经有一条相同便签，没有重复添加：${duplicate[0].title}`, targetType: 'note', targetId: duplicate[0].id, duplicate: true };
+      await this.markSucceeded(operationId, result);
+      return result;
+    }
+    const created = await this.notes.create(draft.title, draft.content, operationId);
+    const verified = await this.notes.findById(created.id);
+    if (!verified || verified.deletedAt !== null || verified.assistantOperationId !== operationId) {
+      throw new Error('便签写入后的校验未通过，未确认保存成功。');
+    }
+    const result: AssistantOperationResult = { summary: `已保存到便签：${verified.title}`, targetType: 'note', targetId: verified.id, duplicate: false };
+    await this.markSucceeded(operationId, result);
+    return result;
+  }
+
+  async deleteCandidate(operationId: string, candidate: OperationCandidate): Promise<AssistantOperationResult> {
+    if (candidate.type === 'memo') {
+      const memo = await this.memos.findById(candidate.id);
+      if (!memo) throw new Error('要删除的备忘录不存在。');
+      if (memo.deletedAt === null) {
+        const removed = await this.memos.remove(candidate.id);
+        if (!removed) throw new Error('删除备忘录没有产生有效变更。');
+      }
+      const verified = await this.memos.findById(candidate.id);
+      if (!verified || verified.deletedAt === null) throw new Error('删除后的回读校验未通过。');
+      const result: AssistantOperationResult = { summary: `已取消备忘录「${verified.title}」并移入回收站。`, targetType: 'memo', targetId: verified.id };
+      await this.markSucceeded(operationId, result);
+      return result;
+    }
+    const note = await this.notes.findById(candidate.id);
+    if (!note) throw new Error('要删除的便签不存在。');
+    if (note.deletedAt === null) {
+      const removed = await this.notes.remove(candidate.id);
+      if (!removed) throw new Error('删除便签没有产生有效变更。');
+    }
+    const verified = await this.notes.findById(candidate.id);
+    if (!verified || verified.deletedAt === null) throw new Error('删除便签后的回读校验未通过。');
+    const result: AssistantOperationResult = { summary: `已删除便签「${verified.title}」。`, targetType: 'note', targetId: verified.id };
+    await this.markSucceeded(operationId, result);
+    return result;
+  }
+
+  async resolveCandidates(target: AssistantTarget | null, now = Date.now()): Promise<OperationCandidate[]> {
+    const kind = target?.kind ?? 'auto';
+    const query = normalizeText(target?.query ?? '');
+    const range = dateRange(target?.dateExpr ?? null, now);
+    const clock = parseClock(target?.timeExpr ?? null);
+    const hasTimeFilter = Boolean(range || clock);
+    const memos: OperationCandidate[] = [];
+    if (kind !== 'note') {
+      for (const memo of await this.memos.list({ smartView: 'pending' })) {
+        if (hasTimeFilter) {
+          if (memo.scheduledAt === null) continue;
+          if (range && (memo.scheduledAt < range[0] || memo.scheduledAt >= range[1])) continue;
+          if (clock && (localClock(memo.scheduledAt)[0] !== clock[0] || localClock(memo.scheduledAt)[1] !== clock[1])) continue;
+        }
+        const haystack = normalizeText(`${memo.title} ${memo.content} ${memo.categoryName ?? ''}`);
+        if (query && !haystack.includes(query)) continue;
+        memos.push({ type: 'memo', id: memo.id, title: memo.title, scheduledAt: memo.scheduledAt });
+      }
+    }
+    const notes: OperationCandidate[] = [];
+    if (kind !== 'memo' && !hasTimeFilter) {
+      for (const note of await this.notes.list(false)) {
+        const haystack = normalizeText(`${note.title} ${note.content}`);
+        if (query && !haystack.includes(query)) continue;
+        notes.push({ type: 'note', id: note.id, title: note.title, scheduledAt: null });
+      }
+    }
+    const exactQuery = target?.query ? normalizeText(target.query) : '';
+    const all = [...memos, ...notes];
+    const exact = exactQuery ? all.filter((item) => normalizeText(item.title) === exactQuery) : [];
+    const chosen = exact.length ? exact : all;
+    return chosen.sort((a, b) => (a.scheduledAt ?? Number.MAX_SAFE_INTEGER) - (b.scheduledAt ?? Number.MAX_SAFE_INTEGER) || a.title.localeCompare(b.title, 'zh-CN') || a.type.localeCompare(b.type));
+  }
+
+}
