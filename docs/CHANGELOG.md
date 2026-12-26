@@ -4,6 +4,20 @@
 
 ## [未发布] - 2026-12-26
 
+### 提前提醒兜底与彻底移除备注通道
+
+- 真机样本根因：模型收到“明天10点半送孩子补英语，提前20分钟提醒我”后，没有填 `remind_before_minutes`，反而把“提前20分钟提醒”放进旧 `remarks`；APP 当时仍接受并保存模型 `remarks`，详情页也继续显示该列，所以最终虽有10:30备忘录，但真实提醒仍按10:30开启，错误短语却出现在“备注”。
+- 固定协议 JSON 模板、`AssistantPlan`、`AssistantClearableField`、自然语言修改和新建参数均移除 `remarks`；规则明确补充地点等全部信息只进 `content`。`parseAssistantPlan` 忽略模型额外输出的旧 `remarks` 与 `clear_fields:remarks`，`ChatService` 和 `AssistantOperationService` 不再把它写入新备忘录，避免换一个模型或旧习惯继续复现。
+- `MemoVoiceDraft`、手动新增/编辑表单和详情页移除全部备注读写与渲染；新自然语言整理摘要不再携带备注。底层 `memo.remarks` 列及内部撤回快照保持结构兼容，旧用户历史值不被物理销毁，但不再显示、编辑或由 AI 写入。
+- 新增 `src/utils/reminderOffset.ts`：模型解析后，`applyExplicitAdvanceReminder` 仅对带有提醒语义的明确“提前/提早/早点/早 N 分钟”从句核对原话，支持阿拉伯数字、中文数字、半小时/一刻钟/一个半小时/小时/分钟/天等常见中文时长；模型漏填或填错 `remind_before_minutes` 时纠正为正确分钟数，清掉误填的延后/相对字段，并从误写入的 `title`/`content` 剥掉同一提醒从句。“提前20分钟出发”没有提醒语义，不会被误判。该兜底只覆盖显式提前提醒；延后与相对当前时间仍由模型语义参数处理。
+- 主聊天创建/修改与手动新增的“识别自然语言”共用该兜底。修复多轮上下文中兜底零值覆盖旧延后/相对值、以及 `before` 非空时误把已修正的提前量清零的问题；手动自然语言草稿现在携带并回填 `remindBeforeMinutes`/`remindAfterMinutes`，保存后原生闹钟按 `reminderTriggerAt` 注册。截图句的回复从笼统“提醒已开启”变为包含“提前 20 分钟”和实际 `10:10` 提醒时间。
+
+### 提前提醒与备注收口验证
+
+- `npm run typecheck` 通过；Vitest 5 共 18 个测试文件、103 个用例全部通过；Vite 8.4.6 生产构建通过；Capacitor 9.2.1 `cap sync android` 成功。
+- 新增 `tests/reminderOffset.spec.ts` 3 个用例覆盖常见中文时长、非提醒“提前出发”不误判、模型字段为空/错误时覆盖并清理 title/content 泄漏；`tests/assistantUpdate.spec.ts` 增至12个用例，直接模拟截图模型返回 `remarks:"提前20分钟提醒我"` 且 `remind_before_minutes:null`，验证创建和更新均落库 `before=20`、正文/备注为空、原生提醒注册在10:10；同时验证旧 `remarks` 被解析器忽略、AI 清空指令不再改备注。
+- `tests/voice.spec.ts` 新增用例验证手动自然语言整理在模型漏填时仍回填 `remindBeforeMinutes=20`，并断言发给模型的 system prompt 不含 `remarks`；既有人工编辑/构建由类型检查与生产构建覆盖。真实 `deepseek-flash` 后续表现及详情页/闹钟真机展示由用户复验；当前环境仍未执行本地 Gradle/Android 构建。
+
 ### AI 历史、闹钟已提醒与便签已完成记录清理
 
 - AI 助手历史抽屉的每条会话后新增独立的删除图标按钮；标题、时间与点击切换会话区域保持细长布局，删除按钮不触发会话切换。点击后二次确认，删除该会话、级联消息以及关联的 `assistant_operations` 记录；不再把聊天原话残留在数据库或备份中，已创建的备忘录和便签保持原状。正在生成回复时删除与清空按钮禁用。

@@ -30,9 +30,10 @@ const saveActionsRef = ref<HTMLElement | null>(null);
 const form = reactive({
   title: '',
   content: '',
-  remarks: '',
   categoryId: '',
   scheduledAt: '',
+  remindBeforeMinutes: 0,
+  remindAfterMinutes: 0,
   reminderEnabled: false,
   repeatRule: 'none',
   priority: 'normal' as MemoPriority,
@@ -74,6 +75,8 @@ async function handleNaturalLanguage(text: string) {
     form.content = draft.content;
     form.categoryId = draft.categoryId ?? '';
     form.scheduledAt = toDateTimeLocal(draft.scheduledAt);
+    form.remindBeforeMinutes = draft.remindBeforeMinutes;
+    form.remindAfterMinutes = draft.remindAfterMinutes;
     form.priority = draft.priority;
     form.reminderEnabled = draft.reminderEnabled && Boolean(draft.scheduledAt) && defaultAlarmEnabled.value;
     form.repeatRule = draft.repeatRule ?? 'none';
@@ -133,10 +136,11 @@ async function save() {
     const payload = {
       title,
       content: form.content,
-      remarks: form.remarks,
       categoryId: form.categoryId || null,
       scheduledAt,
       timezone,
+      remindBeforeMinutes: form.remindBeforeMinutes,
+      remindAfterMinutes: form.remindAfterMinutes,
       priority: form.priority,
     };
     const saved = isEdit.value && memoId.value
@@ -190,9 +194,10 @@ onMounted(async () => {
       originalCategoryId.value = memo.categoryId;
       form.title = memo.title;
       form.content = memo.content;
-      form.remarks = memo.remarks;
       form.categoryId = memo.categoryId ?? '';
       form.scheduledAt = toDateTimeLocal(memo.scheduledAt);
+      form.remindBeforeMinutes = memo.remindBeforeMinutes;
+      form.remindAfterMinutes = memo.remindAfterMinutes;
       const reminder = await getServiceRegistry().reminder.findByMemoId(memo.id);
       form.reminderEnabled = reminder?.status === 'scheduled';
       form.repeatRule = reminder?.repeatRule ?? 'none';

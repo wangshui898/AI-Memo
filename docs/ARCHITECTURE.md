@@ -65,6 +65,7 @@ Capacitor 桥接  Local Notifications / Exact Alarm / BootReceiver
 14. 分类自定义 Emoji 属于 UI 收藏而非分类记录：`CATEGORY_CUSTOM_ICONS_SETTING_KEY = category.custom_icons.v1` 存于 `app_settings` 并随备份迁移。输入按 grapheme 校验为单个 emoji（支持变体、国旗、肤色、ZWJ），过滤预设重复/非法值并限制 36 个；新增项一律 prepend 到最前，删除仅移出收藏。分类已保存的 icon 字符串不因移除收藏而改写。倒计时卡片按 `memoTimeUrgency` 分级：>2h normal、≤2h two-hour（2s 呼吸）、≤1h one-hour（1s 呼吸）、≤30m imminent（深红常亮）、当分钟 due（常亮）、满 60s overdue。
 15. 备忘录清理分两级：已过期/已完成视图的“一键清空”调用 `MemoStore.clearMemosInView(view)`，按整个 smart view 读取全部记录后逐条软删除到回收站并取消原生提醒，不受当前搜索与分类筛选影响；已完成记录保留原 `status='completed'`，恢复后回到已完成。回收站的“批量处理”只在已删除视图启用，卡片切换为选择态并禁用详情跳转、分类下拉、底部操作和长按排序；“全选”只作用于当前可见回收站列表，“删除（N）”经二次确认后调用 `purgeDeletedMemos(ids)`，仅对 `deleted_at IS NOT NULL` 的行执行永久删除，先尽力取消可能残留的原生提醒，再由 SQLite 外键级联清理 `reminder`/分类建议。普通与已完成但未删除的记录不能被永久删除，真实触发历史 `reminder_fires` 和操作日志仍保留。
 16. 历史记录清理只删除展示记录，不触碰业务本体：AI 助手历史每条删除调用 `DefaultConversationService.remove`，在同一事务内删除该会话关联的 `assistant_operations` 与 `ai_conversations`，`ai_messages` 由外键级联移除；“清空记录”调用 `clear` 清理全部会话及带会话 ID 的操作账本，未关联会话的独立操作保留，已创建备忘录/便签不变。对话流式生成期间禁用历史删除和清空。闹钟“已提醒”的 `removeTriggeredHistory`/`clearTriggeredHistory` 只写 `reminder_fires`，不删除或取消 `reminder`、不修改 `memo`、不推进或关闭重复计划。便签“已完成”已有卡片删除图标，不重复添加单条删除；底部“清空记录”调用 `removeArchived` 对全部 `archived_at IS NOT NULL AND deleted_at IS NULL` 的便签写 `deleted_at`，普通便签不变。三处均经危险操作二次确认，右下角使用共享的 `HistoryClearButton`，AI 与闹钟单条删除使用共享的 `HistoryDeleteButton`。
+17. “备注”已从产品输入、详情展示与模型协议中移除：`AssistantPlan`、JSON 模板、`clear_fields`、`MemoVoiceDraft` 和手动表单不再包含备注通道；模型额外输出的旧字段一律被 `parseAssistantPlan` 忽略，`ChatService`/`AssistantOperationService` 创建新备忘录时不再写备注，详情页也不再渲染 `memo.remarks`。`memo.remarks` 列仅为旧数据库、备份与内部撤回快照保留，不属于可用功能。对明确说出的“提前/提早/早点/早 N 分钟 + 提醒语义”，`applyExplicitAdvanceReminder` 在模型解析后核对用户原话：支持阿拉伯数字、中文数字、半小时/一刻钟/一个半小时/小时/分钟/天等组合，纠正模型漏填或填错的 `remind_before_minutes`，清除同一句误填的延后/相对值，并从误写入的 title/content 剥掉该提醒从句；没有提醒语义的“提前20分钟出发”不触发。该兜底只处理显式提前量，延后与相对当前时间仍以模型语义参数为主。
 
 ## 3. 目标目录
 
@@ -121,7 +122,7 @@ V4.3 第 10 节定义 12 张核心表：
 - 时间戳统一存 UTC 毫秒整数；需要本地时间含义的字段另存 IANA 时区名。仅展示层按设备时区格式化。
 - 布尔值用 SQLite 整数 0 / 1；枚举用受约束的大写字符串；JSON 字段在写入和读出时经应用校验。
 - `PRAGMA foreign_keys = ON`；外键、唯一约束和检查约束由迁移建立，不能只依赖界面校验。
-- `memo` 至少保留 V4.3 的字段并补齐 `created_at`、`updated_at`、`completed_at`；手动表单的“备注”独立为 `remarks`，不与正文混用。
+- `memo` 至少保留 V4.3 的字段并补齐 `created_at`、`updated_at`、`completed_at`；历史 `remarks` 列仅作旧数据/备份兼容保留，当前界面、AI 协议和新写入均不再使用或展示备注。
 - 重复规则以 `reminder.repeat_rule` 为准并采用标准 RRULE；未启用提醒时表单中的重复设置不产生独立提醒实体。若产品需要“重复计划但不提醒”，应在 Q-002 改为在 `memo` 同步保存。
 - 所有高频查询路径由迁移建立索引，例如计划时间、完成状态、分类过滤、待处理建议、会话与消息排序。
 
@@ -156,12 +157,12 @@ V4.3 第 10 节定义 12 张核心表：
 
 - **模型只做自然语言理解**：不直接访问 SQLite，不再自主多轮调用工具，也不生成最终时间戳或目标 UUID。业务判断与执行全部在 APP。
 - **时间输出硬契约**：固定协议要求 `date_expr` 仅输出 `today/tomorrow/yesterday/YYYY-MM-DD/null`，`time_expr` 仅输出 24 小时制 `HH:mm/null`；禁止“今晚/明早/晚上八点”等中文进入结构字段。只给时刻默认 `today`；未说明上下午时按运行时当前本地时间推断今天最近且合理的未来生活时段（08:30“10点”→`today 10:00`；15:00“5点”→`today 17:00`）；“今晚八点”→`today 20:00`，“明早7点”→`tomorrow 07:00`。推断出的今天时刻已过去时仍输出 `today + HH:mm`，由 APP 的 `TimeParser` 返回 `past_time` 并追问，模型不得擅自改为明天或清空字段。固定协议附带五个标准输出示例，避免不同模型或 flash/pro 档位自行换格式。
-- **提醒相对时间参数**：模型理解语义后返回互斥整数 `remind_before_minutes`（相对事项开始前，如10:30事项提前20→10:10）、`remind_after_minutes`（相对明确事项结束后，如10:00延后50→10:50）、`remind_in_minutes`（无明确钟点时从当前时间起算，如now+50同时作为计划/提醒）。这些字段不依靠固定口令；模型判断时长相对哪个基准，APP 校验0～10080整数、不能before/after同时>0并计算触发。App 由 `reminderTriggerAt` 统一贯通创建/更新/手动编辑/卡片开关/恢复/reconcile；策略存于 memo 两列随备份迁移，撤回快照恢复。
+- **提醒相对时间参数**：模型理解语义后返回互斥整数 `remind_before_minutes`（相对事项开始前，如10:30事项提前20→10:10）、`remind_after_minutes`（相对明确事项结束后，如10:00延后50→10:50）、`remind_in_minutes`（无明确钟点时从当前时间起算，如now+50同时作为计划/提醒）。模型判断时长相对哪个基准；对于明确含提醒语义的“提前/提早/早 N 分钟”从句，`applyExplicitAdvanceReminder` 再按用户原话核对数字，模型漏填、填错或把短语塞进 content 时由 APP 修正结构化字段并清掉泄漏文本，不依赖模型每次都遵从。APP 仍校验0～10080整数、不能before/after同时>0并计算触发。App 由 `reminderTriggerAt` 统一贯通创建/更新/手动编辑/卡片开关/恢复/reconcile；策略存于 memo 两列随备份迁移，撤回快照恢复。
 - **中文口语归一化**：同一固定协议内置中文口语习惯而非远程个性段：儿化日期（今儿/明儿/昨晚）、中文钟点与分钟词（半、一刻、三刻、差十分）、相对时长按当前时间换算并跨午夜、模糊时间不编造；标题剥离语气/礼貌/提醒前缀，补充地点金额入 content；改口覆盖 pending 字段；口语取消语义删除与“别提醒我/关提醒”区分。模型只返回归一化后的标准字段，不能把中文时间原样塞入结构字段。
 - **参数不足先问再写**：待补充操作保存在 `assistant_operations`，下一句合并已有参数；有日期但无具体时间、明确说“提醒我”却无时间、时间已过去时不得写入。
 - **内容与时间分流**：只有内容/“记得买牛奶”没有明确时间时直接进入 `quick_notes`；即使模型误标日程意图，APP 的显式提醒语言校验也会阻止生成无时间备忘录。
 - **删除语义与确定性**：删除/查询前把当前未完成事项的真实标题与时间作为只读上下文交给模型做语义匹配，模型返回原题关键词 `terms`，APP 再用真实候选集合校验；支持上午/中午/下午/晚上时段收敛。唯一匹配直接软删除；多候选序号由 APP 校验属于持久化列表，用户选单条或“都取消”时只处理已列出的候选 UUID。取消提醒语句禁止落入事项删除。
-- **自然语言修改**：`AssistantPlanAction` 新增 `update`；模型只输出 target（旧事项语义）、新字段值（title/content/remarks/category_name/date_expr/time_expr/priority/status/reminder_action）与 clear_fields。APP 复用 `resolveCandidates(...kind=memo, includeCompleted)` 做主要事项模糊匹配：唯一候选直接修改，多条列出候选并持久化 awaiting_input，用户回复序号后合并 updateArgs 再执行。只改日期保留原时刻、只改时刻保留原日期，非法/过去时间继续追问。支持标题、内容、备注、分类（含未分类）、时间、优先级、完成/重启及单个提醒开关；不处理批量修改/重复规则修改。
+- **自然语言修改**：`AssistantPlanAction` 新增 `update`；模型只输出 target（旧事项语义）、新字段值（title/content/category_name/date_expr/time_expr/priority/status/reminder_action）与 clear_fields。APP 复用 `resolveCandidates(...kind=memo, includeCompleted)` 做主要事项模糊匹配：唯一候选直接修改，多条列出候选并持久化 awaiting_input，用户回复序号后合并 updateArgs 再执行。只改日期保留原时刻、只改时刻保留原日期，非法/过去时间继续追问。支持标题、内容、分类（含未分类）、时间、优先级、完成/重启及单个提醒开关；不处理备注、批量修改/重复规则修改。
 - **修改快照与模型意图值还原**：每次 update 在 `assistant_operations.payload` 中保存 `before`（Memo 可变字段+status/completedAt）、`reminderBefore`、`updatePatch` 与实际更新字段。`AssistantOperationService.updateMemo` 执行字段更新/完成状态、回读逐字段校验、同步提醒（改时重排、完成/关闭取消、明确开启重排）；失败时尝试按 patch 回滚。成功回复先给真实修改摘要，再温和提示“如果不是你想要的结果，可以撤回本次修改。”，气泡内附可点击按钮“撤回本次修改”，按钮只发送普通用户消息。固定协议要求每次模型输出 `revert_previous:boolean`，由模型理解整句语义判断是否想撤回最近一次修改（“撤回本次修改/撤销刚才的修改/恢复修改前/这次修改不符合预期/刚才那个不对/弄错了/改回来”等均可 true），并明确“不是明天，是后天”属于新修正应 false。`ChatService.handlePlan` 只读取该布尔值（兼容 `revert_update`）调用 `revertLatestUpdate`，不使用用户文本关键词硬匹配；还原只恢复本次 AI 改过的字段及提醒，不覆盖之后手动修改的无关字段，重复返回已还原，不会继续撤销更早操作。
 - **幂等与校验**：`operationId` 由 APP 生成并唯一索引写入业务记录；同一操作重试返回已存在目标；相同有效标题+计划时间的备忘录或相同标题+内容的便签不重复插入；创建/删除后回读字段并核对 `deleted_at`。
 - **提示词生效来源**：`buildAssistantSystemPrompt` 固定组装 APP 只读操作协议、当前生效的智能体个性提示词、当前时间/时区/分类和待补充上下文。`PromptService.getEffective` 决定个性段来源：远程启用且有缓存时使用最近成功远程版本，否则使用本地自定义/默认；聊天、语音整理、预览与会话快照都读取同一结果。
@@ -199,7 +200,7 @@ AI 助手语音（仅当默认启用的 speech 模型及安全存储 Key 均可�
 - `SpeechInputService` 是唯一接触临时录音的服务。当前提供 OpenAI、硅基流动、智谱 GLM-ASR、Z.ai GLM-ASR、Groq 的官方兼容预置，以及自定义 `/audio/transcriptions` 接口。智谱/Z.ai 官方单段限制 30 秒，`availability.maxDurationSeconds` 会取用户配置与模型上限的较小值，原生录音按该值自动停止。音频只存在原生内存与单次请求调用栈；文字返回后才进入会话/表单。
 - AI 助手页输入区只有一行：前置 `.composer-voice`、单行 `.composer-input` 与 `.send-button`。`beginVoice` 在 `speechAvailable === false` 时先 `showSpeechNotice` 后立即返回，不调用 `audioRecorderBridge`；提示由绝对定位的 `.composer-notice` 展示并自动清理，不占输入行高度。`canSend` 只要求非空文字、非 streaming、voicePhase idle；点击发送/回车直接走原文字消息路径。
 - 自然语言新增输入是纯文本交互，不调用 `audioRecorderBridge` 或 `SpeechInputService`，因此没有麦克风权限、录音、音频上传或音频留存。`NaturalLanguageMemoPrompt` 的 dismiss 同时 `open=false, text=''`，并在 dock z42 下方放 z41 全屏透明关闭层；该层接收第一次点击并阻止穿透。`MemoVoiceExtractionService` 与聊天共用 `buildAssistantSystemPrompt`、`parseAssistantPlan`、`TimeParser`；对话模型失败或未配置时不丢失输入文字，降级填入标题和正文供用户修改。
-- 手动新增/编辑表单移除备注栏与 `SwipeToSave`；新增底部直接提供“取消 / 保存”，内容 textarea 使用 `rows=3` 且禁止拖高。已有备忘录的 `remarks` 仍在保存时原值带回，旧数据不被清空。整理成功后通过 `scrollIntoView` 把底部保存按钮滚到可视区。
+- 手动新增/编辑表单移除备注栏与 `SwipeToSave`；新增底部直接提供“取消 / 保存”，内容 textarea 使用 `rows=3` 且禁止拖高。表单不再读取、提交或展示 `remarks`，详情页同样不显示备注；旧数据库里的历史值仅保留在底层列中供兼容，不进入新交互。自然语言整理得到的提前/延后分钟数由表单暂存并随保存写入，闹钟按 `reminderTriggerAt` 使用该偏移。整理成功后通过 `scrollIntoView` 把底部保存按钮滚到可视区。
 - 原生录音必须保证 Promise 有确定终点：权限拒绝、设备初始化/读取失败、主动停止、达到最长时长、组件卸载/插件销毁均释放 `AudioRecord` 并清理内存缓冲；JS 在录音和转写阶段显示明确状态，失败不发送空消息。
 - 云端语音模型按要求使用用户自己填写的 API Key；密钥只从安全存储读取并放在 `Authorization: Bearer` 请求头，错误消息不回显密钥或原始响应体。语音识别需要网络，服务端数据处理遵循用户所选厂商隐私政策。
 
@@ -253,9 +254,9 @@ GitHub Raw / 自建 HTTPS（可拼接代理前缀或 {url} 模板）
 - AI：用模拟 OpenAI 兼容非流式响应验证坏 JSON、虚假成功文本、缺参数追问、纯内容分流便签、唯一/多候选删除、UUID 幂等、内容去重和操作后回读；格式重试只发生在业务写入前且最多一次。语音整理测试同时断言请求只有文字消息、复用同一协议并能回填表单，模型异常时保留转写。模型切换测试验证 store 选择更新智能体绑定且下一次请求实际使用所选模型；可用性测试区分无模型、缺 Key、运行时失败和本地保存错误。
 - 远程提示词：纯函数验证代理 URL、HTTPS、JSON/Markdown 与损坏内容；集成测试验证禁用不请求、成功写版本/时间、后续失败保留缓存、无缓存失败回到内置默认，以及 ChatService 实际使用远程个性提示词且固定 APP 协议仍在。
 - 语音与模型用途：单测验证 v11 迁移/旧模型归为 `chat`、两类默认互不覆盖、对话选择不混入 `speech`、语音 FormData 字段/鉴权/厂商能力/30 秒上限/空转写/HTTP 错误不泄密；缺少语音模型或 Key 的原因明确包含“全局禁用/仅可使用键盘输入”；助手 store 在模型 HTTP 请求发出前已落用户文字，模型失败后 SQLite 与界面仍保留原话且无空气泡。`AudioRecorderPlugin` 的 AudioRecord 编译、权限、内存 WAV、最长时长与真机转写须由 GitHub Runner/用户验收。新增页点外关闭/清空重开、单行输入条与 toast 位置、外层/发送按钮零阴影及触控观感由前端构建/用户真机确认。
-- 时间提示契约：`tests/phase3.spec.ts` 断言最终 system prompt 包含标准日期/时刻白名单、禁止中文时间、只给时刻默认 today、上午/下午习惯例子、今晚/明早 JSON 示例、“已过去不得改 tomorrow”及中文口语归一化（儿化日期、中文钟点/半刻差、相对时长跨午夜、模糊时间不猜、标题语气词剥离、改口和口语取消/关提醒区分）；`assistant.spec.ts`/`voice.spec.ts` 继续验证模型返回的标准字段经 ChatService/TimeParser 正确写入或追问。提示词可降低错格式概率，本轮不新增确定性中文解析兜底；真实模型账号表现由用户联调。
+- 时间提示契约：`tests/phase3.spec.ts` 断言最终 system prompt 包含标准日期/时刻白名单、禁止中文时间、只给时刻默认 today、上午/下午习惯例子、今晚/明早 JSON 示例、“已过去不得改 tomorrow”、中文口语归一化及模型 JSON 模板不含 `remarks`；`assistant.spec.ts`/`voice.spec.ts` 继续验证模型返回的标准字段经 ChatService/TimeParser 正确写入或追问。通用时间表达式仍以模型语义归一化为主；已发现的显式提前提醒遗漏由 `tests/reminderOffset.spec.ts` 的纯函数测试和 ChatService/语音整理集成用例覆盖，真实模型其他口语仍由用户联调。
 - 备忘录视图与详情：store 测试验证从“已完成”等统计调用 `resetSmartFilter` 后恢复 `pending/全部` 并只保留默认待办列表；详情分类走 `updateMemo` 可把分类清空为未分类、再分配分类并同步列表。详情下拉浮层层级/点外关闭、四按钮窄屏排版与底部导航重复点击重置需真机触控复验。
-- 自然语言修改/还原与提醒偏移：`tests/assistantUpdate.spec.ts` 10 个用例验证 `revert_previous` 与 update/remind 字段解析；模糊 target 修改标题/分类/优先级/时刻保留原日期并重排提醒；模型返回 `revert_previous=true` 后恢复全部字段与原提醒；重复 true 不误撤更早；多候选序号合并；完成取消提醒并可还原；清空正文备注分类恢复；提醒 enable/disable 不删除；10:30提前20在10:10触发、failed提醒按策略reconcile、now+50相对提醒、明确事件后延后50，以及提前改延后后回滚原策略和时间。UI 测试经类型/构建覆盖按钮；真实模型语义字段遵循由用户联调。
+- 自然语言修改/还原与提醒偏移：`tests/assistantUpdate.spec.ts` 12 个用例验证 `revert_previous` 与 update/remind 字段解析；模型旧 `remarks` 与 `clear_fields:remarks` 被忽略；模糊 target 修改标题/分类/优先级/时刻保留原日期并重排提醒；模型返回 `revert_previous=true` 后恢复全部字段与原提醒；重复 true 不误撤更早；多候选序号合并；完成取消提醒并可还原；清空正文/分类并保留历史备注；模型把“提前20分钟提醒我”漏进 remarks/正文、提前量为空或误填延后时，创建和更新均由 APP 原话兜底修复结构化字段、从 title/content 清除泄漏文本并按10:10注册，回复包含实际提前量与时间；提醒 enable/disable 不删除；now+50相对提醒、明确事件后延后50，以及提前改延后后回滚原策略和时间。UI 测试经类型/构建覆盖按钮；真实模型其他语义字段遵循由用户联调。
 - 分类收藏与图标默认：纯函数测试验证单个 emoji grapheme（含变体/ZWJ/keycap）、拒绝普通文本/多 emoji、重启解析去重/过滤预设、新增置顶与上限、删除保序；测试同时断言 `DEFAULT_APP_ICON_STYLE/APP_ICON_OPTIONS/appIconUrl` 指向 `brain` 思维清单。收藏 `app_settings` 持久化与原生启动迁移需 Android Runner/真机验证。
 - 原生提醒：必须经过 Android 构建和真机场景；仅验证 TypeScript 调用参数不构成“提醒可靠”的证据。
 - 提醒历史：单元测试验证删除过滤、恢复重显、真实触发写历史、一次性主列表迁移及重复提醒历史保留；只有真机系统广播/通知实际触发并回传 ID 才能产生生产历史。

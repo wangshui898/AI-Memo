@@ -19,7 +19,7 @@ const NOW = new Date(2026, 11, 26, 10, 0, 0, 0).getTime();
 const TOMORROW = new Date(2026, 11, 27, 15, 0, 0, 0).getTime();
 
 describe('assistant memo update protocol', () => {
-  it('parses update actions, target fields, status, reminder actions and clear fields', () => {
+  it('parses update actions, target fields, status, reminder actions and supported clear fields', () => {
     const update = parseAssistantPlan(JSON.stringify({
       action: 'update',
       target: { query: '周会', terms: ['项目周会'], kind: 'memo' },
@@ -39,7 +39,7 @@ describe('assistant memo update protocol', () => {
       priority: 'important',
       status: 'completed',
       reminderAction: 'disable',
-      clearFields: ['content', 'remarks', 'category'],
+      clearFields: ['content', 'category'],
     });
     expect(update.target).toMatchObject({ query: '周会', terms: ['项目周会', '周会'], kind: 'memo' });
     expect(parseAssistantPlan('{"action":"update","revert_previous":true}').revertPrevious).toBe(true);
@@ -48,6 +48,8 @@ describe('assistant memo update protocol', () => {
     expect(parseAssistantPlan('{"action":"create","title":"开会","remind_after_minutes":50}').remindAfterMinutes).toBe(50);
     expect(parseAssistantPlan('{"action":"create","title":"打球","remind_in_minutes":50}').remindInMinutes).toBe(50);
     expect(parseAssistantPlan('{"action":"undo_update"}').action).toBe('revert_update');
+    const legacyRemarks = parseAssistantPlan('{"action":"create","title":"送孩子","remarks":"提前20分钟提醒"}') as unknown as Record<string, unknown>;
+    expect(legacyRemarks).not.toHaveProperty('remarks');
   });
 });
 
@@ -166,19 +168,52 @@ describe('assistant memo update and automatic revert', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it('clears content, remarks and category on request and restores them from the before snapshot', async () => {
+  it('clears content and category on request and leaves legacy remarks untouched', async () => {
     const category = await services.category.create({ name: '生活' });
     const memo = await services.memo.create({ title: '买牛奶', content: '两盒低脂牛奶', remarks: '下班顺路买', categoryId: category.id });
     replies.push(JSON.stringify({ action: 'update', target: { query: '买牛奶', kind: 'memo' }, clear_fields: ['content', 'remarks', 'category'] }));
     const cleared = await new ChatService().send({ conversationId: 'conversation-clear', userMessage: '把买牛奶的正文备注清空，改成未分类' });
     expect(cleared.finalText).toContain('内容已清空');
-    expect(cleared.finalText).toContain('备注已清空');
+    expect(cleared.finalText).not.toContain('备注已清空');
     expect(cleared.finalText).toContain('分类改为「未分类」');
-    expect(await services.memo.findById(memo.id)).toMatchObject({ content: '', remarks: '', categoryId: null });
+    expect(await services.memo.findById(memo.id)).toMatchObject({ content: '', remarks: '下班顺路买', categoryId: null });
 
     replies.push(JSON.stringify({ action: 'update', reply: null, revert_previous: true }));
     await new ChatService().send({ conversationId: 'conversation-clear', userMessage: '这次清空弄错了，帮我改回来' });
     expect(await services.memo.findById(memo.id)).toMatchObject({ content: '两盒低脂牛奶', remarks: '下班顺路买', categoryId: category.id });
+  });
+
+  it('repairs a model that leaks an explicit advance request into free text instead of remind_before_minutes', async () => {
+    replies.push(JSON.stringify({
+      action: 'create', title: '送孩子补英语', content: null, remarks: '提前20分钟提醒我',
+      date_expr: 'tomorrow', time_expr: '10:30', schedule_requested: true, remind_before_minutes: null,
+    }));
+    const reply = await new ChatService().send({ userMessage: '明天10点半送孩子补英语，提前20分钟提醒我' });
+    expect(reply.finalText).toContain('提前 20 分钟');
+    expect(reply.finalText).toContain('10:10');
+    const memos = await services.memo.list();
+    expect(memos).toHaveLength(1);
+    expect(memos[0]).toMatchObject({
+      title: '送孩子补英语', content: '', remarks: '',
+      remindBeforeMinutes: 20, remindAfterMinutes: 0,
+      scheduledAt: new Date(2026, 11, 27, 10, 30, 0, 0).getTime(), reminderStatus: 'scheduled',
+    });
+    expect((await services.reminder.findByMemoId(memos[0]!.id))).toMatchObject({
+      status: 'scheduled', remindAt: new Date(2026, 11, 27, 10, 10, 0, 0).getTime(),
+    });
+  });
+
+  it('repairs an explicit advance offset on update and replaces a wrong delayed offset', async () => {
+    const memo = await services.memo.create({ title: '送孩子', scheduledAt: TOMORROW, remindAfterMinutes: 50 });
+    await services.reminder.schedule(memo.id, TOMORROW + 50 * 60_000);
+    replies.push(JSON.stringify({
+      action: 'update', target: { query: '送孩子', kind: 'memo' }, remarks: '提前20分钟提醒我',
+      remind_before_minutes: null, remind_after_minutes: 50,
+    }));
+    const reply = await new ChatService().send({ userMessage: '把送孩子的提醒改成提前20分钟提醒我' });
+    expect(reply.finalText).toContain('提前 20 分钟');
+    expect(await services.memo.findById(memo.id)).toMatchObject({ remindBeforeMinutes: 20, remindAfterMinutes: 0, remarks: '' });
+    expect((await services.reminder.findByMemoId(memo.id))).toMatchObject({ status: 'scheduled', remindAt: TOMORROW - 20 * 60_000 });
   });
 
   it('can enable and disable a single memo alarm without deleting the memo', async () => {

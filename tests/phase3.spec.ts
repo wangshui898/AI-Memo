@@ -80,6 +80,8 @@ describe('phase 3 assistant language protocol', () => {
     expect(prompt).toContain('不能只匹配某个固定短语');
     expect(prompt).toContain('撤回本次修改、撤销刚才的修改、恢复修改前');
     expect(prompt).toContain('remind_before_minutes');
+    expect(prompt).not.toContain('remarks');
+    expect(prompt).toContain('APP 已取消“备注”功能');
     expect(prompt).toContain('remind_after_minutes');
     expect(prompt).toContain('remind_in_minutes');
     expect(prompt).toContain('我一会去打球，50分钟之后提醒我');

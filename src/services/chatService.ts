@@ -19,6 +19,7 @@ import {
 import { getSecret } from '@/security';
 import type { AiAgent, AiModel } from '@/types/models';
 import { createId } from '@/utils/id';
+import { applyExplicitAdvanceReminder } from '@/utils/reminderOffset';
 import { reminderTriggerAt } from '@/utils/reminderTime';
 import type { AssistantMemoUpdatePatch, AssistantOperation, OperationCandidate } from './assistantOperationService';
 import type { ServiceRegistry } from './index';
@@ -44,7 +45,6 @@ export interface ChatReply {
 interface CreateArgs {
   title: string | null;
   content: string | null;
-  remarks: string | null;
   categoryName: string | null;
   dateExpr: string | null;
   timeExpr: string | null;
@@ -59,7 +59,6 @@ interface CreateArgs {
 interface UpdateArgs {
   title: string | null;
   content: string | null;
-  remarks: string | null;
   categoryName: string | null;
   dateExpr: string | null;
   timeExpr: string | null;
@@ -79,19 +78,18 @@ function updateArgs(plan: AssistantPlan, payload?: Record<string, unknown>): Upd
     : {};
   const clearFields = new Set<AssistantClearableField>([...(previous.clearFields ?? []), ...plan.clearFields]);
   if (plan.content !== null) clearFields.delete('content');
-  if (plan.remarks !== null) clearFields.delete('remarks');
   if (plan.categoryName !== null) clearFields.delete('category');
   if (plan.dateExpr !== null || plan.timeExpr !== null) clearFields.delete('schedule');
+  const remindInMinutes = plan.remindInMinutes ?? previous.remindInMinutes ?? null;
   return {
     title: plan.title ?? previous.title ?? null,
     content: plan.content ?? previous.content ?? null,
-    remarks: plan.remarks ?? previous.remarks ?? null,
     categoryName: plan.categoryName ?? previous.categoryName ?? null,
     dateExpr: plan.dateExpr ?? previous.dateExpr ?? null,
     timeExpr: plan.timeExpr ?? previous.timeExpr ?? null,
     remindBeforeMinutes: plan.remindBeforeMinutes ?? previous.remindBeforeMinutes ?? null,
     remindAfterMinutes: plan.remindAfterMinutes ?? previous.remindAfterMinutes ?? null,
-    remindInMinutes: plan.remindInMinutes ?? previous.remindInMinutes ?? null,
+    remindInMinutes: remindInMinutes === 0 ? null : remindInMinutes,
     priority: plan.priority ?? previous.priority ?? null,
     status: plan.status ?? previous.status ?? null,
     reminderAction: plan.reminderAction ?? previous.reminderAction ?? null,
@@ -102,16 +100,16 @@ function updateArgs(plan: AssistantPlan, payload?: Record<string, unknown>): Upd
 
 function createArgs(plan?: AssistantPlan, payload?: Record<string, unknown>): CreateArgs {
   const source = payload ?? {};
+  const remindInMinutes = plan?.remindInMinutes ?? (typeof source.remindInMinutes === 'number' ? source.remindInMinutes : null);
   return {
     title: plan?.title ?? (typeof source.title === 'string' ? source.title : null),
     content: plan?.content ?? (typeof source.content === 'string' ? source.content : null),
-    remarks: plan?.remarks ?? (typeof source.remarks === 'string' ? source.remarks : null),
     categoryName: plan?.categoryName ?? (typeof source.categoryName === 'string' ? source.categoryName : null),
     dateExpr: plan?.dateExpr ?? (typeof source.dateExpr === 'string' ? source.dateExpr : null),
     timeExpr: plan?.timeExpr ?? (typeof source.timeExpr === 'string' ? source.timeExpr : null),
     remindBeforeMinutes: plan?.remindBeforeMinutes ?? (typeof source.remindBeforeMinutes === 'number' ? source.remindBeforeMinutes : null),
     remindAfterMinutes: plan?.remindAfterMinutes ?? (typeof source.remindAfterMinutes === 'number' ? source.remindAfterMinutes : null),
-    remindInMinutes: plan?.remindInMinutes ?? (typeof source.remindInMinutes === 'number' ? source.remindInMinutes : null),
+    remindInMinutes: remindInMinutes === 0 ? null : remindInMinutes,
     repeatRule: plan?.repeatRule ?? (typeof source.repeatRule === 'string' ? source.repeatRule : null),
     priority: plan?.priority ?? (source.priority === 'important' || source.priority === 'urgent' || source.priority === 'normal' ? source.priority : null),
     scheduleRequested: Boolean((typeof source.scheduleRequested === 'boolean' ? source.scheduleRequested : false) || plan?.scheduleRequested),
@@ -226,7 +224,8 @@ export class ChatService {
       allowInsecureBaseUrl: model.baseUrl.startsWith('http://'),
     });
 
-    const { plan, attempts } = await this.requestPlan(client, messages, input.signal);
+    const { plan: parsedPlan, attempts } = await this.requestPlan(client, messages, input.signal);
+    const plan = applyExplicitAdvanceReminder(input.userMessage, parsedPlan);
     const result = await this.handlePlan(services, input, plan, pending, categories, now);
     await services.statistics.recordModelRequests(model.id, model.modelName, attempts);
     return { agent, model, result: { ...result, iterations: attempts }, finalText: result.finalText, operationId: result.operationId };
@@ -289,7 +288,7 @@ export class ChatService {
 
     if (plan.action === 'delete' && /(取消提醒|关闭提醒|不要提醒|去掉提醒|关掉提醒|关闭闹钟|关掉闹钟)/.test(input.userMessage)) {
       // 关闭提醒是修改备忘录的提醒开关，绝不进入删除流程。
-      plan = { ...plan, action: 'update', title: null, content: null, remarks: null, categoryName: null, dateExpr: null, timeExpr: null, priority: null, reminderAction: 'disable', clearFields: [], status: null };
+      plan = { ...plan, action: 'update', title: null, content: null, categoryName: null, dateExpr: null, timeExpr: null, priority: null, reminderAction: 'disable', clearFields: [], status: null };
     }
 
     let current = pending;
@@ -384,7 +383,6 @@ export class ChatService {
         const result = await operations.createMemo(operationId, {
           title,
           content: args.content && args.content !== title ? args.content : '',
-          remarks: args.remarks ?? '',
           categoryId: category?.id ?? null,
           scheduledAt,
           timezone: scheduledTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'Asia/Shanghai',
@@ -590,12 +588,6 @@ export class ChatService {
       } else if (args.clearFields.includes('content') && before.content) {
         patch.content = '';
       }
-      if (args.remarks !== null) {
-        if (args.remarks !== before.remarks) patch.remarks = args.remarks;
-      } else if (args.clearFields.includes('remarks') && before.remarks) {
-        patch.remarks = '';
-      }
-
       if (args.clearFields.includes('category')) {
         if (before.categoryId !== null) patch.categoryId = null;
       } else if (args.categoryName !== null) {
@@ -659,11 +651,11 @@ export class ChatService {
       if (args.remindBeforeMinutes !== null && args.remindBeforeMinutes !== before.remindBeforeMinutes) {
         patch.remindBeforeMinutes = args.remindBeforeMinutes;
       }
-      if (args.remindBeforeMinutes !== null && args.remindBeforeMinutes >= 0) patch.remindAfterMinutes = 0;
+      if (args.remindBeforeMinutes !== null && args.remindAfterMinutes === null && before.remindAfterMinutes !== 0) patch.remindAfterMinutes = 0;
       if (args.remindAfterMinutes !== null && args.remindAfterMinutes !== before.remindAfterMinutes) {
         patch.remindAfterMinutes = args.remindAfterMinutes;
       }
-      if (args.remindAfterMinutes !== null && args.remindAfterMinutes >= 0) patch.remindBeforeMinutes = 0;
+      if (args.remindAfterMinutes !== null && args.remindAfterMinutes > 0 && before.remindBeforeMinutes !== 0) patch.remindBeforeMinutes = 0;
       if (args.remindInMinutes !== null) {
         patch.remindBeforeMinutes = 0;
         patch.remindAfterMinutes = 0;
@@ -696,7 +688,6 @@ export class ChatService {
       const changes: string[] = [];
       if ('title' in patch) changes.push(`标题改为「${memo.title}」`);
       if ('content' in patch) changes.push(patch.content ? '内容已更新' : '内容已清空');
-      if ('remarks' in patch) changes.push(patch.remarks ? '备注已更新' : '备注已清空');
       if ('categoryId' in patch) changes.push(`分类改为「${categories.find((item) => item.id === memo.categoryId)?.name ?? '未分类'}」`);
       if ('scheduledAt' in patch) changes.push(patch.scheduledAt === null ? '已清除计划时间' : `计划时间改为 ${new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(patch.scheduledAt as number))}`);
       if (memo.remindBeforeMinutes > 0 && 'remindBeforeMinutes' in patch) {

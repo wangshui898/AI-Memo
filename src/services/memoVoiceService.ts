@@ -9,6 +9,7 @@ import {
 import type { SqliteDriver } from '@/database';
 import { getSecret } from '@/security';
 import type { MemoPriority } from '@/types/models';
+import { applyExplicitAdvanceReminder } from '@/utils/reminderOffset';
 import { DefaultAgentService } from './agentService';
 import { DefaultCategoryService } from './categoryService';
 import { DefaultModelService } from './modelService';
@@ -18,10 +19,11 @@ export interface VoiceMemoDraft {
   transcript: string;
   title: string;
   content: string;
-  remarks: string;
   categoryId: string | null;
   scheduledAt: number | null;
   timezone: string | null;
+  remindBeforeMinutes: number;
+  remindAfterMinutes: number;
   priority: MemoPriority;
   reminderEnabled: boolean;
   repeatRule: string | null;
@@ -61,10 +63,11 @@ export class MemoVoiceExtractionService {
       transcript: clean,
       title: clean.slice(0, 40),
       content: clean,
-      remarks: '',
       categoryId: null,
       scheduledAt: null,
       timezone: null,
+      remindBeforeMinutes: 0,
+      remindAfterMinutes: 0,
       priority: 'normal',
       reminderEnabled: false,
       repeatRule: null,
@@ -86,12 +89,13 @@ export class MemoVoiceExtractionService {
     }
 
     try {
+      const now = Date.now();
       const categories = await this.categories.listEnabled();
       const effectivePrompt = general ? await this.prompts.getEffective(general.id) : null;
       // 与聊天共用同一套备忘录智能体协议；这里只接收用户输入或语音转写后的文字。
       const systemPrompt = buildAssistantSystemPrompt({
         editablePrompt: effectivePrompt?.content || null,
-        now: Date.now(),
+        now,
         categories: categories.map((item) => item.name),
       });
       const client = new OpenAiCompatibleClient({
@@ -107,10 +111,9 @@ export class MemoVoiceExtractionService {
         { role: 'system', content: systemPrompt },
         { role: 'user', content: clean },
       ]);
-      const plan = parseAssistantPlan(response.content);
+      const plan = applyExplicitAdvanceReminder(clean, parseAssistantPlan(response.content));
       const title = plan.title?.trim() || fallback.title;
       const content = plan.content?.trim() ?? '';
-      const remarks = plan.remarks?.trim() ?? '';
       const category = plan.categoryName
         ? categories.find((item) => item.name === plan.categoryName)
           ?? categories.find((item) => plan.categoryName && item.name.includes(plan.categoryName))
@@ -120,9 +123,13 @@ export class MemoVoiceExtractionService {
       let scheduledAt: number | null = null;
       let timezone: string | null = null;
       let warning: string | null = null;
+      let remindBeforeMinutes = plan.remindBeforeMinutes ?? 0;
+      let remindAfterMinutes = plan.remindAfterMinutes ?? 0;
+      // 显式“提前 N 分钟”兜底会用 0 清掉上一轮误填的相对提醒；0 不表示“0 分钟后”。
+      const remindInMinutes = plan.remindInMinutes === 0 && remindBeforeMinutes > 0 ? null : plan.remindInMinutes;
 
       if (plan.dateExpr || plan.timeExpr) {
-        const parsedTime = new TimeParser().parse({ dateExpr: plan.dateExpr, timeExpr: plan.timeExpr, repeatRule }, Date.now());
+        const parsedTime = new TimeParser().parse({ dateExpr: plan.dateExpr, timeExpr: plan.timeExpr, repeatRule }, now);
         if (parsedTime.timestamp !== null && parsedTime.clarification === null) {
           scheduledAt = parsedTime.timestamp;
           timezone = parsedTime.timezone;
@@ -131,6 +138,24 @@ export class MemoVoiceExtractionService {
             ? '识别到的时间早于当前时间，请重新选择计划时间。'
             : parsedTime.warning || '时间信息不完整，请补全计划时间。';
         }
+      } else if (remindInMinutes !== null) {
+        if (remindInMinutes <= 0) {
+          warning = '多久之后提醒需要一个大于 0 的分钟数。';
+        } else {
+          scheduledAt = now + remindInMinutes * 60_000;
+          timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai';
+        }
+        remindBeforeMinutes = 0;
+        remindAfterMinutes = 0;
+      }
+      if ((plan.dateExpr || plan.timeExpr) && remindInMinutes !== null) {
+        warning = '同时识别到具体事项时间和相对当前时间的提醒，请手动确认提醒时间。';
+        remindBeforeMinutes = 0;
+        remindAfterMinutes = 0;
+      } else if (remindBeforeMinutes > 0 && remindAfterMinutes > 0) {
+        warning = '一条提醒不能同时提前和延后，请保留其中一种。';
+      } else if ((remindBeforeMinutes > 0 || remindAfterMinutes > 0) && scheduledAt === null) {
+        warning = '提前或延后提醒需要明确的计划时间，请先补全日期和时间。';
       }
       if (plan.action !== 'create' && !plan.title && !plan.content) {
         warning = '这段语音没有形成完整的新建事项参数，已将转写填入表单，请手动调整。';
@@ -140,10 +165,11 @@ export class MemoVoiceExtractionService {
         transcript: clean,
         title,
         content,
-        remarks,
         categoryId: category?.id ?? null,
         scheduledAt,
         timezone,
+        remindBeforeMinutes,
+        remindAfterMinutes,
         priority,
         reminderEnabled: scheduledAt !== null,
         repeatRule,

@@ -174,10 +174,6 @@ onMounted(loadMemo);
           </div>
         </dl>
 
-        <div v-if="memo.remarks" class="remarks">
-          <div class="remarks-label">备注</div>
-          <p>{{ memo.remarks }}</p>
-        </div>
       </article>
 
       <div class="action-grid">
@@ -392,26 +388,6 @@ onMounted(loadMemo);
 
 .muted {
   color: var(--color-muted);
-}
-
-.remarks {
-  margin-top: 15px;
-  padding: 12px;
-  border-radius: 10px;
-  background: var(--color-bg);
-}
-
-.remarks-label {
-  margin-bottom: 4px;
-  color: var(--color-muted);
-  font-size: 12px;
-}
-
-.remarks p {
-  margin: 0;
-  white-space: pre-wrap;
-  font-size: 13px;
-  line-height: 1.6;
 }
 
 .action-grid {

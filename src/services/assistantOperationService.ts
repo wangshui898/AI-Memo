@@ -87,7 +87,6 @@ export interface OperationCandidate {
 export interface AssistantMemoDraft {
   title: string;
   content: string;
-  remarks: string;
   categoryId: string | null;
   scheduledAt: number;
   timezone: string;
@@ -360,7 +359,6 @@ export class AssistantOperationService {
     const created = await this.memos.create({
       title: draft.title,
       content: draft.content,
-      remarks: draft.remarks,
       categoryId: draft.categoryId,
       scheduledAt: draft.scheduledAt,
       timezone: draft.timezone,

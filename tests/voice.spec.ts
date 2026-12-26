@@ -89,6 +89,7 @@ describe('memo voice extraction', () => {
     expect(body.stream).toBe(false);
     expect(body.messages).toHaveLength(2);
     expect(body.messages[0]?.content).toContain('APP 操作协议');
+    expect(body.messages[0]?.content).not.toContain('remarks');
     expect(body.messages[0]?.content).toContain('可用分类：工作');
     expect(body.messages[1]?.content).toBe(transcript);
     expect(body).not.toHaveProperty('audio');
@@ -97,7 +98,8 @@ describe('memo voice extraction', () => {
       transcript,
       title: '项目评审',
       content: '带上原型图',
-      remarks: '会议室 A',
+      remindBeforeMinutes: 0,
+      remindAfterMinutes: 0,
       categoryId: category.id,
       priority: 'important',
       reminderEnabled: true,
@@ -107,6 +109,27 @@ describe('memo voice extraction', () => {
       warning: null,
     });
     expect(draft.scheduledAt).toBe(new Date(2026, 11, 26, 9, 0, 0, 0).getTime());
+  });
+
+  it('fills advance reminder offsets in a natural-language draft even when the model leaks the phrase into free text', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({
+      choices: [{
+        message: {
+          role: 'assistant',
+          content: JSON.stringify({
+            action: 'create', title: '项目评审', content: null, remarks: '提前20分钟提醒我',
+            date_expr: 'tomorrow', time_expr: '09:00', schedule_requested: true, remind_before_minutes: null,
+          }),
+          finish_reason: 'stop',
+        },
+      }],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    const draft = await services.memoVoice.extract('明天上午九点项目评审，提前20分钟提醒我');
+    expect(draft).toMatchObject({
+      title: '项目评审', content: '', scheduledAt: new Date(2026, 11, 26, 9, 0, 0, 0).getTime(),
+      remindBeforeMinutes: 20, remindAfterMinutes: 0, reminderEnabled: true,
+    });
+    expect(draft).not.toHaveProperty('remarks');
   });
 
   it('keeps the recognized transcript in the form when the model reply cannot be used', async () => {
