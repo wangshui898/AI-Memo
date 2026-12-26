@@ -79,6 +79,14 @@ describe('phase 3 assistant language protocol', () => {
     expect(prompt).toContain('每次输出都必须包含布尔字段 revert_previous');
     expect(prompt).toContain('不能只匹配某个固定短语');
     expect(prompt).toContain('撤回本次修改、撤销刚才的修改、恢复修改前');
+    expect(prompt).toContain('remind_before_minutes');
+    expect(prompt).toContain('remind_after_minutes');
+    expect(prompt).toContain('remind_in_minutes');
+    expect(prompt).toContain('我一会去打球，50分钟之后提醒我');
+    expect(prompt).toContain('不是要求用户说固定口令，也不是让 APP 按关键词匹配');
+    expect(prompt).toContain('相对事项开始之前');
+    expect(prompt).toContain('相对明确事项结束之后');
+    expect(prompt).toContain('纯从当前时刻倒计时');
     expect(prompt).toContain('“不是明天，是后天”是对时间的新修正，revert_previous=false');
   });
 

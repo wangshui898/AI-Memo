@@ -44,6 +44,9 @@ describe('assistant memo update protocol', () => {
     expect(update.target).toMatchObject({ query: '周会', terms: ['项目周会', '周会'], kind: 'memo' });
     expect(parseAssistantPlan('{"action":"update","revert_previous":true}').revertPrevious).toBe(true);
     expect(parseAssistantPlan('{"action":"update","revert_previous":false,"title":"新标题"}')).toMatchObject({ revertPrevious: false, title: '新标题' });
+    expect(parseAssistantPlan('{"action":"create","title":"送孩子","remind_before_minutes":20}').remindBeforeMinutes).toBe(20);
+    expect(parseAssistantPlan('{"action":"create","title":"开会","remind_after_minutes":50}').remindAfterMinutes).toBe(50);
+    expect(parseAssistantPlan('{"action":"create","title":"打球","remind_in_minutes":50}').remindInMinutes).toBe(50);
     expect(parseAssistantPlan('{"action":"undo_update"}').action).toBe('revert_update');
   });
 });
@@ -190,5 +193,63 @@ describe('assistant memo update and automatic revert', () => {
     expect(disabled.finalText).toContain('提醒已关闭');
     expect((await services.reminder.findByMemoId(memo.id))?.status).toBe('cancelled');
     expect((await services.memo.findById(memo.id))?.deletedAt).toBeNull();
+  });
+
+  it('keeps the event at 10:30 and schedules the native reminder 20 minutes earlier', async () => {
+    replies.push(JSON.stringify({
+      action: 'create', title: '送孩子补英语', content: null, date_expr: 'tomorrow', time_expr: '10:30',
+      schedule_requested: true, remind_before_minutes: 20,
+    }));
+    const reply = await new ChatService().send({ userMessage: '明天10点半送孩子补英语，提前20分钟提醒我' });
+    expect(reply.finalText).toContain('已添加到备忘录');
+    expect(reply.finalText).toContain('提前 20 分钟');
+    const memos = await services.memo.list();
+    expect(memos).toHaveLength(1);
+    expect(memos[0]).toMatchObject({
+      title: '送孩子补英语', content: '', remindBeforeMinutes: 20, remindAfterMinutes: 0,
+      scheduledAt: new Date(2026, 11, 27, 10, 30, 0, 0).getTime(), reminderStatus: 'scheduled',
+    });
+    expect((await services.reminder.findByMemoId(memos[0]!.id))).toMatchObject({
+      status: 'scheduled', remindAt: new Date(2026, 11, 27, 10, 10, 0, 0).getTime(),
+    });
+    await driver.execute("UPDATE reminder SET status = 'failed' WHERE memo_id = ?", [memos[0]!.id]);
+    await services.reminder.reconcile(NOW);
+    expect((await services.reminder.findByMemoId(memos[0]!.id))).toMatchObject({
+      status: 'scheduled', remindAt: new Date(2026, 11, 27, 10, 10, 0, 0).getTime(),
+    });
+  });
+
+  it('turns a relative reminder such as “50 minutes later” into a scheduled memo at now + 50 minutes', async () => {
+    replies.push(JSON.stringify({ action: 'create', title: '去打球', content: null, schedule_requested: true, remind_in_minutes: 50 }));
+    const reply = await new ChatService().send({ userMessage: '我一会去打球，50分钟之后提醒我' });
+    expect(reply.finalText).toContain('已添加到备忘录');
+    const expected = NOW + 50 * 60_000;
+    const memos = await services.memo.list();
+    expect(memos[0]).toMatchObject({ title: '去打球', scheduledAt: expected, remindBeforeMinutes: 0, remindAfterMinutes: 0 });
+    expect((await services.reminder.findByMemoId(memos[0]!.id))).toMatchObject({ status: 'scheduled', remindAt: expected });
+  });
+
+  it('supports a delay after an explicit event time without moving the event itself', async () => {
+    replies.push(JSON.stringify({ action: 'create', title: '开会', date_expr: 'tomorrow', time_expr: '10:00', schedule_requested: true, remind_after_minutes: 50 }));
+    const reply = await new ChatService().send({ userMessage: '明天10点开会，结束后50分钟提醒我' });
+    expect(reply.finalText).toContain('延后 50 分钟');
+    const memos = await services.memo.list();
+    expect(memos[0]).toMatchObject({ scheduledAt: new Date(2026, 11, 27, 10, 0, 0, 0).getTime(), remindBeforeMinutes: 0, remindAfterMinutes: 50 });
+    expect((await services.reminder.findByMemoId(memos[0]!.id))).toMatchObject({ status: 'scheduled', remindAt: new Date(2026, 11, 27, 10, 50, 0, 0).getTime() });
+  });
+
+  it('updates before/after reminder timing and restores the old timing on rollback', async () => {
+    const memo = await services.memo.create({ title: '送孩子', scheduledAt: TOMORROW, remindBeforeMinutes: 20 });
+    await services.reminder.schedule(memo.id, TOMORROW - 20 * 60_000);
+    replies.push(JSON.stringify({ action: 'update', target: { query: '送孩子', kind: 'memo' }, remind_after_minutes: 50 }));
+    const updated = await new ChatService().send({ conversationId: 'conversation-offset', userMessage: '把送孩子的提醒改成延后50分钟' });
+    expect(updated.finalText).toContain('延后 50 分钟');
+    expect(await services.memo.findById(memo.id)).toMatchObject({ remindBeforeMinutes: 0, remindAfterMinutes: 50 });
+    expect((await services.reminder.findByMemoId(memo.id))).toMatchObject({ status: 'scheduled', remindAt: TOMORROW + 50 * 60_000 });
+
+    replies.push(JSON.stringify({ action: 'chat', reply: null, revert_previous: true }));
+    await new ChatService().send({ conversationId: 'conversation-offset', userMessage: '撤回本次修改' });
+    expect(await services.memo.findById(memo.id)).toMatchObject({ remindBeforeMinutes: 20, remindAfterMinutes: 0 });
+    expect((await services.reminder.findByMemoId(memo.id))).toMatchObject({ status: 'scheduled', remindAt: TOMORROW - 20 * 60_000 });
   });
 });

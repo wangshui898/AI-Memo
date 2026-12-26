@@ -19,6 +19,7 @@ import {
 import { getSecret } from '@/security';
 import type { AiAgent, AiModel } from '@/types/models';
 import { createId } from '@/utils/id';
+import { reminderTriggerAt } from '@/utils/reminderTime';
 import type { AssistantMemoUpdatePatch, AssistantOperation, OperationCandidate } from './assistantOperationService';
 import type { ServiceRegistry } from './index';
 import { getServiceRegistry } from './runtime';
@@ -47,6 +48,9 @@ interface CreateArgs {
   categoryName: string | null;
   dateExpr: string | null;
   timeExpr: string | null;
+  remindBeforeMinutes: number | null;
+  remindAfterMinutes: number | null;
+  remindInMinutes: number | null;
   repeatRule: string | null;
   priority: 'normal' | 'important' | 'urgent' | null;
   scheduleRequested: boolean;
@@ -59,6 +63,9 @@ interface UpdateArgs {
   categoryName: string | null;
   dateExpr: string | null;
   timeExpr: string | null;
+  remindBeforeMinutes: number | null;
+  remindAfterMinutes: number | null;
+  remindInMinutes: number | null;
   priority: 'normal' | 'important' | 'urgent' | null;
   status: AssistantMemoStatusUpdate | null;
   reminderAction: AssistantReminderAction | null;
@@ -82,6 +89,9 @@ function updateArgs(plan: AssistantPlan, payload?: Record<string, unknown>): Upd
     categoryName: plan.categoryName ?? previous.categoryName ?? null,
     dateExpr: plan.dateExpr ?? previous.dateExpr ?? null,
     timeExpr: plan.timeExpr ?? previous.timeExpr ?? null,
+    remindBeforeMinutes: plan.remindBeforeMinutes ?? previous.remindBeforeMinutes ?? null,
+    remindAfterMinutes: plan.remindAfterMinutes ?? previous.remindAfterMinutes ?? null,
+    remindInMinutes: plan.remindInMinutes ?? previous.remindInMinutes ?? null,
     priority: plan.priority ?? previous.priority ?? null,
     status: plan.status ?? previous.status ?? null,
     reminderAction: plan.reminderAction ?? previous.reminderAction ?? null,
@@ -99,6 +109,9 @@ function createArgs(plan?: AssistantPlan, payload?: Record<string, unknown>): Cr
     categoryName: plan?.categoryName ?? (typeof source.categoryName === 'string' ? source.categoryName : null),
     dateExpr: plan?.dateExpr ?? (typeof source.dateExpr === 'string' ? source.dateExpr : null),
     timeExpr: plan?.timeExpr ?? (typeof source.timeExpr === 'string' ? source.timeExpr : null),
+    remindBeforeMinutes: plan?.remindBeforeMinutes ?? (typeof source.remindBeforeMinutes === 'number' ? source.remindBeforeMinutes : null),
+    remindAfterMinutes: plan?.remindAfterMinutes ?? (typeof source.remindAfterMinutes === 'number' ? source.remindAfterMinutes : null),
+    remindInMinutes: plan?.remindInMinutes ?? (typeof source.remindInMinutes === 'number' ? source.remindInMinutes : null),
     repeatRule: plan?.repeatRule ?? (typeof source.repeatRule === 'string' ? source.repeatRule : null),
     priority: plan?.priority ?? (source.priority === 'important' || source.priority === 'urgent' || source.priority === 'normal' ? source.priority : null),
     scheduleRequested: Boolean((typeof source.scheduleRequested === 'boolean' ? source.scheduleRequested : false) || plan?.scheduleRequested),
@@ -323,7 +336,14 @@ export class ChatService {
       return this.reply(question, operationId);
     }
 
+    let scheduledAt: number | null = null;
+    let scheduledTimezone: string | null = null;
     if (args.dateExpr || args.timeExpr) {
+      if (args.remindInMinutes !== null) {
+        const message = '请只保留一个提醒基准：要么告诉我具体日期时间，要么告诉我多少分钟之后提醒。';
+        await operations.markFailed(operationId, message);
+        return this.reply(message, operationId);
+      }
       const parsed = new TimeParser().parse({ dateExpr: args.dateExpr, timeExpr: args.timeExpr, repeatRule: args.repeatRule }, now);
       if (parsed.clarification || parsed.timestamp === null) {
         const question = parsed.clarification === 'past_time'
@@ -331,6 +351,30 @@ export class ChatService {
           : args.dateExpr && !args.timeExpr ? '具体几点？请告诉我时间。' : '我还没听清具体日期和时间，能再说得具体一些吗？';
         await operations.awaitInput(operationId, 'create', { ...payload, scheduleRequested: true }, question, input.userMessage);
         return this.reply(question, operationId);
+      }
+      scheduledAt = parsed.timestamp;
+      scheduledTimezone = parsed.timezone;
+    } else if (args.remindInMinutes !== null) {
+      if (args.remindInMinutes <= 0) {
+        const message = '延后提醒的分钟数必须大于 0。';
+        await operations.markFailed(operationId, message);
+        return this.reply(message, operationId);
+      }
+      scheduledAt = now + args.remindInMinutes * 60_000;
+      scheduledTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai';
+    } else if (args.remindBeforeMinutes !== null || args.remindAfterMinutes !== null) {
+      const question = '提前或延后提醒需要一个明确的事项时间，请告诉我具体日期和时间。';
+      await operations.awaitInput(operationId, 'create', { ...payload, scheduleRequested: true }, question, input.userMessage);
+      return this.reply(question, operationId);
+    }
+
+    if (scheduledAt !== null) {
+      const remindBeforeMinutes = args.remindBeforeMinutes ?? 0;
+      const remindAfterMinutes = args.remindAfterMinutes ?? 0;
+      if (remindBeforeMinutes > 0 && remindAfterMinutes > 0) {
+        const message = '一条提醒不能同时设置提前和延后，请只保留一种方式。';
+        await operations.markFailed(operationId, message);
+        return this.reply(message, operationId);
       }
       const title = args.title || args.content!.slice(0, 40);
       const category = args.categoryName
@@ -342,8 +386,10 @@ export class ChatService {
           content: args.content && args.content !== title ? args.content : '',
           remarks: args.remarks ?? '',
           categoryId: category?.id ?? null,
-          scheduledAt: parsed.timestamp,
-          timezone: parsed.timezone,
+          scheduledAt,
+          timezone: scheduledTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'Asia/Shanghai',
+          remindBeforeMinutes,
+          remindAfterMinutes,
           priority: args.priority ?? 'normal',
         });
         return this.reply(result.summary, operationId);
@@ -566,6 +612,8 @@ export class ChatService {
           patch.scheduledAt = null;
           patch.timezone = null;
           patch.reminderAction = 'disable';
+          if (before.remindBeforeMinutes !== 0) patch.remindBeforeMinutes = 0;
+          if (before.remindAfterMinutes !== 0) patch.remindAfterMinutes = 0;
         }
       } else if (args.dateExpr !== null || args.timeExpr !== null) {
         let dateExpr = args.dateExpr;
@@ -599,13 +647,39 @@ export class ChatService {
       }
 
       if (args.priority && args.priority !== before.priority) patch.priority = args.priority;
+      const leadRequested = args.remindBeforeMinutes !== null || args.remindAfterMinutes !== null || args.remindInMinutes !== null;
+      if (args.remindInMinutes !== null) {
+        if (args.remindInMinutes <= 0) throw new Error('延后提醒的分钟数必须大于 0。');
+        patch.scheduledAt = now + args.remindInMinutes * 60_000;
+        patch.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai';
+      }
+      if (args.remindBeforeMinutes !== null && args.remindAfterMinutes !== null && args.remindBeforeMinutes > 0 && args.remindAfterMinutes > 0) {
+        throw new Error('一条提醒不能同时设置提前和延后，请只保留一种方式。');
+      }
+      if (args.remindBeforeMinutes !== null && args.remindBeforeMinutes !== before.remindBeforeMinutes) {
+        patch.remindBeforeMinutes = args.remindBeforeMinutes;
+      }
+      if (args.remindBeforeMinutes !== null && args.remindBeforeMinutes >= 0) patch.remindAfterMinutes = 0;
+      if (args.remindAfterMinutes !== null && args.remindAfterMinutes !== before.remindAfterMinutes) {
+        patch.remindAfterMinutes = args.remindAfterMinutes;
+      }
+      if (args.remindAfterMinutes !== null && args.remindAfterMinutes >= 0) patch.remindBeforeMinutes = 0;
+      if (args.remindInMinutes !== null) {
+        patch.remindBeforeMinutes = 0;
+        patch.remindAfterMinutes = 0;
+      }
       if (args.status && args.status !== before.status) patch.status = args.status;
 
       const finalStatus = patch.status ?? before.status;
       const finalScheduledAt = patch.scheduledAt !== undefined ? patch.scheduledAt : before.scheduledAt;
-      if (args.reminderAction === 'enable') {
+      const finalBefore = patch.remindBeforeMinutes ?? before.remindBeforeMinutes;
+      const finalAfter = patch.remindAfterMinutes ?? before.remindAfterMinutes;
+      const finalTriggerAt = finalScheduledAt === null ? null : reminderTriggerAt(finalScheduledAt, finalBefore, finalAfter);
+      if (args.reminderAction === 'enable' || (leadRequested && args.reminderAction !== 'disable')) {
         if (finalStatus === 'completed') throw new Error('已完成的备忘录不能开启提醒，请先重新打开。');
-        if (finalScheduledAt === null || finalScheduledAt <= now) throw new Error('请先设置一个未来的计划时间，再开启提醒。');
+        if (finalScheduledAt === null || finalTriggerAt === null || finalTriggerAt <= now) {
+          throw new Error(finalBefore > 0 ? `按提前 ${finalBefore} 分钟计算，提醒时间已经过去，请调整提前量或计划时间。` : '请先设置一个未来的计划时间，再开启提醒。');
+        }
         patch.reminderAction = 'enable';
       } else if (args.reminderAction === 'disable') {
         patch.reminderAction = 'disable';
@@ -625,6 +699,15 @@ export class ChatService {
       if ('remarks' in patch) changes.push(patch.remarks ? '备注已更新' : '备注已清空');
       if ('categoryId' in patch) changes.push(`分类改为「${categories.find((item) => item.id === memo.categoryId)?.name ?? '未分类'}」`);
       if ('scheduledAt' in patch) changes.push(patch.scheduledAt === null ? '已清除计划时间' : `计划时间改为 ${new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(patch.scheduledAt as number))}`);
+      if (memo.remindBeforeMinutes > 0 && 'remindBeforeMinutes' in patch) {
+        changes.push(`提前 ${memo.remindBeforeMinutes} 分钟提醒`);
+      } else if (memo.remindAfterMinutes > 0 && 'remindAfterMinutes' in patch) {
+        changes.push(`延后 ${memo.remindAfterMinutes} 分钟提醒`);
+      } else if (args.remindInMinutes !== null) {
+        changes.push(`${args.remindInMinutes} 分钟后提醒`);
+      } else if ('remindBeforeMinutes' in patch || 'remindAfterMinutes' in patch) {
+        changes.push('改为到点提醒');
+      }
       if ('priority' in patch) changes.push(`优先级改为「${memo.priority === 'urgent' ? '紧急' : memo.priority === 'important' ? '重要' : '普通'}」`);
       if ('status' in patch) changes.push(memo.status === 'completed' ? '已标记为完成' : '已重新打开为待办');
       if ('reminderAction' in patch) {

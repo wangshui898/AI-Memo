@@ -147,6 +147,21 @@ describe('database migrations', () => {
     const rows = await driver.query<{ purpose: string }>("SELECT purpose FROM ai_models WHERE id = 'legacy-purpose-check'");
     expect(rows[0]?.purpose).toBe('chat');
   });
+
+  it('adds advance and delayed reminder offsets in migration v12 with zero defaults', async () => {
+    const columns = await driver.query<{ name: string; dflt_value: string | null }>('PRAGMA table_info(memo)');
+    const before = columns.find((column) => column.name === 'remind_before_minutes');
+    const after = columns.find((column) => column.name === 'remind_after_minutes');
+    expect(before?.dflt_value).toBe('0');
+    expect(after?.dflt_value).toBe('0');
+    const now = Date.now();
+    await driver.execute(
+      `INSERT INTO memo (id, title, created_at, updated_at) VALUES ('legacy-offset-check', '旧事项', ?, ?)`,
+      [now, now],
+    );
+    const rows = await driver.query<{ remind_before_minutes: number; remind_after_minutes: number }>("SELECT remind_before_minutes, remind_after_minutes FROM memo WHERE id = 'legacy-offset-check'");
+    expect(rows[0]).toEqual({ remind_before_minutes: 0, remind_after_minutes: 0 });
+  });
 });
 
 describe('memo service', () => {

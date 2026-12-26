@@ -89,6 +89,8 @@ const statusText = computed(() => {
           </div>
         </Transition>
       </div>
+      <span v-if="memo.reminderStatus === 'scheduled' && memo.remindBeforeMinutes > 0" class="meta-item reminder-lead">提前 {{ memo.remindBeforeMinutes }} 分钟提醒</span>
+      <span v-if="memo.reminderStatus === 'scheduled' && memo.remindAfterMinutes > 0" class="meta-item reminder-lead">延后 {{ memo.remindAfterMinutes }} 分钟提醒</span>
       <span v-if="memo.scheduledAt" class="meta-item">计划 {{ formatDateTime(memo.scheduledAt) }}</span>
       <span class="meta-item">创建 {{ formatCreatedAt(memo.createdAt) }}</span>
       <span v-if="memo.priority !== 'normal'" class="meta-item priority-text">{{ priorityLabel(memo.priority) }}</span>
@@ -201,6 +203,7 @@ const statusText = computed(() => {
 .category-pop-enter-active, .category-pop-leave-active { transition: opacity .12s ease, transform .14s ease; transform-origin: top left; }
 .category-pop-enter-from, .category-pop-leave-to { opacity: 0; transform: translateY(-4px) scale(.97); }
 .priority-text { color: #b45309; font-weight: 600; }
+.reminder-lead { color: var(--upcoming-accent); font-weight: 600; }
 [data-theme="dark"] .status-badge.done { background: rgba(148,163,184,.18); color: #c2ccda; }
 [data-theme="dark"] .status-badge.hot { background: rgba(255, 123, 134, .17); color: var(--upcoming-accent); }
 [data-theme="dark"] .status-badge.brown { background: rgba(201,162,126,.15); color: #d9b591; }

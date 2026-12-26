@@ -11,6 +11,7 @@ import type {
 } from '@/services';
 import type { Category, Memo } from '@/types/models';
 import { useAppStore, type CategoryFilter } from './app';
+import { reminderTriggerAt } from '@/utils/reminderTime';
 
 const EMPTY_STATS: MemoStats = {
   allPending: 0,
@@ -138,10 +139,11 @@ export const useMemoStore = defineStore('memo', {
     },
     async restoreMemo(id: string): Promise<Memo | null> {
       const memo = await getServiceRegistry().memo.restore(id);
-      if (memo?.scheduledAt && memo.scheduledAt > Date.now()) {
+      if (memo?.scheduledAt) {
         const reminder = await getServiceRegistry().reminder.findByMemoId(id);
-        if (reminder?.status === 'cancelled') {
-          try { await getServiceRegistry().reminder.schedule(id, memo.scheduledAt, reminder.repeatRule); } catch { /* keep the restored memo even if native registration fails */ }
+        const triggerAt = reminderTriggerAt(memo.scheduledAt, memo.remindBeforeMinutes, memo.remindAfterMinutes);
+        if (reminder?.status === 'cancelled' && triggerAt > Date.now()) {
+          try { await getServiceRegistry().reminder.schedule(id, triggerAt, reminder.repeatRule); } catch { /* keep the restored memo even if native registration fails */ }
         }
       }
       await this.refreshAll();
@@ -181,18 +183,22 @@ export const useMemoStore = defineStore('memo', {
       if (alarmOn) {
         await reminder.cancelByMemoId(id);
       } else {
-        if (!memo.scheduledAt || memo.scheduledAt <= Date.now()) throw new Error('请先为备忘录设置未来的计划时间。');
+        const triggerAt = memo.scheduledAt ? reminderTriggerAt(memo.scheduledAt, memo.remindBeforeMinutes, memo.remindAfterMinutes) : 0;
+        if (!memo.scheduledAt || triggerAt <= Date.now()) {
+          throw new Error(memo.remindBeforeMinutes > 0 ? '这个提前提醒时间已经过去，请调整提醒时间。' : '请先为备忘录设置未来的计划时间。');
+        }
         const existing = await reminder.findByMemoId(id);
-        await reminder.schedule(id, memo.scheduledAt, existing?.repeatRule ?? null);
+        await reminder.schedule(id, triggerAt, existing?.repeatRule ?? null);
       }
       await this.refreshAll();
     },
     async reopenMemo(id: string): Promise<Memo | null> {
       const memo = await getServiceRegistry().memo.reopen(id);
-      if (memo?.scheduledAt && memo.scheduledAt > Date.now()) {
+      if (memo?.scheduledAt) {
         const reminder = await getServiceRegistry().reminder.findByMemoId(id);
-        if (reminder?.status === 'cancelled') {
-          try { await getServiceRegistry().reminder.schedule(id, memo.scheduledAt, reminder.repeatRule); } catch { /* reopening stays valid even when reminder registration fails */ }
+        const triggerAt = reminderTriggerAt(memo.scheduledAt, memo.remindBeforeMinutes, memo.remindAfterMinutes);
+        if (reminder?.status === 'cancelled' && triggerAt > Date.now()) {
+          try { await getServiceRegistry().reminder.schedule(id, triggerAt, reminder.repeatRule); } catch { /* reopening stays valid even when reminder registration fails */ }
         }
       }
       await this.refreshAll();

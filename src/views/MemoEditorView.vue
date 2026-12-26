@@ -8,6 +8,7 @@ import NaturalLanguageMemoPrompt from '@/components/NaturalLanguageMemoPrompt.vu
 import type { MemoPriority } from '@/types/models';
 import type { AlarmSettings, VoiceMemoDraft } from '@/services';
 import { fromDateTimeLocal, resolveTimezone, toDateTimeLocal } from '@/utils/format';
+import { reminderTriggerAt } from '@/utils/reminderTime';
 
 const route = useRoute();
 const router = useRouter();
@@ -147,7 +148,8 @@ async function save() {
     }
     if (form.reminderEnabled && saved.scheduledAt) {
       try {
-        await getServiceRegistry().reminder.schedule(saved.id, saved.scheduledAt, form.repeatRule === 'none' ? null : form.repeatRule);
+        const triggerAt = reminderTriggerAt(saved.scheduledAt, saved.remindBeforeMinutes, saved.remindAfterMinutes);
+        await getServiceRegistry().reminder.schedule(saved.id, triggerAt, form.repeatRule === 'none' ? null : form.repeatRule);
       } catch (cause) {
         reminderWarning = cause instanceof Error ? cause.message : '提醒未成功注册，请检查通知和精确闹钟权限。';
       }

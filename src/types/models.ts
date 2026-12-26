@@ -10,6 +10,8 @@ export interface Memo {
   categoryId: string | null;
   scheduledAt: number | null;
   timezone: string | null;
+  remindBeforeMinutes: number;
+  remindAfterMinutes: number;
   priority: MemoPriority;
   status: MemoStatus;
   source: MemoSource;

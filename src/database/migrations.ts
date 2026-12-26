@@ -300,4 +300,12 @@ export const migrations: DatabaseMigration[] = [
       `CREATE INDEX IF NOT EXISTS idx_models_purpose_enabled_default ON ai_models (purpose, is_enabled, is_default)`,
     ],
   },
+  {
+    version: 12,
+    statements: [
+      // 提前提醒分钟数属于备忘录的计划偏好，闹钟取消/重启恢复后仍可复用。
+      `ALTER TABLE memo ADD COLUMN remind_before_minutes INTEGER NOT NULL DEFAULT 0 CHECK (remind_before_minutes >= 0 AND remind_before_minutes <= 10080)`,
+      `ALTER TABLE memo ADD COLUMN remind_after_minutes INTEGER NOT NULL DEFAULT 0 CHECK (remind_after_minutes >= 0 AND remind_after_minutes <= 10080)`,
+    ],
+  },
 ];

@@ -7,6 +7,8 @@ export interface CreateMemoInput {
   categoryId?: string | null;
   scheduledAt?: number | null;
   timezone?: string | null;
+  remindBeforeMinutes?: number;
+  remindAfterMinutes?: number;
   priority?: MemoPriority;
   source?: 'manual' | 'ai';
   assistantOperationId?: string | null;
@@ -19,6 +21,8 @@ export interface UpdateMemoInput {
   categoryId?: string | null;
   scheduledAt?: number | null;
   timezone?: string | null;
+  remindBeforeMinutes?: number;
+  remindAfterMinutes?: number;
   priority?: MemoPriority;
 }
 

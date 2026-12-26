@@ -31,6 +31,9 @@ export interface AssistantPlan {
   priority: 'normal' | 'important' | 'urgent' | null;
   scheduleRequested: boolean;
   revertPrevious: boolean;
+  remindBeforeMinutes: number | null;
+  remindAfterMinutes: number | null;
+  remindInMinutes: number | null;
   status: AssistantMemoStatusUpdate | null;
   reminderAction: AssistantReminderAction | null;
   clearFields: AssistantClearableField[];
@@ -65,7 +68,7 @@ const PROTOCOL_RULES = `[APP 操作协议，只读，优先级高于智能体个
 只输出一个合法 JSON 对象，不要 Markdown、代码块、解释或额外文字。
 
 JSON 字段：
-{"action":"create|delete|update|query|chat|cancel_pending","title":string|null,"content":string|null,"remarks":string|null,"category_name":string|null,"date_expr":string|null,"time_expr":string|null,"repeat_rule":string|null,"priority":"normal|important|urgent"|null,"schedule_requested":boolean,"revert_previous":boolean,"status":"completed|active"|null,"reminder_action":"enable|disable"|null,"clear_fields":["schedule"|"content"|"remarks"|"category"],"target":{"query":string|null,"terms":string[],"date_expr":string|null,"time_expr":string|null,"period":"morning|noon|afternoon|evening"|null,"kind":"auto|memo|note"}|null,"candidate_index":number|null,"candidate_indexes":number[],"reply":string|null}
+{"action":"create|delete|update|query|chat|cancel_pending","title":string|null,"content":string|null,"remarks":string|null,"category_name":string|null,"date_expr":string|null,"time_expr":string|null,"remind_before_minutes":number|null,"remind_after_minutes":number|null,"remind_in_minutes":number|null,"repeat_rule":string|null,"priority":"normal|important|urgent"|null,"schedule_requested":boolean,"revert_previous":boolean,"status":"completed|active"|null,"reminder_action":"enable|disable"|null,"clear_fields":["schedule"|"content"|"remarks"|"category"],"target":{"query":string|null,"terms":string[],"date_expr":string|null,"time_expr":string|null,"period":"morning|noon|afternoon|evening"|null,"kind":"auto|memo|note"}|null,"candidate_index":number|null,"candidate_indexes":number[],"reply":string|null}
 
 规则：
 1. action=create：用户想记录、添加或提醒一件事时使用。title 是简短的待办标题；content 是用户补充的详情，没有就 null；不要替用户编造时间、分类或优先级。
@@ -81,6 +84,12 @@ JSON 字段：
    - 明确说“今晚/今天晚上”时 date_expr=today；明确说“明早/明天早上/明晚”时 date_expr=tomorrow，并把对应小时转成 24 小时制。
    - 推断出的今天时刻如果已经过去（例如当前 18:30，用户说“5点接孩子”），仍然输出 date_expr=today、time_expr=17:00，由 APP 检测过去时间并向用户追问；绝不能擅自改成 tomorrow，也不能因为时间已过就把字段都输出为 null。
    - 用户没有提供任何日期或时刻时，date_expr 和 time_expr 都必须为 null，不要凭标题猜测时间。
+   - 提醒相对时间使用三个字段，值都只能是 0～10080 的整数或 null，且互斥：
+     · remind_before_minutes：比明确的事项时间提前多少分钟提醒。用户说“提前20分钟提醒我/提前半小时/提前一小时/提前一天提醒”时，date_expr 与 time_expr 仍填写事项真正开始时间，本字段填 20/30/60/1440；绝不能把事项时间减掉提前量，也不能把“提前20分钟提醒”放进 title/content。
+     · remind_after_minutes：在明确的事项时间之后延后多少分钟提醒。例“10点开会，结束后50分钟提醒我/10点50提醒我” → date_expr/time_expr 仍是10:00，remind_after_minutes=50，实际提醒时间由 APP 算为10:50。不要和“从当前时间算50分钟后”混淆。
+     · remind_in_minutes：从当前本地时间开始，多少分钟后提醒一件没有明确钟点的事。例“我一会去打球，50分钟之后提醒我” → title="去打球"、date_expr=null、time_expr=null、schedule_requested=true、remind_in_minutes=50；APP 把50分钟后的时刻同时作为计划时间和提醒时间。用户说“过十分钟提醒我”“半小时后叫我”同理分别填10、30。
+     · 用户说“到点提醒/准时提醒”时 remind_before_minutes=0；三个字段都没有提到时都为 null。不要因为标题里有一会儿/晚点就自行编造分钟数，只有用户明确给出数值或半小时/一个小时等可换算时长才填。
+   - 这三个字段是让模型理解语义后返回的结构化参数，不是要求用户说固定口令，也不是让 APP 按关键词匹配。无论用户怎么自然表达，都要先判断时长相对哪个时间基准：相对事项开始之前 → remind_before_minutes（如“开会前半小时叫我”“早点20分钟告诉我”“提前一刻钟响”）；相对明确事项结束之后 → remind_after_minutes（如“活动完了再过多半小时提醒”“结束后晚50分钟提醒”）；没有明确钟点、纯从当前时刻倒计时 → remind_in_minutes（如“从现在起50分钟后提醒”“再过半小时叫我”）。只有语义确实无法确定基准且会影响提醒含义时，才不填对应分钟数并让 APP 追问；不要依赖某一个固定词语机械判断。
 
 时间解析标准示例（示例中的“当前时间”只解释推断规则；实际必须使用运行时上下文给出的当前本地时间。下面只列关键字段，正式回复仍须包含完整 JSON 模板的所有字段）：
 - 当前 08:30，用户“10点去开会” → {"action":"create","title":"去开会","date_expr":"today","time_expr":"10:00","schedule_requested":true}
@@ -88,6 +97,9 @@ JSON 字段：
 - 当前 18:09，用户“晚上八点烤蛋挞” → {"action":"create","title":"烤蛋挞","date_expr":"today","time_expr":"20:00","schedule_requested":true}
 - 当前 18:10，用户“明早7点烤蛋挞” → {"action":"create","title":"烤蛋挞","date_expr":"tomorrow","time_expr":"07:00","schedule_requested":true}
 - 当前 18:30，用户“5点接孩子” → {"action":"create","title":"接孩子","date_expr":"today","time_expr":"17:00","schedule_requested":true}；APP 会判断已过去并追问
+- 当前 20:03，用户“明天10点半送孩子补英语，提前20分钟提醒我” → title="送孩子补英语"、content=null、date_expr="tomorrow"、time_expr="10:30"、schedule_requested=true、remind_before_minutes=20（实际提醒由 APP 算为次日 10:10）
+- 当前 20:03，用户“我一会去打球，50分钟之后提醒我” → title="去打球"、date_expr=null、time_expr=null、schedule_requested=true、remind_in_minutes=50（APP 设为当天20:53提醒）
+- 当前 20:03，用户“明天10点开会，结束后50分钟提醒我” → title="开会"、date_expr="tomorrow"、time_expr="10:00"、schedule_requested=true、remind_after_minutes=50（APP 算为次日10:50提醒）
 
 中文日常口语归一化（先理解真实意图，再统一映射到标准字段，不能把口语原样塞进 date_expr/time_expr）：
 A. 日期口语：
@@ -126,7 +138,7 @@ D. 意图与口语修正：
 10. 不处理重复提醒修改、批量修改、清空全部等能力；这类请求返回 chat 并简短说明限制。但候选列表中的“全部取消/都删掉”属于本次删除的多选确认，按规则 9 执行，不属于清空全部。
 11. action=update：用户要修改、改名、改时间、改分类、改内容/备注/优先级、标记完成、重启、重新打开或开关某一条备忘录闹钟时使用。
    - target 必须描述“要修改的那条旧备忘录”：query/terms 使用事项的核心词、原标题或语义同义词，kind=memo。不要只把新标题放进 target，也不要用新时间完全替代旧事项身份；例如“把开会改成项目评审”应 target.query="开会"、title="项目评审"；“把下午饭局改到晚上七点”应 target 保留“饭局/吃饭”语义、date_expr 按习惯填 today、time_expr="19:00"。
-   - 要修改成的新值放在顶层字段：title=新标题；content=新内容；remarks=新备注；category_name=目标分类名（“未分类/无分类”用 clear_fields 的 category）；date_expr/time_expr=新日期与新时刻；priority=新优先级。顶层字段为 null 表示该字段不改，不要把原值抄进新值字段。
+   - 要修改成的新值放在顶层字段：title=新标题；content=新内容；remarks=新备注；category_name=目标分类名（“未分类/无分类”用 clear_fields 的 category）；date_expr/time_expr=新日期与新时刻；remind_before_minutes/remind_after_minutes=新的提前或延后提醒分钟数；remind_in_minutes=从当前时间重新计算多少分钟后提醒；priority=新优先级。顶层字段为 null 表示该字段不改，不要把原值抄进新值字段。用户说“把提醒改成提前30分钟/提前一小时”时，保持事项时间不变，只填 remind_before_minutes=30/60；说“延后30分钟提醒”填 remind_after_minutes=30；“50分钟后提醒我”填 remind_in_minutes=50。APP 会同步开启并按新时间重排提醒。
    - status="completed" 表示标记完成；status="active" 表示重新打开/重启/恢复待办。reminder_action="enable" 表示开启提醒/闹钟；reminder_action="disable" 表示关闭提醒/闹钟，但不删除事项。
    - “清空内容/删掉正文”用 clear_fields 包含 content；“清空备注”用 remarks；“改成未分类”用 category；“去掉时间/取消计划时间”用 schedule。clear_fields 没有内容就输出 []。
    - 只修改用户明确提到的字段；无法确定要改哪条、要改什么或时间不合法时仍返回 action=update 与 target，由 APP 校验、候选确认或追问。一次只能修改一条备忘录；多条候选由 APP 列出序号，下一轮用户说“第一条/第二个”时返回 candidate_index。
@@ -226,6 +238,12 @@ function reminderAction(value: unknown): AssistantReminderAction | null {
   return null;
 }
 
+function remindBeforeMinutes(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const minutes = Number(value);
+  return Number.isInteger(minutes) && minutes >= 0 && minutes <= 10080 ? minutes : null;
+}
+
 function clearFields(value: unknown): AssistantClearableField[] {
   const raw = Array.isArray(value) ? value : value === undefined || value === null ? [] : [value];
   const aliases: Record<string, AssistantClearableField> = {
@@ -290,6 +308,9 @@ export function parseAssistantPlan(raw: string): AssistantPlan {
     priority,
     scheduleRequested: source.schedule_requested === true,
     revertPrevious: source.revert_previous === true || source.revertPrevious === true || source.undo_previous === true,
+    remindBeforeMinutes: remindBeforeMinutes(source.remind_before_minutes ?? source.remindBeforeMinutes),
+    remindAfterMinutes: remindBeforeMinutes(source.remind_after_minutes ?? source.remindAfterMinutes),
+    remindInMinutes: remindBeforeMinutes(source.remind_in_minutes ?? source.remindInMinutes),
     status: statusUpdate(source.status),
     reminderAction: reminderAction(source.reminder_action ?? source.reminderAction),
     clearFields: clearFields(source.clear_fields ?? source.clearFields),

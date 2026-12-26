@@ -8,6 +8,7 @@ import type { DefaultQuickNoteService } from './quickNoteService';
 import type { DefaultReminderService } from './reminderService';
 import type { DefaultAlarmSettingsService } from './alarmSettingsService';
 import type { UpdateMemoInput } from './contracts';
+import { reminderTriggerAt } from '@/utils/reminderTime';
 
 export type AssistantOperationStatus = 'planned' | 'awaiting_input' | 'succeeded' | 'failed' | 'cancelled';
 export type AssistantTargetType = 'memo' | 'note';
@@ -49,6 +50,8 @@ export interface AssistantMemoSnapshot {
   categoryId: string | null;
   scheduledAt: number | null;
   timezone: string | null;
+  remindBeforeMinutes: number;
+  remindAfterMinutes: number;
   priority: MemoPriority;
   status: 'active' | 'completed';
   completedAt: number | null;
@@ -67,6 +70,8 @@ export interface AssistantMemoUpdatePatch {
   categoryId?: string | null;
   scheduledAt?: number | null;
   timezone?: string | null;
+  remindBeforeMinutes?: number;
+  remindAfterMinutes?: number;
   priority?: MemoPriority;
   status?: 'active' | 'completed';
   reminderAction?: 'enable' | 'disable';
@@ -86,6 +91,8 @@ export interface AssistantMemoDraft {
   categoryId: string | null;
   scheduledAt: number;
   timezone: string;
+  remindBeforeMinutes?: number;
+  remindAfterMinutes?: number;
   priority: MemoPriority;
 }
 
@@ -322,8 +329,8 @@ export class AssistantOperationService {
   }
 
   async createMemo(operationId: string, draft: AssistantMemoDraft): Promise<AssistantOperationResult> {
-    const existing = await this.driver.query<{ id: string; title: string; scheduled_at: number; deleted_at: number | null }>(
-      'SELECT id, title, scheduled_at, deleted_at FROM memo WHERE assistant_operation_id = ? LIMIT 1',
+    const existing = await this.driver.query<{ id: string; title: string; scheduled_at: number; remind_before_minutes: number; remind_after_minutes: number; deleted_at: number | null }>(
+      'SELECT id, title, scheduled_at, remind_before_minutes, remind_after_minutes, deleted_at FROM memo WHERE assistant_operation_id = ? LIMIT 1',
       [operationId],
     );
     if (existing[0]) {
@@ -331,17 +338,22 @@ export class AssistantOperationService {
       const reminder = await this.reminders.findByMemoId(existing[0].id);
       const scheduled = reminder?.status === 'scheduled';
       const disabledByDefault = !scheduled && (await this.alarmSettings?.get())?.defaultEnabled === false;
-      const result = this.memoCreatedResult(existing[0].title, existing[0].scheduled_at, existing[0].id, false, scheduled, scheduled || disabledByDefault ? null : '提醒尚未成功注册', disabledByDefault);
+      const result = this.memoCreatedResult(existing[0].title, existing[0].scheduled_at, Number(existing[0].remind_before_minutes ?? 0), Number(existing[0].remind_after_minutes ?? 0), existing[0].id, false, scheduled, scheduled || disabledByDefault ? null : '提醒尚未成功注册', disabledByDefault);
       await this.markSucceeded(operationId, result);
       return result;
     }
-    const duplicate = await this.driver.query<{ id: string; title: string; scheduled_at: number }>(
-      "SELECT id, title, scheduled_at FROM memo WHERE deleted_at IS NULL AND status = 'active' AND title = ? AND scheduled_at = ? ORDER BY created_at ASC LIMIT 1",
+    const beforeMinutes = draft.remindBeforeMinutes ?? 0;
+    const afterMinutes = draft.remindAfterMinutes ?? 0;
+    const duplicate = await this.driver.query<{ id: string; title: string; scheduled_at: number; remind_before_minutes: number; remind_after_minutes: number }>(
+      "SELECT id, title, scheduled_at, remind_before_minutes, remind_after_minutes FROM memo WHERE deleted_at IS NULL AND status = 'active' AND title = ? AND scheduled_at = ? ORDER BY created_at ASC LIMIT 1",
       [draft.title, draft.scheduledAt],
     );
     if (duplicate[0]) {
-      const reminderState = await this.scheduleVerifiedReminder(duplicate[0].id, duplicate[0].scheduled_at);
-      const result = this.memoCreatedResult(duplicate[0].title, duplicate[0].scheduled_at, duplicate[0].id, true, reminderState.scheduled, reminderState.warning, reminderState.disabled);
+      if (Number(duplicate[0].remind_before_minutes ?? 0) !== beforeMinutes || Number(duplicate[0].remind_after_minutes ?? 0) !== afterMinutes) {
+        await this.memos.update(duplicate[0].id, { remindBeforeMinutes: beforeMinutes, remindAfterMinutes: afterMinutes });
+      }
+      const reminderState = await this.scheduleVerifiedReminder(duplicate[0].id, duplicate[0].scheduled_at, beforeMinutes, afterMinutes);
+      const result = this.memoCreatedResult(duplicate[0].title, duplicate[0].scheduled_at, beforeMinutes, afterMinutes, duplicate[0].id, true, reminderState.scheduled, reminderState.warning, reminderState.disabled);
       await this.markSucceeded(operationId, result);
       return result;
     }
@@ -352,12 +364,14 @@ export class AssistantOperationService {
       categoryId: draft.categoryId,
       scheduledAt: draft.scheduledAt,
       timezone: draft.timezone,
+      remindBeforeMinutes: beforeMinutes,
+      remindAfterMinutes: afterMinutes,
       priority: draft.priority,
       source: 'ai',
       assistantOperationId: operationId,
     });
     const verified = await this.memos.findById(created.id);
-    if (!verified || verified.deletedAt !== null || verified.assistantOperationId !== operationId || verified.scheduledAt !== draft.scheduledAt) {
+    if (!verified || verified.deletedAt !== null || verified.assistantOperationId !== operationId || verified.scheduledAt !== draft.scheduledAt || verified.remindBeforeMinutes !== beforeMinutes || verified.remindAfterMinutes !== afterMinutes) {
       throw new Error('备忘录写入后的校验未通过，未确认保存成功。');
     }
     if (this.classification) {
@@ -367,19 +381,19 @@ export class AssistantOperationService {
         // Classification is an optional follow-up; a suggestion failure never changes the verified memo result.
       }
     }
-    const reminderState = await this.scheduleVerifiedReminder(verified.id, draft.scheduledAt);
-    const result = this.memoCreatedResult(verified.title, draft.scheduledAt, verified.id, false, reminderState.scheduled, reminderState.warning, reminderState.disabled);
+    const reminderState = await this.scheduleVerifiedReminder(verified.id, draft.scheduledAt, beforeMinutes, afterMinutes);
+    const result = this.memoCreatedResult(verified.title, draft.scheduledAt, beforeMinutes, afterMinutes, verified.id, false, reminderState.scheduled, reminderState.warning, reminderState.disabled);
     await this.markSucceeded(operationId, result);
     return result;
   }
 
-  private async scheduleVerifiedReminder(memoId: string, scheduledAt: number): Promise<{ scheduled: boolean; warning: string | null; disabled: boolean }> {
+  private async scheduleVerifiedReminder(memoId: string, scheduledAt: number, remindBeforeMinutes = 0, remindAfterMinutes = 0): Promise<{ scheduled: boolean; warning: string | null; disabled: boolean }> {
     const settings = await this.alarmSettings?.get();
     if (settings && !settings.defaultEnabled) {
       return { scheduled: false, warning: null, disabled: true };
     }
     try {
-      const reminder = await this.reminders.schedule(memoId, scheduledAt, null);
+      const reminder = await this.reminders.schedule(memoId, reminderTriggerAt(scheduledAt, remindBeforeMinutes, remindAfterMinutes), null);
       const verified = await this.reminders.findByMemoId(memoId);
       if (reminder.status !== 'scheduled' || verified?.status !== 'scheduled') {
         return { scheduled: false, warning: '提醒未成功注册，请检查通知和精确闹钟权限', disabled: false };
@@ -390,9 +404,15 @@ export class AssistantOperationService {
     }
   }
 
-  private memoCreatedResult(title: string, scheduledAt: number, id: string, duplicate: boolean, reminderScheduled: boolean, reminderWarning: string | null, reminderDisabled = false): AssistantOperationResult {
+  private memoCreatedResult(title: string, scheduledAt: number, remindBeforeMinutes: number, remindAfterMinutes: number, id: string, duplicate: boolean, reminderScheduled: boolean, reminderWarning: string | null, reminderDisabled = false): AssistantOperationResult {
     const prefix = duplicate ? '已有一条相同安排，没有重复添加：' : '已添加到备忘录：';
-    const reminderText = reminderScheduled ? '，提醒已开启。' : reminderDisabled ? '，已按默认设置关闭闹钟。' : `；${reminderWarning ?? '提醒未成功注册'}。`;
+    const reminderText = reminderScheduled
+      ? remindBeforeMinutes > 0
+        ? `，提醒已开启（提前 ${remindBeforeMinutes} 分钟，${formatDateTime(reminderTriggerAt(scheduledAt, remindBeforeMinutes, remindAfterMinutes))} 提醒）。`
+        : remindAfterMinutes > 0
+          ? `，提醒已开启（延后 ${remindAfterMinutes} 分钟，${formatDateTime(reminderTriggerAt(scheduledAt, remindBeforeMinutes, remindAfterMinutes))} 提醒）。`
+          : '，提醒已开启。'
+      : reminderDisabled ? '，已按默认设置关闭闹钟。' : `；${reminderWarning ?? '提醒未成功注册'}。`;
     return {
       summary: `${prefix}${formatDateTime(scheduledAt)} · ${title}${reminderText}`,
       targetType: 'memo',
@@ -520,6 +540,8 @@ export class AssistantOperationService {
       categoryId: memo.categoryId,
       scheduledAt: memo.scheduledAt,
       timezone: memo.timezone,
+      remindBeforeMinutes: memo.remindBeforeMinutes,
+      remindAfterMinutes: memo.remindAfterMinutes,
       priority: memo.priority,
       status: memo.status,
       completedAt: memo.completedAt,
@@ -540,6 +562,8 @@ export class AssistantOperationService {
       && expected.categoryId === after.categoryId
       && expected.scheduledAt === after.scheduledAt
       && expected.timezone === after.timezone
+      && expected.remindBeforeMinutes === after.remindBeforeMinutes
+      && expected.remindAfterMinutes === after.remindAfterMinutes
       && expected.priority === after.priority
       && expected.status === after.status;
   }
@@ -551,6 +575,8 @@ export class AssistantOperationService {
       && (!('categoryId' in patch) || before.categoryId === after.categoryId)
       && (!('scheduledAt' in patch) || before.scheduledAt === after.scheduledAt)
       && (!('timezone' in patch) || before.timezone === after.timezone)
+      && (!('remindBeforeMinutes' in patch) || before.remindBeforeMinutes === after.remindBeforeMinutes)
+      && (!('remindAfterMinutes' in patch) || before.remindAfterMinutes === after.remindAfterMinutes)
       && (!('priority' in patch) || before.priority === after.priority)
       && (!('status' in patch) || before.status === after.status);
   }
@@ -571,22 +597,24 @@ export class AssistantOperationService {
     }
     let shouldSchedule = patch.reminderAction === 'enable';
     const wasEnabled = reminderBefore?.status === 'scheduled' || reminderBefore?.status === 'failed';
-    if (!shouldSchedule && (patch.scheduledAt !== undefined || patch.title !== undefined || patch.content !== undefined)) {
+    if (!shouldSchedule && (patch.scheduledAt !== undefined || patch.remindBeforeMinutes !== undefined || patch.remindAfterMinutes !== undefined || patch.title !== undefined || patch.content !== undefined)) {
       shouldSchedule = wasEnabled;
     }
     if (!shouldSchedule && patch.status === 'active' && before.status === 'completed' && reminderBefore?.status === 'cancelled') {
       shouldSchedule = true;
     }
     if (!shouldSchedule) {
-      const unchanged = current?.status === 'scheduled' && current.remindAt === after.scheduledAt;
+      const triggerAt = reminderTriggerAt(after.scheduledAt, after.remindBeforeMinutes, after.remindAfterMinutes);
+      const unchanged = current?.status === 'scheduled' && current.remindAt === triggerAt;
       return { reminderScheduled: unchanged ? true : current?.status === 'failed' ? false : null, reminderWarning: null };
     }
-    if (!after.scheduledAt || after.scheduledAt <= Date.now()) {
+    const triggerAt = reminderTriggerAt(after.scheduledAt, after.remindBeforeMinutes, after.remindAfterMinutes);
+    if (!after.scheduledAt || triggerAt <= Date.now()) {
       if (patch.reminderAction === 'enable') throw new Error('请先设置一个未来的计划时间，再开启提醒。');
       return { reminderScheduled: false, reminderWarning: null };
     }
     try {
-      await this.reminders.schedule(after.id, after.scheduledAt, current?.repeatRule ?? reminderBefore?.repeatRule ?? null);
+      await this.reminders.schedule(after.id, triggerAt, current?.repeatRule ?? reminderBefore?.repeatRule ?? null);
       current = await this.reminders.findByMemoId(after.id);
       if (current?.status !== 'scheduled') throw new Error('提醒未成功注册，请检查通知和精确闹钟权限。');
       return { reminderScheduled: true, reminderWarning: null };
@@ -609,6 +637,8 @@ export class AssistantOperationService {
       restore.scheduledAt = before.scheduledAt;
       restore.timezone = before.timezone;
     }
+    if ('remindBeforeMinutes' in patch) restore.remindBeforeMinutes = before.remindBeforeMinutes;
+    if ('remindAfterMinutes' in patch) restore.remindAfterMinutes = before.remindAfterMinutes;
     if ('priority' in patch) restore.priority = before.priority;
     if (Object.keys(restore).length) await this.memos.update(before.id, restore);
     if ('status' in patch) {
@@ -618,7 +648,7 @@ export class AssistantOperationService {
         else await this.memos.reopen(before.id);
       }
     }
-    const reminderTouched = 'scheduledAt' in patch || 'status' in patch || 'reminderAction' in patch || 'title' in patch || 'content' in patch;
+    const reminderTouched = 'scheduledAt' in patch || 'remindBeforeMinutes' in patch || 'remindAfterMinutes' in patch || 'status' in patch || 'reminderAction' in patch || 'title' in patch || 'content' in patch;
     let warning: string | null = null;
     if (reminderTouched) {
       const currentReminder = await this.reminders.findByMemoId(before.id);

@@ -3,6 +3,7 @@ import type { Reminder, ReminderStatus } from '@/types/models';
 import { createId } from '@/utils/id';
 import { reminderBridge } from '@/native/reminderBridge';
 import { DefaultAlarmSettingsService } from './alarmSettingsService';
+import { reminderTriggerAt } from '@/utils/reminderTime';
 
 interface ReminderRow {
   id: string;
@@ -136,26 +137,32 @@ export class DefaultReminderService {
 
   /** Re-registers missing/failed active reminders and heals native registration after reboot, restore or permission grant. */
   async reconcile(now = Date.now()): Promise<ReminderReconcileResult> {
-    const rows = await this.driver.query<{ memo_id: string; scheduled_at: number; repeat_rule: string | null }>(
-      `SELECT m.id AS memo_id, m.scheduled_at, r.repeat_rule
+    const rows = await this.driver.query<{ memo_id: string; scheduled_at: number; remind_before_minutes: number; remind_after_minutes: number; repeat_rule: string | null }>(
+      `SELECT m.id AS memo_id, m.scheduled_at, m.remind_before_minutes, m.remind_after_minutes, r.repeat_rule
        FROM memo m LEFT JOIN reminder r ON r.memo_id = m.id
-       WHERE m.deleted_at IS NULL AND m.status = 'active' AND m.scheduled_at IS NOT NULL AND m.scheduled_at > ?
+       WHERE m.deleted_at IS NULL AND m.status = 'active' AND m.scheduled_at IS NOT NULL
          AND (r.id IS NULL OR r.status IN ('scheduled', 'failed'))`,
-      [now],
+      [],
     );
+    const candidates = rows
+      .map((row) => ({
+        ...row,
+        triggerAt: reminderTriggerAt(Number(row.scheduled_at), Number(row.remind_before_minutes ?? 0), Number(row.remind_after_minutes ?? 0)),
+      }))
+      .filter((row) => row.triggerAt > now);
     let synced = 0;
     let failed = 0;
     let message: string | null = null;
-    for (const row of rows) {
+    for (const row of candidates) {
       try {
-        await this.schedule(row.memo_id, Number(row.scheduled_at), row.repeat_rule);
+        await this.schedule(row.memo_id, row.triggerAt, row.repeat_rule);
         synced += 1;
       } catch (error) {
         failed += 1;
         message = error instanceof Error ? error.message : '部分提醒未能注册。';
       }
     }
-    return { total: rows.length, synced, failed, message };
+    return { total: candidates.length, synced, failed, message };
   }
 
   /** 保存全局闹钟设置后，把响铃次数/声音/震动重新写入现有未来闹钟。 */

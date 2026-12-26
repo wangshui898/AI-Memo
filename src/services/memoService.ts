@@ -19,6 +19,8 @@ interface MemoRow {
   category_id: string | null;
   scheduled_at: number | null;
   timezone: string | null;
+  remind_before_minutes: number;
+  remind_after_minutes: number;
   priority: MemoPriority;
   status: MemoStatus;
   source: 'manual' | 'ai';
@@ -47,6 +49,8 @@ function mapRow(row: MemoRow): Memo {
     categoryId: row.category_id,
     scheduledAt: row.scheduled_at,
     timezone: row.timezone,
+    remindBeforeMinutes: Number(row.remind_before_minutes ?? 0),
+    remindAfterMinutes: Number(row.remind_after_minutes ?? 0),
     priority: row.priority,
     status: row.status,
     source: row.source,
@@ -91,6 +95,9 @@ export class DefaultMemoService implements MemoService {
     if (input.scheduledAt !== undefined && input.scheduledAt !== null && !Number.isFinite(input.scheduledAt)) {
       throw new Error('计划时间无效。');
     }
+    const remindBeforeMinutes = input.remindBeforeMinutes ?? 0;
+    const remindAfterMinutes = input.remindAfterMinutes ?? 0;
+    this.validateReminderOffsets(remindBeforeMinutes, remindAfterMinutes);
     const now = Date.now();
     const memo: Memo = {
       id: createId(),
@@ -100,6 +107,8 @@ export class DefaultMemoService implements MemoService {
       categoryId: input.categoryId ?? null,
       scheduledAt: input.scheduledAt ?? null,
       timezone: input.timezone ?? null,
+      remindBeforeMinutes,
+      remindAfterMinutes,
       priority: input.priority ?? 'normal',
       status: 'active',
       source: input.source ?? 'manual',
@@ -112,9 +121,9 @@ export class DefaultMemoService implements MemoService {
     };
     await this.driver.execute(
       `INSERT INTO memo (
-        id, title, content, remarks, category_id, scheduled_at, timezone,
+        id, title, content, remarks, category_id, scheduled_at, timezone, remind_before_minutes, remind_after_minutes,
         priority, status, source, created_at, updated_at, completed_at, assistant_operation_id
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         memo.id,
         memo.title,
@@ -123,6 +132,8 @@ export class DefaultMemoService implements MemoService {
         memo.categoryId,
         memo.scheduledAt,
         memo.timezone,
+        memo.remindBeforeMinutes,
+        memo.remindAfterMinutes,
         memo.priority,
         memo.status,
         memo.source,
@@ -154,6 +165,9 @@ export class DefaultMemoService implements MemoService {
     if (patch.scheduledAt !== undefined && patch.scheduledAt !== null && !Number.isFinite(patch.scheduledAt)) {
       throw new Error('计划时间无效。');
     }
+    const remindBeforeMinutes = patch.remindBeforeMinutes !== undefined ? patch.remindBeforeMinutes : current.remindBeforeMinutes;
+    const remindAfterMinutes = patch.remindAfterMinutes !== undefined ? patch.remindAfterMinutes : current.remindAfterMinutes;
+    this.validateReminderOffsets(remindBeforeMinutes, remindAfterMinutes);
     const updated: Memo = {
       ...current,
       title,
@@ -162,12 +176,14 @@ export class DefaultMemoService implements MemoService {
       categoryId: patch.categoryId !== undefined ? patch.categoryId : current.categoryId,
       scheduledAt: patch.scheduledAt !== undefined ? patch.scheduledAt : current.scheduledAt,
       timezone: patch.timezone !== undefined ? patch.timezone : current.timezone,
+      remindBeforeMinutes,
+      remindAfterMinutes,
       priority: patch.priority ?? current.priority,
       updatedAt: Date.now(),
     };
     await this.driver.execute(
       `UPDATE memo SET title = ?, content = ?, remarks = ?, category_id = ?,
-        scheduled_at = ?, timezone = ?, priority = ?, updated_at = ? WHERE id = ?`,
+        scheduled_at = ?, timezone = ?, remind_before_minutes = ?, remind_after_minutes = ?, priority = ?, updated_at = ? WHERE id = ?`,
       [
         updated.title,
         updated.content,
@@ -175,6 +191,8 @@ export class DefaultMemoService implements MemoService {
         updated.categoryId,
         updated.scheduledAt,
         updated.timezone,
+        updated.remindBeforeMinutes,
+        updated.remindAfterMinutes,
         updated.priority,
         updated.updatedAt,
         id,
@@ -381,6 +399,8 @@ export class DefaultMemoService implements MemoService {
       category_id: memo.categoryId,
       scheduled_at: memo.scheduledAt,
       timezone: memo.timezone,
+      remind_before_minutes: memo.remindBeforeMinutes,
+      remind_after_minutes: memo.remindAfterMinutes,
       priority: memo.priority,
       status: memo.status,
       source: memo.source,
@@ -400,5 +420,14 @@ export class DefaultMemoService implements MemoService {
     if (Number(rows[0].enabled) !== 1) {
       throw new Error('所选分类已停用。');
     }
+  }
+
+  private validateReminderOffsets(before: number, after: number): void {
+    for (const value of [before, after]) {
+      if (!Number.isInteger(value) || value < 0 || value > 10080) {
+        throw new Error('提前或延后提醒时间必须是 0 到 10080 之间的整数分钟。');
+      }
+    }
+    if (before > 0 && after > 0) throw new Error('提前提醒和延后提醒不能同时设置。');
   }
 }
