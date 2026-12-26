@@ -59,6 +59,7 @@ export interface MemoService {
   findById(id: string): Promise<Memo | null>;
   list(options?: MemoListOptions): Promise<MemoListItem[]>;
   remove(id: string): Promise<boolean>;
+  purge(id: string): Promise<boolean>;
   complete(id: string): Promise<Memo | null>;
   reopen(id: string): Promise<Memo | null>;
   setStatus(id: string, status: MemoStatus): Promise<Memo | null>;

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useLongPressReorder } from '@/composables/useLongPressReorder';
 import CategoryNav from '@/components/CategoryNav.vue';
 import MemoCard from '@/components/MemoCard.vue';
@@ -19,6 +19,9 @@ const completingId = ref<string | null>(null);
 const alarmBusyId = ref<string | null>(null);
 const categoryBusyId = ref<string | null>(null);
 const currentTime = ref(Date.now());
+const batchMode = ref(false);
+const selectedIds = ref<string[]>([]);
+const bulkBusy = ref(false);
 let clockTimer: number | null = null;
 
 const visibleCategories = computed(() => {
@@ -42,7 +45,7 @@ const statCards = computed(() => [
 ]);
 
 const listTitle = computed(() => {
-  const labels: Record<string, string> = { pending: '全部', today: '今日待办', upcoming: '2 小时内即将提醒', overdue: '已过期', completed: '已完成' };
+  const labels: Record<string, string> = { pending: '全部', today: '今日待办', upcoming: '2 小时内即将提醒', overdue: '已过期', completed: '已完成', deleted: '已删除' };
   return labels[memoStore.smartFilter] ?? '全部';
 });
 
@@ -50,6 +53,22 @@ const emptyText = computed(() => {
   if (memoStore.search.trim()) return '没有找到匹配的备忘录，换个关键词试试。';
   if (appStore.categoryFilter !== 'all') return '这个分类下还没有备忘录。';
   return '还没有备忘录，点击右下角按钮记下第一件事。';
+});
+
+const allDeletedSelected = computed(() => memoStore.memos.length > 0 && memoStore.memos.every((memo) => selectedIds.value.includes(memo.id)));
+const canClearCurrentView = computed(() => {
+  if (memoStore.smartFilter === 'overdue') return memoStore.stats.overdue > 0;
+  if (memoStore.smartFilter === 'completed') return memoStore.stats.completed > 0;
+  return false;
+});
+
+watch(() => memoStore.smartFilter, (value) => {
+  if (value !== 'deleted' && batchMode.value) exitBatchMode();
+  if (value !== 'deleted') selectedIds.value = [];
+});
+watch(() => memoStore.memos.map((memo) => memo.id), (ids) => {
+  if (!batchMode.value) return;
+  selectedIds.value = selectedIds.value.filter((id) => ids.includes(id));
 });
 
 
@@ -70,6 +89,11 @@ async function deleteMemo(id: string) {
   if (!memo) return;
   if (!(await ui.confirm({ title: '删除备忘录', message: `确定删除“${memo.title}”吗？删除后无法恢复。`, confirmText: '删除', danger: true }))) return;
   await memoStore.deleteMemo(id);
+}
+
+function handleReorderPointerDown(event: PointerEvent, index: number) {
+  if (batchMode.value) return;
+  onPointerDown(event, index);
 }
 
 async function toggleComplete(id: string) {
@@ -104,6 +128,68 @@ async function setCategory(id: string, categoryId: string) {
   try { await memoStore.updateMemo(id, { categoryId }); }
   catch (cause) { memoStore.error = cause instanceof Error ? cause.message : '修改分类失败。'; }
   finally { categoryBusyId.value = null; }
+}
+
+async function clearCurrentView() {
+  if (bulkBusy.value || !canClearCurrentView.value) return;
+  const view = memoStore.smartFilter;
+  if (view !== 'overdue' && view !== 'completed') return;
+  const count = view === 'overdue' ? memoStore.stats.overdue : memoStore.stats.completed;
+  const label = view === 'overdue' ? '已过期' : '已完成';
+  if (!(await ui.confirm({
+    title: `清空${label}`,
+    message: `确定将${label}中的 ${count} 条备忘录全部移入已删除吗？之后可以在已删除中恢复或批量永久删除。`,
+    confirmText: '一键清空',
+    danger: true,
+  }))) return;
+  bulkBusy.value = true;
+  memoStore.error = null;
+  try { await memoStore.clearMemosInView(view); }
+  catch (cause) { memoStore.error = cause instanceof Error ? cause.message : '清空失败，请重试。'; }
+  finally { bulkBusy.value = false; }
+}
+
+function enterBatchMode() {
+  if (memoStore.smartFilter !== 'deleted' || bulkBusy.value) return;
+  batchMode.value = true;
+  selectedIds.value = [];
+}
+
+function exitBatchMode() {
+  batchMode.value = false;
+  selectedIds.value = [];
+}
+
+function toggleSelection(id: string) {
+  if (!batchMode.value) return;
+  selectedIds.value = selectedIds.value.includes(id)
+    ? selectedIds.value.filter((item) => item !== id)
+    : [...selectedIds.value, id];
+}
+
+function toggleSelectAll() {
+  selectedIds.value = allDeletedSelected.value ? [] : memoStore.memos.map((memo) => memo.id);
+}
+
+async function purgeSelected() {
+  const ids = [...selectedIds.value];
+  if (bulkBusy.value || !ids.length) return;
+  if (!(await ui.confirm({
+    title: '批量删除',
+    message: `将永久删除选中的 ${ids.length} 条备忘录，删除后无法恢复。`,
+    confirmText: '永久删除',
+    danger: true,
+  }))) return;
+  bulkBusy.value = true;
+  memoStore.error = null;
+  try {
+    await memoStore.purgeDeletedMemos(ids);
+    exitBatchMode();
+  } catch (cause) {
+    memoStore.error = cause instanceof Error ? cause.message : '批量删除失败，请重试。';
+  } finally {
+    bulkBusy.value = false;
+  }
 }
 
 function tickMemoClock() {
@@ -143,8 +229,43 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="list-heading">
-      <span>{{ listTitle }} · {{ memoStore.memos.length }} 条</span>
-      <span v-if="memoStore.loading" class="loading-text">同步中…</span>
+      <span class="heading-copy">{{ listTitle }} · {{ memoStore.memos.length }} 条<span v-if="memoStore.loading" class="loading-text">同步中…</span></span>
+
+      <button
+        v-if="canClearCurrentView"
+        type="button"
+        class="heading-action danger"
+        :disabled="bulkBusy"
+        @click="clearCurrentView"
+      >
+        {{ bulkBusy ? '处理中…' : '一键清空' }}
+      </button>
+
+      <div v-if="memoStore.smartFilter === 'deleted'" class="heading-actions">
+        <button
+          v-if="!batchMode"
+          type="button"
+          class="heading-action"
+          :disabled="bulkBusy || memoStore.memos.length === 0"
+          @click="enterBatchMode"
+        >
+          批量处理
+        </button>
+        <template v-else>
+          <button type="button" class="heading-action" :disabled="bulkBusy" @click="toggleSelectAll">
+            {{ allDeletedSelected ? '取消全选' : '全选' }}
+          </button>
+          <button
+            type="button"
+            class="heading-action danger"
+            :disabled="bulkBusy || selectedIds.length === 0"
+            @click="purgeSelected"
+          >
+            {{ bulkBusy ? '处理中…' : `删除（${selectedIds.length}）` }}
+          </button>
+          <button type="button" class="heading-action" :disabled="bulkBusy" @click="exitBatchMode">完成</button>
+        </template>
+      </div>
     </div>
 
     <div v-if="memoStore.memos.length > 0" ref="listRef" class="memo-list" @click.capture="onClickCapture">
@@ -157,6 +278,8 @@ onBeforeUnmount(() => {
         :completing="completingId === memo.id"
         :alarm-busy="alarmBusyId === memo.id"
         :category-busy="categoryBusyId === memo.id"
+        :selectable="batchMode && memo.deletedAt !== null"
+        :selected="selectedIds.includes(memo.id)"
         :class="{ dragging: draggingIndex === index, 'drop-target': dropIndex === index && draggingIndex !== null && dropIndex !== draggingIndex }"
         :style="draggingIndex === index ? { transform: `translateY(${dragOffsetY}px) scale(1.015)` } : undefined"
         @toggle-pin="memoStore.togglePin"
@@ -165,7 +288,8 @@ onBeforeUnmount(() => {
         @set-category="setCategory"
         @restore="memoStore.restoreMemo"
         @delete="deleteMemo"
-        @pointerdown="onPointerDown($event, index)"
+        @select="toggleSelection"
+        @pointerdown="handleReorderPointerDown($event, index)"
         @pointermove="onPointerMove"
         @pointerup="onPointerUp"
         @pointercancel="onPointerCancel"
@@ -203,7 +327,13 @@ onBeforeUnmount(() => {
 .tone-brown .stat-value { color: #a9825d; }
 .tone-gray .stat-value { color: #94a0ac; }
 .tone-red .stat-value { color: #d9534f; }
-.list-heading { display: flex; justify-content: space-between; margin: 0 4px 9px; color: var(--color-muted); font-size: 12px; font-weight: 500; }
+.list-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; min-height: 30px; margin: 0 4px 9px; color: var(--color-muted); font-size: 12px; font-weight: 500; }
+.heading-copy { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.heading-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-left: auto; }
+.heading-action { display: inline-flex; align-items: center; justify-content: center; min-height: 28px; padding: 0 11px; border: 1px solid var(--glass-border); border-radius: 999px; background: var(--glass-bg); color: var(--color-ink); font: inherit; font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer; transition: transform .15s ease, background .15s ease, opacity .15s ease; }
+.heading-action.danger { border-color: rgba(217, 83, 79, .26); background: var(--danger-surface); color: var(--danger); }
+.heading-action:active:not(:disabled) { transform: scale(.95); }
+.heading-action:disabled { opacity: .45; cursor: default; }
 .loading-text { color: var(--accent); }
 .memo-list { display: flex; flex-direction: column; gap: 11px; }
 .empty-state { padding: 36px 20px; border-radius: 24px; color: var(--color-muted); text-align: center; }

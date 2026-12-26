@@ -5,7 +5,7 @@ import type { Category } from '@/types/models';
 import { formatCreatedAt, formatDateTime, priorityLabel } from '@/utils/format';
 import { memoTimeState, memoTimeUrgency } from '@/utils/memoTimeState';
 
-const props = defineProps<{ memo: MemoListItem; categories: Category[]; now?: number; completing?: boolean; alarmBusy?: boolean; categoryBusy?: boolean }>();
+const props = defineProps<{ memo: MemoListItem; categories: Category[]; now?: number; completing?: boolean; alarmBusy?: boolean; categoryBusy?: boolean; selectable?: boolean; selected?: boolean }>();
 const emit = defineEmits<{
   (event: 'toggle-pin', id: string): void;
   (event: 'toggle-complete', id: string): void;
@@ -13,6 +13,7 @@ const emit = defineEmits<{
   (event: 'set-category', id: string, categoryId: string): void;
   (event: 'delete', id: string): void;
   (event: 'restore', id: string): void;
+  (event: 'select', id: string): void;
 }>();
 
 const timeState = computed(() => memoTimeState(props.memo.status, props.memo.scheduledAt, props.now ?? Date.now()));
@@ -29,6 +30,20 @@ const categoryMenuOpen = ref(false);
 function chooseCategory(categoryId: string) {
   categoryMenuOpen.value = false;
   emit('set-category', props.memo.id, categoryId);
+}
+
+function onRootClick(event: MouseEvent) {
+  if (!props.selectable) return;
+  event.preventDefault();
+  event.stopPropagation();
+  emit('select', props.memo.id);
+}
+
+function onRootKeydown(event: KeyboardEvent) {
+  if (!props.selectable || event.key !== ' ') return;
+  event.preventDefault();
+  event.stopPropagation();
+  emit('select', props.memo.id);
 }
 
 const statusText = computed(() => {
@@ -50,18 +65,26 @@ const statusText = computed(() => {
     :to="{ name: 'memo-detail', params: { id: memo.id } }"
     draggable="false"
     class="memo-card"
-    :class="{ completed: memo.status === 'completed', deleted: memo.deletedAt !== null, upcoming, 'pulse-slow': slowPulse, 'pulse-fast': fastPulse, imminent, 'due-now': dueNow, overdue, pinned: memo.pinnedAt !== null, 'category-open': categoryMenuOpen }"
+    :class="{ completed: memo.status === 'completed', deleted: memo.deletedAt !== null, selectable: props.selectable, selected: props.selected, upcoming, 'pulse-slow': slowPulse, 'pulse-fast': fastPulse, imminent, 'due-now': dueNow, overdue, pinned: memo.pinnedAt !== null, 'category-open': categoryMenuOpen }"
+    :role="props.selectable ? 'checkbox' : undefined"
+    :aria-checked="props.selectable ? Boolean(props.selected) : undefined"
+    :aria-label="props.selectable ? `${props.selected ? '取消选择' : '选择'}备忘录：${memo.title}` : undefined"
     @dragstart.prevent
+    @click.capture="onRootClick"
+    @keydown="onRootKeydown"
   >
     <div class="memo-card-top">
-      <h3 class="memo-title">{{ memo.title }}</h3>
+      <div class="card-title-wrap">
+        <span v-if="props.selectable" class="select-check" :class="{ active: props.selected }" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12 4 4 10-10" /></svg></span>
+        <h3 class="memo-title">{{ memo.title }}</h3>
+      </div>
       <div class="card-tools">
-        <span class="reorder-handle" data-reorder-handle draggable="false" aria-hidden="true" title="长按拖动排序" @dragstart.prevent @contextmenu.prevent @click.prevent.stop>
+        <span v-if="!props.selectable" class="reorder-handle" data-reorder-handle draggable="false" aria-hidden="true" title="长按拖动排序" @dragstart.prevent @contextmenu.prevent @click.prevent.stop>
           <svg viewBox="0 0 24 24"><circle cx="9" cy="7" r="1.5" /><circle cx="15" cy="7" r="1.5" /><circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="12" r="1.5" /><circle cx="9" cy="17" r="1.5" /><circle cx="15" cy="17" r="1.5" /></svg>
         </span>
-        <button v-if="memo.deletedAt" type="button" class="pin-button restore" aria-label="恢复备忘录" @click.prevent.stop="emit('restore', memo.id)">恢复</button>
-        <button v-else-if="memo.status === 'completed'" type="button" class="pin-button reopen" :disabled="props.completing" :aria-label="props.completing ? '正在重启备忘录' : '重启并重新打开备忘录'" @pointerdown.stop @click.prevent.stop="emit('toggle-complete', memo.id)">{{ props.completing ? '重启中…' : '重启' }}</button>
-        <button v-else type="button" class="pin-button" :class="{ active: memo.pinnedAt !== null }" :aria-label="memo.pinnedAt !== null ? '取消置顶' : '置顶'" @click.prevent.stop="emit('toggle-pin', memo.id)">
+        <button v-if="!props.selectable && memo.deletedAt" type="button" class="pin-button restore" aria-label="恢复备忘录" @click.prevent.stop="emit('restore', memo.id)">恢复</button>
+        <button v-else-if="!props.selectable && memo.status === 'completed'" type="button" class="pin-button reopen" :disabled="props.completing" :aria-label="props.completing ? '正在重启备忘录' : '重启并重新打开备忘录'" @pointerdown.stop @click.prevent.stop="emit('toggle-complete', memo.id)">{{ props.completing ? '重启中…' : '重启' }}</button>
+        <button v-else-if="!props.selectable" type="button" class="pin-button" :class="{ active: memo.pinnedAt !== null }" :aria-label="memo.pinnedAt !== null ? '取消置顶' : '置顶'" @click.prevent.stop="emit('toggle-pin', memo.id)">
           {{ memo.pinnedAt !== null ? '已置顶' : '置顶' }}
         </button>
         <span class="status-badge" :class="{ done: memo.status === 'completed', deleted: memo.deletedAt !== null, hot: upcoming || dueNow, brown: overdue }">{{ statusText }}</span>
@@ -72,7 +95,7 @@ const statusText = computed(() => {
 
     <div class="memo-meta">
       <span v-if="memo.categoryName" class="category-tag"><span :style="{ color: memo.categoryColor || undefined }">{{ memo.categoryIcon }}</span>{{ memo.categoryName }}</span>
-      <div v-else class="category-picker">
+      <div v-else-if="!props.selectable" class="category-picker">
         <button type="button" class="category-tag muted category-trigger" :disabled="props.categoryBusy" :aria-expanded="categoryMenuOpen" aria-haspopup="listbox" aria-label="选择备忘录分类" @pointerdown.stop @click.prevent.stop="categoryMenuOpen = !categoryMenuOpen">
           <span>{{ props.categoryBusy ? '保存中…' : '未分类' }}</span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
@@ -89,6 +112,7 @@ const statusText = computed(() => {
           </div>
         </Transition>
       </div>
+      <span v-else class="category-tag muted">未分类</span>
       <span v-if="memo.reminderStatus === 'scheduled' && memo.remindBeforeMinutes > 0" class="meta-item reminder-lead">提前 {{ memo.remindBeforeMinutes }} 分钟提醒</span>
       <span v-if="memo.reminderStatus === 'scheduled' && memo.remindAfterMinutes > 0" class="meta-item reminder-lead">延后 {{ memo.remindAfterMinutes }} 分钟提醒</span>
       <span v-if="memo.scheduledAt" class="meta-item">计划 {{ formatDateTime(memo.scheduledAt) }}</span>
@@ -97,7 +121,7 @@ const statusText = computed(() => {
     </div>
 
     <button
-      v-if="!memo.deletedAt"
+      v-if="!props.selectable && !memo.deletedAt"
       type="button"
       class="complete-button"
       :class="{ completed: memo.status === 'completed' }"
@@ -111,7 +135,7 @@ const statusText = computed(() => {
       {{ props.completing ? (memo.status === 'completed' ? '重启中…' : '完成中…') : (memo.status === 'completed' ? '重启' : '完成') }}
     </button>
     <button
-      v-if="!memo.deletedAt && memo.status === 'active'"
+      v-if="!props.selectable && !memo.deletedAt && memo.status === 'active'"
       type="button"
       class="alarm-button"
       :class="{ active: alarmOn }"
@@ -124,7 +148,7 @@ const statusText = computed(() => {
     >
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3l4-3.5v12l-4-3.5H4z" /><path v-if="alarmOn" d="M14.8 9.2a4.4 4.4 0 0 1 0 5.6M17.4 6.8a7.7 7.7 0 0 1 0 10.4" /><path v-else d="m15 9 5.2 6M20.2 9 15 15" /></svg>
     </button>
-    <button v-if="!memo.deletedAt" type="button" class="delete-button" aria-label="删除备忘录" @pointerdown.stop @click.prevent.stop="emit('delete', memo.id)">
+    <button v-if="!props.selectable && !memo.deletedAt" type="button" class="delete-button" aria-label="删除备忘录" @pointerdown.stop @click.prevent.stop="emit('delete', memo.id)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M7 7l.8 12.5h8.4L17 7M10 10.5v6M14 10.5v6" /></svg>
     </button>
   </RouterLink>
@@ -149,6 +173,8 @@ const statusText = computed(() => {
 .memo-card.drop-target:not(.dragging) { border-color: rgba(79, 110, 247, .48) !important; box-shadow: 0 0 0 2px rgba(79, 110, 247, .12), var(--glass-shadow); }
 .memo-card.completed { opacity: .72; }
 .memo-card.pinned { border-color: rgba(79,140,255,.35) !important; }
+.memo-card.selectable { cursor: pointer; }
+.memo-card.selected { border-color: rgba(79, 110, 247, .62) !important; box-shadow: 0 0 0 2px rgba(79, 110, 247, .16), var(--glass-shadow); }
 .memo-card.upcoming, .memo-card.due-now { isolation: isolate; background: var(--upcoming-surface) !important; border-color: var(--upcoming-border) !important; }
 .memo-card.upcoming::after { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: radial-gradient(circle at 18% 22%, rgba(255, 72, 90, .9), rgba(216, 48, 68, .62) 58%, rgba(190, 38, 58, .45)); content: ""; opacity: .06; pointer-events: none; }
 .memo-card.pulse-slow { --urgency-pulse-duration: 2s; animation: upcomingPulse var(--urgency-pulse-duration) ease-in-out infinite; }
@@ -169,6 +195,10 @@ const statusText = computed(() => {
   50% { opacity: .38; }
 }
 .memo-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.card-title-wrap { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+.select-check { display: grid; place-items: center; flex: 0 0 auto; width: 21px; height: 21px; border: 1.5px solid rgba(100, 116, 139, .42); border-radius: 7px; background: var(--control-bg); color: transparent; transition: background .15s ease, border-color .15s ease, color .15s ease; }
+.select-check.active { border-color: var(--accent); background: var(--accent); color: #fff; }
+.select-check svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
 .card-tools { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
 .pin-button { border: 1px solid var(--glass-border); border-radius: 999px; padding: 3px 9px; background: var(--control-bg); color: var(--color-muted); font-size: 11px; font-weight: 500; cursor: pointer; transition: transform .15s ease, background .15s ease; }
 .pin-button:active { transform: scale(.94); }

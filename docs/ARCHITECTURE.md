@@ -63,6 +63,7 @@ Capacitor 桥接  Local Notifications / Exact Alarm / BootReceiver
 12. 备忘录主页的 `smartFilter` 是临时视图，默认 `pending` 在标题显示“全部”。`resetSmartFilter(reload)` 统一负责恢复默认：`MemoHomeView` 挂载时先无刷新重置再初始化，`BottomNav` 每次点击“备忘录”（包括已在该页再次点击）都重置并在已初始化时重新拉取列表；其他页通过底部导航或返回进入主页同样得到“全部”，不能沿用上次统计筛选。详情页分类选择复用 `MemoStore.updateMemo` 并更新本地详情快照，返回列表使用显式按钮和标题栏返回箭头两条路径。
 13. APP 图标默认值为 `brain`“思维清单”：`DEFAULT_APP_ICON_STYLE`、`iconBridge` 无存储兜底、`DynamicIconPlugin` fallback、Manifest 的启用别名与 Application 图标保持一致。`iconBridge.syncNative()` 启动时把当前显式选择同步给原生；旧用户 localStorage 无选择时迁移为思维清单，已明确选择 default/glow 的不覆盖。三个启动别名仍互斥启用，桌面切换不结束主进程。
 14. 分类自定义 Emoji 属于 UI 收藏而非分类记录：`CATEGORY_CUSTOM_ICONS_SETTING_KEY = category.custom_icons.v1` 存于 `app_settings` 并随备份迁移。输入按 grapheme 校验为单个 emoji（支持变体、国旗、肤色、ZWJ），过滤预设重复/非法值并限制 36 个；新增项一律 prepend 到最前，删除仅移出收藏。分类已保存的 icon 字符串不因移除收藏而改写。倒计时卡片按 `memoTimeUrgency` 分级：>2h normal、≤2h two-hour（2s 呼吸）、≤1h one-hour（1s 呼吸）、≤30m imminent（深红常亮）、当分钟 due（常亮）、满 60s overdue。
+15. 备忘录清理分两级：已过期/已完成视图的“一键清空”调用 `MemoStore.clearMemosInView(view)`，按整个 smart view 读取全部记录后逐条软删除到回收站并取消原生提醒，不受当前搜索与分类筛选影响；已完成记录保留原 `status='completed'`，恢复后回到已完成。回收站的“批量处理”只在已删除视图启用，卡片切换为选择态并禁用详情跳转、分类下拉、底部操作和长按排序；“全选”只作用于当前可见回收站列表，“删除（N）”经二次确认后调用 `purgeDeletedMemos(ids)`，仅对 `deleted_at IS NOT NULL` 的行执行永久删除，先尽力取消可能残留的原生提醒，再由 SQLite 外键级联清理 `reminder`/分类建议。普通与已完成但未删除的记录不能被永久删除，真实触发历史 `reminder_fires` 和操作日志仍保留。
 
 ## 3. 目标目录
 

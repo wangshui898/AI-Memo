@@ -295,6 +295,12 @@ export class DefaultMemoService implements MemoService {
     return this.findById(id);
   }
 
+  /** 仅永久删除已在回收站的备忘录；正常/已完成事项必须先软删除。 */
+  async purge(id: string): Promise<boolean> {
+    const result = await this.driver.execute('DELETE FROM memo WHERE id = ? AND deleted_at IS NOT NULL', [id]);
+    return (result.changes ?? 0) > 0;
+  }
+
   async complete(id: string): Promise<Memo | null> {
     return this.setStatus(id, 'completed');
   }

@@ -167,6 +167,42 @@ export const useMemoStore = defineStore('memo', {
       await this.refreshAll();
       return removed;
     },
+    async softDeleteMemos(ids: string[]): Promise<number> {
+      const registry = getServiceRegistry();
+      let removedCount = 0;
+      try {
+        for (const id of [...new Set(ids)]) {
+          const removed = await registry.memo.remove(id);
+          if (!removed) continue;
+          removedCount += 1;
+          try { await registry.reminder.cancelByMemoId(id); } catch { /* soft deletion stays valid even if a native alarm cannot be cancelled */ }
+        }
+      } finally {
+        await this.refreshAll();
+      }
+      return removedCount;
+    },
+    /** 清空整个“已过期”或“已完成”分类，不受当前搜索词与分类筛选影响。 */
+    async clearMemosInView(view: 'overdue' | 'completed'): Promise<number> {
+      const rows = await getServiceRegistry().memo.list({ smartView: view });
+      return this.softDeleteMemos(rows.map((row) => row.id));
+    },
+    async purgeDeletedMemos(ids: string[]): Promise<number> {
+      const registry = getServiceRegistry();
+      let purgedCount = 0;
+      try {
+        for (const id of [...new Set(ids)]) {
+          const memo = await registry.memo.findById(id);
+          if (!memo?.deletedAt) continue;
+          // 永久删除会级联移除 reminder，先尽力撤销可能残留的原生闹钟。
+          try { await registry.reminder.cancelByMemoId(id); } catch { /* 原生任务不可撤销时仍以数据库清理为准 */ }
+          if (await registry.memo.purge(id)) purgedCount += 1;
+        }
+      } finally {
+        await this.refreshAll();
+      }
+      return purgedCount;
+    },
     async completeMemo(id: string): Promise<Memo | null> {
       const memo = await getServiceRegistry().memo.complete(id);
       if (memo) {

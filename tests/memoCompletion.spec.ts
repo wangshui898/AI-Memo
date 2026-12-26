@@ -94,4 +94,63 @@ describe('memo card completion state', () => {
     expect(store.memos.find((item) => item.id === memo.id)?.reminderStatus).toBe('cancelled');
     expect((await services.reminder.list()).map((item) => item.memoId)).not.toContain(memo.id);
   });
+
+  it('moves all visible overdue and completed memos into deleted and cancels their alarms', async () => {
+    const now = Date.now();
+    const overdueAlarm = await services.memo.create({ title: '过期带闹钟', scheduledAt: now - 120_000 });
+    const overduePlain = await services.memo.create({ title: '过期无闹钟', scheduledAt: now - 180_000 });
+    const completed = await services.memo.create({ title: '已经完成' });
+    await services.reminder.schedule(overdueAlarm.id, now + 3_600_000);
+    await services.memo.complete(completed.id);
+    setActivePinia(createPinia());
+    const store = useMemoStore();
+    await store.initialize();
+
+    await store.setSmartFilter('overdue');
+    expect(new Set(store.memos.map((item) => item.id))).toEqual(new Set([overdueAlarm.id, overduePlain.id]));
+    // 一键清空针对整个视图，不因搜索只命中一条而留下一部分过期事项。
+    await store.setSearch('带闹钟');
+    expect(store.memos.map((item) => item.id)).toEqual([overdueAlarm.id]);
+    expect(await store.clearMemosInView('overdue')).toBe(2);
+    expect(store.memos).toHaveLength(0);
+    expect(store.stats).toMatchObject({ overdue: 0, completed: 1, deleted: 2 });
+    expect((await services.memo.findById(overdueAlarm.id))?.deletedAt).not.toBeNull();
+    expect((await services.reminder.findByMemoId(overdueAlarm.id))?.status).toBe('cancelled');
+
+    await store.setSearch('');
+    await store.setSmartFilter('completed');
+    expect(store.memos.map((item) => item.id)).toEqual([completed.id]);
+    await store.setSearch('没有匹配');
+    expect(store.memos).toHaveLength(0);
+    expect(await store.clearMemosInView('completed')).toBe(1);
+    expect(store.stats).toMatchObject({ completed: 0, deleted: 3 });
+
+    await store.setSearch('');
+    await store.setSmartFilter('deleted');
+    expect(new Set(store.memos.map((item) => item.id))).toEqual(new Set([overdueAlarm.id, overduePlain.id, completed.id]));
+    const restored = await store.restoreMemo(completed.id);
+    expect(restored).toMatchObject({ id: completed.id, status: 'completed', deletedAt: null });
+  });
+
+  it('permanently purges only deleted memos during batch processing and leaves active memos and alarms intact', async () => {
+    const future = Date.now() + 3_600_000;
+    const trashed = await services.memo.create({ title: '回收站待清理', scheduledAt: future });
+    const active = await services.memo.create({ title: '正常备忘录', scheduledAt: future });
+    await services.reminder.schedule(trashed.id, future);
+    await services.reminder.schedule(active.id, future);
+    await services.memo.remove(trashed.id);
+    setActivePinia(createPinia());
+    const store = useMemoStore();
+    await store.initialize();
+    await store.setSmartFilter('deleted');
+    expect(store.memos.map((item) => item.id)).toEqual([trashed.id]);
+
+    expect(await store.purgeDeletedMemos([trashed.id, active.id, 'missing-id'])).toBe(1);
+    expect(await services.memo.findById(trashed.id)).toBeNull();
+    expect(await services.reminder.findByMemoId(trashed.id)).toBeNull();
+    expect(await services.memo.findById(active.id)).toMatchObject({ id: active.id, deletedAt: null });
+    expect((await services.reminder.findByMemoId(active.id))?.status).toBe('scheduled');
+    expect(store.memos).toHaveLength(0);
+    expect(store.stats).toMatchObject({ allPending: 1, deleted: 0 });
+  });
 });
