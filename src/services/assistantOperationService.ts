@@ -5,6 +5,7 @@ import type { AssistantTarget } from '@/ai/assistantProtocol';
 import type { DefaultClassificationService } from './classificationService';
 import type { DefaultMemoService } from './memoService';
 import type { DefaultQuickNoteService } from './quickNoteService';
+import type { DefaultReminderService } from './reminderService';
 
 export type AssistantOperationStatus = 'planned' | 'awaiting_input' | 'succeeded' | 'failed' | 'cancelled';
 export type AssistantTargetType = 'memo' | 'note';
@@ -31,6 +32,8 @@ export interface AssistantOperationResult {
   targetType: AssistantTargetType | null;
   targetId: string | null;
   duplicate?: boolean;
+  reminderScheduled?: boolean;
+  reminderWarning?: string | null;
 }
 
 export interface OperationCandidate {
@@ -174,6 +177,7 @@ export class AssistantOperationService {
     private readonly driver: SqliteDriver,
     private readonly memos: DefaultMemoService,
     private readonly notes: DefaultQuickNoteService,
+    private readonly reminders: DefaultReminderService,
     private readonly classification?: DefaultClassificationService,
   ) {}
 
@@ -263,16 +267,18 @@ export class AssistantOperationService {
     );
     if (existing[0]) {
       if (existing[0].deleted_at !== null) throw new Error('该操作对应的备忘录已被删除，不能重复确认成功。');
-      const result = this.memoCreatedResult(existing[0].title, existing[0].scheduled_at, existing[0].id, false);
+      const reminder = await this.reminders.findByMemoId(existing[0].id);
+      const result = this.memoCreatedResult(existing[0].title, existing[0].scheduled_at, existing[0].id, false, reminder?.status === 'scheduled', reminder?.status === 'scheduled' ? null : '提醒尚未成功注册');
       await this.markSucceeded(operationId, result);
       return result;
     }
     const duplicate = await this.driver.query<{ id: string; title: string; scheduled_at: number }>(
-      'SELECT id, title, scheduled_at FROM memo WHERE deleted_at IS NULL AND title = ? AND scheduled_at = ? ORDER BY created_at ASC LIMIT 1',
+      "SELECT id, title, scheduled_at FROM memo WHERE deleted_at IS NULL AND status = 'active' AND title = ? AND scheduled_at = ? ORDER BY created_at ASC LIMIT 1",
       [draft.title, draft.scheduledAt],
     );
     if (duplicate[0]) {
-      const result = this.memoCreatedResult(duplicate[0].title, duplicate[0].scheduled_at, duplicate[0].id, true);
+      const reminderState = await this.scheduleVerifiedReminder(duplicate[0].id, duplicate[0].scheduled_at);
+      const result = this.memoCreatedResult(duplicate[0].title, duplicate[0].scheduled_at, duplicate[0].id, true, reminderState.scheduled, reminderState.warning);
       await this.markSucceeded(operationId, result);
       return result;
     }
@@ -298,18 +304,35 @@ export class AssistantOperationService {
         // Classification is an optional follow-up; a suggestion failure never changes the verified memo result.
       }
     }
-    const result = this.memoCreatedResult(verified.title, draft.scheduledAt, verified.id, false);
+    const reminderState = await this.scheduleVerifiedReminder(verified.id, draft.scheduledAt);
+    const result = this.memoCreatedResult(verified.title, draft.scheduledAt, verified.id, false, reminderState.scheduled, reminderState.warning);
     await this.markSucceeded(operationId, result);
     return result;
   }
 
-  private memoCreatedResult(title: string, scheduledAt: number, id: string, duplicate: boolean): AssistantOperationResult {
+  private async scheduleVerifiedReminder(memoId: string, scheduledAt: number): Promise<{ scheduled: boolean; warning: string | null }> {
+    try {
+      const reminder = await this.reminders.schedule(memoId, scheduledAt, null);
+      const verified = await this.reminders.findByMemoId(memoId);
+      if (reminder.status !== 'scheduled' || verified?.status !== 'scheduled') {
+        return { scheduled: false, warning: '提醒未成功注册，请检查通知和精确闹钟权限' };
+      }
+      return { scheduled: true, warning: null };
+    } catch (error) {
+      return { scheduled: false, warning: error instanceof Error ? error.message : '提醒未成功注册，请检查通知和精确闹钟权限' };
+    }
+  }
+
+  private memoCreatedResult(title: string, scheduledAt: number, id: string, duplicate: boolean, reminderScheduled: boolean, reminderWarning: string | null): AssistantOperationResult {
     const prefix = duplicate ? '已有一条相同安排，没有重复添加：' : '已添加到备忘录：';
+    const reminderText = reminderScheduled ? '，提醒已开启。' : `；${reminderWarning ?? '提醒未成功注册'}。`;
     return {
-      summary: `${prefix}${formatDateTime(scheduledAt)} · ${title}`,
+      summary: `${prefix}${formatDateTime(scheduledAt)} · ${title}${reminderText}`,
       targetType: 'memo',
       targetId: id,
       duplicate,
+      reminderScheduled,
+      reminderWarning,
     };
   }
 
@@ -348,6 +371,7 @@ export class AssistantOperationService {
       const memo = await this.memos.findById(candidate.id);
       if (!memo) throw new Error('要删除的备忘录不存在。');
       if (memo.deletedAt === null) {
+        try { await this.reminders.cancelByMemoId(candidate.id); } catch { /* deletion remains verified even if the OS no longer has the alarm */ }
         const removed = await this.memos.remove(candidate.id);
         if (!removed) throw new Error('删除备忘录没有产生有效变更。');
       }

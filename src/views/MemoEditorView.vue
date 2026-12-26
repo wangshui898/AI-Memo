@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { getServiceRegistry } from '@/services/runtime';
 import { useMemoStore } from '@/stores/memo';
@@ -46,6 +46,10 @@ const categoryOptions = computed(() => {
   return options;
 });
 
+watch(() => form.scheduledAt, (value) => {
+  if (!isEdit.value) form.reminderEnabled = Boolean(value);
+});
+
 async function handleVoice(transcript: string) {
   voiceProcessing.value = true;
   voiceStatus.value = 'AI 正在分析你的语音内容…';
@@ -59,7 +63,7 @@ async function handleVoice(transcript: string) {
     form.categoryId = draft.categoryId ?? '';
     form.scheduledAt = toDateTimeLocal(draft.scheduledAt);
     form.priority = draft.priority;
-    form.reminderEnabled = draft.reminderEnabled && Boolean(draft.scheduledAt);
+    form.reminderEnabled = Boolean(draft.scheduledAt);
     form.repeatRule = draft.repeatRule ?? 'none';
     voiceStatus.value = draft.warning || 'AI 已根据语音填好表单，你可以继续修改，然后滑动保存。';
   } catch (cause) {
@@ -89,7 +93,7 @@ async function persistVoiceConversation(memoIdValue: string, memoTitle: string, 
     promptVersionSnapshot: null,
   });
   await services.conversations.append(conversation.id, { role: 'user', content: draft.transcript });
-  const summary = `已根据语音整理并保存备忘录「${memoTitle}」。\n标题：${draft.title}\n内容：${draft.content || '无'}\n分类：${memoStore.categories.find((item) => item.id === draft.categoryId)?.name ?? '未分类'}\n计划时间：${draft.scheduledAt ? toDateTimeLocal(draft.scheduledAt).replace('T', ' ') : '未设置'}\n优先级：${draft.priority}\n提醒：${draft.reminderEnabled ? '开启' : '关闭'}`;
+  const summary = `已根据语音整理并保存备忘录「${memoTitle}」。\n标题：${draft.title}\n内容：${draft.content || '无'}\n分类：${memoStore.categories.find((item) => item.id === draft.categoryId)?.name ?? '未分类'}\n计划时间：${draft.scheduledAt ? toDateTimeLocal(draft.scheduledAt).replace('T', ' ') : '未设置'}\n优先级：${draft.priority}\n提醒：${form.reminderEnabled ? '开启' : '关闭'}`;
   await services.conversations.append(conversation.id, { role: 'assistant', content: summary });
   const assistant = useAssistantStore();
   assistant.messages = [
@@ -112,6 +116,7 @@ async function save() {
     return;
   }
   saving.value = true;
+  let reminderWarning = '';
   try {
     const scheduledAt = fromDateTimeLocal(form.scheduledAt);
     const timezone = scheduledAt ? resolveTimezone() : null;
@@ -132,14 +137,18 @@ async function save() {
       return;
     }
     if (form.reminderEnabled && saved.scheduledAt) {
-      await getServiceRegistry().reminder.schedule(saved.id, saved.scheduledAt, form.repeatRule === 'none' ? null : form.repeatRule);
+      try {
+        await getServiceRegistry().reminder.schedule(saved.id, saved.scheduledAt, form.repeatRule === 'none' ? null : form.repeatRule);
+      } catch (cause) {
+        reminderWarning = cause instanceof Error ? cause.message : '提醒未成功注册，请检查通知和精确闹钟权限。';
+      }
     } else {
-      await getServiceRegistry().reminder.cancelByMemoId(saved.id);
+      try { await getServiceRegistry().reminder.cancelByMemoId(saved.id); } catch { /* a missing native task must not undo a saved memo */ }
     }
     if (!isEdit.value && voiceDraft.value) {
       await persistVoiceConversation(saved.id, saved.title, voiceDraft.value);
     }
-    await router.replace({ name: 'memo-detail', params: { id: saved.id } });
+    await router.replace({ name: 'memo-detail', params: { id: saved.id }, query: reminderWarning ? { reminderWarning } : {} });
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '保存失败，请重试。';
   } finally {

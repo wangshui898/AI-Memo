@@ -256,8 +256,7 @@ export class ChatService {
           timezone: parsed.timezone,
           priority: args.priority ?? 'normal',
         });
-        const reminderNote = explicitReminderLanguage && !result.duplicate ? ' 已保存计划时间；AI 暂未开启原生提醒，请在备忘录中手动打开提醒开关。' : '';
-        return this.reply(`${result.summary}${reminderNote}`, operationId);
+        return this.reply(result.summary, operationId);
       } catch (error) {
         return this.fail(operations, operationId, error);
       }

@@ -58,7 +58,7 @@ export class DefaultOperationService {
     const minutes = await this.settings.getNumber('operation.undo_window_minutes', 5);
     const windowStart = now - minutes * 60_000;
     const rows = await this.driver.query<OperationRow>(
-      'SELECT * FROM operation_logs WHERE can_undo = 1 AND is_undone = 0 AND created_at >= ? ORDER BY created_at DESC, id DESC LIMIT 1',
+      'SELECT * FROM operation_logs WHERE can_undo = 1 AND is_undone = 0 AND created_at >= ? ORDER BY created_at DESC, rowid DESC LIMIT 1',
       [windowStart],
     );
     return rows[0] ?? null;

@@ -21,7 +21,7 @@
 
 TypeScript 7.1.2 与当前稳定版 `vue-tsc@3.4.4` 不兼容（后者尝试加载 TypeScript 已不再导出的 `./lib/tsc`），因此当前采用 Vue 工具链可用的最新稳定版本 TypeScript 6.0.3，并移除 TS6 已弃用的 `baseUrl`、改用显式 Node 类型与相对路径映射。后续只有在 Vue 官方类型工具发布兼容版本后才升级 TypeScript 7。
 
-Android 9 原生基线：Gradle Wrapper 9.8.2、Android Gradle Plugin 9.4.1、Google Services 4.5.0，minSdk 26、compile/target SDK 37。AGP 9 内置 Kotlin 支持；应用无 Cordova 插件，构建不引入 Cordova 兼容模块。生成文件 `capacitor.build.gradle` 的 Java 字节码目标仍由 Capacitor 9 设为 Java 21，云端使用 JDK 25 运行 Gradle 并编译该目标。Release 启用官方模板的 R8 压缩优化与 EdgeToEdge。V4.3 原文中的 Node 20 / JDK 21 / SDK 35 属于立项基线，以用户 2026-12-26 最新升级指示和本节为准。
+Android 9 原生基线：Gradle Wrapper 9.8.2、Android Gradle Plugin 9.4.1、Google Services 4.5.0，minSdk 26、compile/target SDK 37。SDK Manager 的 API 37 平台包精确名称为 `platforms;android-37.0`，Build Tools 为 `build-tools;37.0.0`。AGP 9 内置 Kotlin 支持；应用无 Cordova 插件，构建不引入 Cordova 兼容模块。生成文件 `capacitor.build.gradle` 的 Java 字节码目标仍由 Capacitor 9 设为 Java 21，云端使用 JDK 25 运行 Gradle 并编译该目标。Release 启用官方模板的 R8 压缩优化与 EdgeToEdge。V4.3 原文中的 Node 20 / JDK 21 / SDK 35 属于立项基线，以用户 2026-12-26 最新升级指示和本节为准。
 
 ## 2. 分层与依赖方向
 
@@ -151,16 +151,17 @@ V4.3 第 10 节定义 12 张核心表：
 - **幂等与校验**：`operationId` 由 APP 生成并唯一索引写入业务记录；同一操作重试返回已存在目标；相同有效标题+计划时间的备忘录或相同标题+内容的便签不重复插入；创建/删除后回读字段并核对 `deleted_at`。
 - **提示词单一来源**：`buildAssistantSystemPrompt` 固定组装 APP 只读操作协议、唯一可编辑的助手个性提示词、当前时间/时区/分类和待补充上下文。配置页的只读预览与草稿实时一致，不再存在编辑框与高级预览两套口径。
 - **时钟**：`TimeParser` 使用传入的 `now`，调用方未提供时才取系统时钟；相对日期在测试和运行时均确定。
-- **范围**：新闭环当前支持新增、删除、只读查询及待补充/闲聊；原生提醒开关、重复提醒、批量修改与自然语言更新/完成不交给模型假装执行，相关能力仍可从界面手动操作。
+- **范围**：新闭环支持新增、删除、只读查询及待补充/闲聊；有时间的新增事项经业务校验后自动注册一次性原生提醒，删除时取消原生任务，注册失败保留备忘录并返回真实警告。重复提醒、批量修改与自然语言更新/完成不交给模型假装执行，重复提醒仍可从手动编辑页设置。
 
 ## 6. 提醒可靠性边界
 
 - `reminder.memo_id UNIQUE` 表达一条备忘录最多一条有效提醒，重复由 RRULE 表达。
-- 保存顺序为：先保存备忘录，再检查权限和系统能力，注册原生提醒，最后回写通知标识与状态。
-- 修改时间先取消旧通知，再注册新通知；取消失败必须可观察，不能用新通知覆盖旧通知标识后丢失旧任务。
-- Kotlin 层处理 `BOOT_COMPLETED`、时区和系统时间变化，直接读取持久化提醒并重排，不依赖拉起 WebView。
-- 权限自检覆盖通知、精确闹钟、电池优化；具体 Android 版本判断在原生实现阶段用真机验证。
-- 撤销删除必须恢复原提醒配置并重新注册原生通知，不能只恢复数据库行。
+- 保存顺序为：先保存备忘录，再检查权限和系统能力，注册原生提醒，最后回写 `notification_id` 与 `scheduled`；注册失败只更新提醒为 `failed`，绝不删除已保存备忘录。
+- 需准时的提醒必须同时具备通知权限和精确闹钟权限；缺任一权限时原生明确拒绝，不能以不精确闹钟或“已注册”状态冒充成功。忽略电池优化属于可选建议，不作为注册硬条件。
+- 手动新建选择未来计划时间后默认开启一次性提醒，用户可取消；AI 创建的有时间备忘录同样自动注册。删除、完成会取消原生任务，恢复或重新打开未来事项会重新注册。
+- 闹钟页打开及从系统设置恢复可见时运行 `reconcile`：为旧定时备忘录补建提醒，重试 `failed`，重注册 `scheduled`；不复活用户明确 `cancelled`、过去、已完成或已删除的事项。
+- Kotlin 层处理 `BOOT_COMPLETED`、时区和系统时间变化，直接读取 SharedPreferences 并重排；重复规则从原计划时间推进到下一次未来时刻并持久化。
+- 接收器使用字符串集合 `triggered` 回传触发 ID，插件兼容旧布尔键；一次性提醒同步为 `triggered`，重复提醒继续为下一周期的 `scheduled`。
 
 ## 7. 安全与隐私
 

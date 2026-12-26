@@ -9,7 +9,7 @@ export interface ReminderScheduleInput {
 }
 
 interface NativeReminderPlugin {
-  schedule(input: ReminderScheduleInput): Promise<{ scheduled: boolean }>;
+  schedule(input: ReminderScheduleInput): Promise<{ scheduled: boolean; notificationId?: number }>;
   cancel(input: { id: string }): Promise<void>;
   hasExactAlarmPermission(): Promise<{ value: boolean }>;
   requestExactAlarmPermission(): Promise<void>;
@@ -27,11 +27,12 @@ const native = registerPlugin<NativeReminderPlugin>('NativeReminder');
 
 export const reminderBridge = {
   isNative: Capacitor.isNativePlatform(),
-  async schedule(input: ReminderScheduleInput): Promise<boolean> {
+  async schedule(input: ReminderScheduleInput): Promise<{ scheduled: boolean; notificationId: number | null }> {
     if (this.isNative) {
-      return (await native.schedule(input)).scheduled;
+      const result = await native.schedule(input);
+      return { scheduled: result.scheduled, notificationId: typeof result.notificationId === 'number' ? result.notificationId : null };
     }
-    return true;
+    return { scheduled: true, notificationId: null };
   },
   async cancel(id: string): Promise<void> {
     if (this.isNative) {

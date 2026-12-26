@@ -116,6 +116,12 @@ export const useMemoStore = defineStore('memo', {
     },
     async restoreMemo(id: string): Promise<Memo | null> {
       const memo = await getServiceRegistry().memo.restore(id);
+      if (memo?.scheduledAt && memo.scheduledAt > Date.now()) {
+        const reminder = await getServiceRegistry().reminder.findByMemoId(id);
+        if (reminder?.status === 'cancelled') {
+          try { await getServiceRegistry().reminder.schedule(id, memo.scheduledAt, reminder.repeatRule); } catch { /* keep the restored memo even if native registration fails */ }
+        }
+      }
       await this.refreshAll();
       return memo;
     },
@@ -131,16 +137,28 @@ export const useMemoStore = defineStore('memo', {
     },
     async deleteMemo(id: string): Promise<boolean> {
       const removed = await getServiceRegistry().memo.remove(id);
+      if (removed) {
+        try { await getServiceRegistry().reminder.cancelByMemoId(id); } catch { /* database soft delete stays valid; AlarmView reconcile excludes deleted memos */ }
+      }
       await this.refreshAll();
       return removed;
     },
     async completeMemo(id: string): Promise<Memo | null> {
       const memo = await getServiceRegistry().memo.complete(id);
+      if (memo) {
+        try { await getServiceRegistry().reminder.cancelByMemoId(id); } catch { /* completion must not be undone by alarm cancellation failure */ }
+      }
       await this.refreshAll();
       return memo;
     },
     async reopenMemo(id: string): Promise<Memo | null> {
       const memo = await getServiceRegistry().memo.reopen(id);
+      if (memo?.scheduledAt && memo.scheduledAt > Date.now()) {
+        const reminder = await getServiceRegistry().reminder.findByMemoId(id);
+        if (reminder?.status === 'cancelled') {
+          try { await getServiceRegistry().reminder.schedule(id, memo.scheduledAt, reminder.repeatRule); } catch { /* reopening stays valid even when reminder registration fails */ }
+        }
+      }
       await this.refreshAll();
       return memo;
     },

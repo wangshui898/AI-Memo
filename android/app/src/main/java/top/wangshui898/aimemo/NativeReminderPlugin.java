@@ -7,6 +7,8 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.Manifest;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
@@ -17,6 +19,9 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+import com.getcapacitor.PermissionState;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -24,9 +29,13 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
-@CapacitorPlugin(name = "NativeReminder")
+@CapacitorPlugin(
+    name = "NativeReminder",
+    permissions = @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS })
+)
 public class NativeReminderPlugin extends Plugin {
     private static final String PREFS = "ai_memo_reminders";
     private static final String CHANNEL_ID = "ai_memo_reminders_channel";
@@ -43,11 +52,24 @@ public class NativeReminderPlugin extends Plugin {
                 call.reject("缺少 id 或 triggerAt。");
                 return;
             }
+            if (triggerAt <= System.currentTimeMillis()) {
+                call.reject("提醒时间已经过去。");
+                return;
+            }
+            if (!hasNotificationAccess()) {
+                call.reject("通知权限未开启。");
+                return;
+            }
+            if (!canScheduleExactAlarms()) {
+                call.reject("精确闹钟权限未开启。");
+                return;
+            }
             ensureChannel();
             storePending(id, title, body, triggerAt, repeatRule);
             setAlarm(id, title, body, triggerAt, repeatRule);
             JSObject result = new JSObject();
             result.put("scheduled", true);
+            result.put("notificationId", id.hashCode());
             call.resolve(result);
         } catch (Exception error) {
             call.reject("注册提醒失败。", error);
@@ -82,6 +104,7 @@ public class NativeReminderPlugin extends Plugin {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 Intent intent = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getContext().getPackageName()));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 getContext().startActivity(intent);
             }
             call.resolve();
@@ -102,30 +125,55 @@ public class NativeReminderPlugin extends Plugin {
     public void requestIgnoreBatteryOptimizations(PluginCall call) {
         try {
             Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getContext().getPackageName()));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             getContext().startActivity(intent);
             call.resolve();
         } catch (Exception error) {
-            call.reject("无法打开电池优化设置。", error);
+            try {
+                Intent fallback = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(fallback);
+                call.resolve();
+            } catch (Exception fallbackError) {
+                call.reject("无法打开电池优化设置。", fallbackError);
+            }
         }
     }
 
     @PluginMethod
     public void hasNotificationPermission(PluginCall call) {
         JSObject result = new JSObject();
-        boolean granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU;
-        if (!granted) {
-            NotificationManager manager = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
-            granted = manager != null && manager.areNotificationsEnabled();
-        }
-        result.put("value", granted);
+        result.put("value", hasNotificationAccess());
         call.resolve(result);
     }
 
     @PluginMethod
     public void requestNotificationPermission(PluginCall call) {
+        if (hasNotificationAccess()) {
+            call.resolve();
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && getPermissionState("notifications") != PermissionState.GRANTED) {
+            requestPermissionForAlias("notifications", call, "notificationPermissionCallback");
+            return;
+        }
+        openNotificationSettings(call);
+    }
+
+    @PermissionCallback
+    private void notificationPermissionCallback(PluginCall call) {
+        if (hasNotificationAccess()) {
+            call.resolve();
+            return;
+        }
+        openNotificationSettings(call);
+    }
+
+    private void openNotificationSettings(PluginCall call) {
         try {
             Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
             intent.putExtra(Settings.EXTRA_APP_PACKAGE, getContext().getPackageName());
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             getContext().startActivity(intent);
             call.resolve();
         } catch (Exception error) {
@@ -145,6 +193,7 @@ public class NativeReminderPlugin extends Plugin {
     public void requestMicrophonePermission(PluginCall call) {
         try {
             Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getContext().getPackageName()));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             getContext().startActivity(intent);
             call.resolve();
         } catch (Exception error) {
@@ -155,15 +204,25 @@ public class NativeReminderPlugin extends Plugin {
     @PluginMethod
     public void getTriggered(PluginCall call) {
         SharedPreferences prefs = getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        Set<String> triggered = prefs.getStringSet("triggered", new HashSet<String>());
+        Set<String> triggered = new HashSet<>(prefs.getStringSet("triggered", new HashSet<String>()));
+        // Backward compatibility for builds that stored boolean keys named triggered:<id>.
+        for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+            if (entry.getKey().startsWith("triggered:") && Boolean.TRUE.equals(entry.getValue())) {
+                triggered.add(entry.getKey().substring("triggered:".length()));
+            }
+        }
         JSObject result = new JSObject();
-        result.put("ids", new JSONArray(new ArrayList<String>(triggered)));
+        result.put("ids", new JSONArray(new ArrayList<>(triggered)));
         call.resolve(result);
     }
 
     @PluginMethod
     public void clearTriggered(PluginCall call) {
-        getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("triggered").apply();
+        SharedPreferences.Editor editor = getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("triggered");
+        for (String key : getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).getAll().keySet()) {
+            if (key.startsWith("triggered:")) editor.remove(key);
+        }
+        editor.apply();
         call.resolve();
     }
 
@@ -188,10 +247,8 @@ public class NativeReminderPlugin extends Plugin {
         intent.putExtra("triggerAt", triggerAt);
         intent.putExtra("repeatRule", repeatRule);
         PendingIntent pending = PendingIntent.getBroadcast(getContext(), id.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        if (manager != null && canScheduleExactAlarms()) {
+        if (manager != null) {
             manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending);
-        } else if (manager != null) {
-            manager.set(AlarmManager.RTC_WAKEUP, triggerAt, pending);
         }
     }
 
@@ -211,6 +268,15 @@ public class NativeReminderPlugin extends Plugin {
         }
         AlarmManager manager = (AlarmManager) getContext().getSystemService(Context.ALARM_SERVICE);
         return manager != null && manager.canScheduleExactAlarms();
+    }
+
+    private boolean hasNotificationAccess() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            getContext().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            return false;
+        }
+        NotificationManager manager = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+        return manager != null && manager.areNotificationsEnabled();
     }
 
     private void ensureChannel() {

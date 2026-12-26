@@ -40,11 +40,12 @@ export function createServices(driver: SqliteDriver): ServiceRegistry {
   const operations = new DefaultOperationService(driver);
   const memo = new DefaultMemoService(driver, operations);
   const quickNotes = new DefaultQuickNoteService(driver);
+  const reminder = new DefaultReminderService(driver);
   const classification = new DefaultClassificationService(driver);
   return {
     memo,
     category: new DefaultCategoryService(driver),
-    reminder: new DefaultReminderService(driver),
+    reminder,
     settings: new DefaultSettingsService(driver),
     operations,
     classification,
@@ -57,7 +58,7 @@ export function createServices(driver: SqliteDriver): ServiceRegistry {
     conversations: new DefaultConversationService(driver),
     quickNotes,
     memoVoice: new MemoVoiceExtractionService(driver),
-    assistantOperations: new AssistantOperationService(driver, memo, quickNotes, classification),
+    assistantOperations: new AssistantOperationService(driver, memo, quickNotes, reminder, classification),
   };
 }
 

@@ -79,12 +79,16 @@ describe('single memo assistant closed loop', () => {
     replies.push(JSON.stringify({ action: 'create', title: '交房租', content: '本月房租', category_name: '生活', date_expr: 'today', time_expr: '15:00', schedule_requested: true }));
     const reply = await new ChatService().send({ userMessage: '今天下午三点交房租，生活分类' });
     expect(reply.finalText).toContain('已添加到备忘录');
+    expect(reply.finalText).toContain('提醒已开启');
     const memos = await services.memo.list();
     expect(memos).toHaveLength(1);
     expect(memos[0]).toMatchObject({ title: '交房租', content: '本月房租', categoryId: category.id, source: 'ai', assistantOperationId: reply.operationId });
     expect(memos[0]?.scheduledAt).toBe(new Date(2026, 11, 25, 15, 0, 0, 0).getTime());
     const operation = await services.assistantOperations.findById(reply.operationId ?? '');
     expect(operation).toMatchObject({ status: 'succeeded', targetType: 'memo', targetId: memos[0]?.id });
+    const reminders = await services.reminder.list('scheduled');
+    expect(reminders).toHaveLength(1);
+    expect(reminders[0]).toMatchObject({ memoId: memos[0]?.id, title: '交房租' });
     expect((await services.quickNotes.list())).toHaveLength(0);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -107,10 +111,12 @@ describe('single memo assistant closed loop', () => {
     const memos = await services.memo.list();
     expect(memos).toHaveLength(1);
     expect(memos[0]?.scheduledAt).toBe(new Date(2026, 11, 25, 20, 0, 0, 0).getTime());
+    expect((await services.reminder.findByMemoId(memos[0]?.id ?? ''))?.status).toBe('scheduled');
   });
 
   it('deletes a uniquely matched memo directly and verifies soft deletion', async () => {
     const memo = await services.memo.create({ title: '6点饭局', scheduledAt: new Date(2026, 11, 25, 18, 0, 0, 0).getTime() });
+    await services.reminder.schedule(memo.id, memo.scheduledAt ?? 0);
     replies.push(JSON.stringify({ action: 'delete', target: { query: '饭局', kind: 'auto' } }));
     const reply = await new ChatService().send({ userMessage: '取消饭局' });
     expect(reply.finalText).toContain('已取消备忘录');
@@ -118,6 +124,7 @@ describe('single memo assistant closed loop', () => {
     expect(await services.memo.list()).toHaveLength(0);
     expect((await services.memo.findById(memo.id))?.deletedAt).not.toBeNull();
     expect((await services.assistantOperations.findById(reply.operationId ?? ''))?.status).toBe('succeeded');
+    expect((await services.reminder.findByMemoId(memo.id))?.status).toBe('cancelled');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -157,11 +164,13 @@ describe('single memo assistant closed loop', () => {
     const retry = await services.assistantOperations.createMemo('operation-fixed', draft);
     expect(retry.targetId).toBe(first.targetId);
     expect(await services.memo.list()).toHaveLength(1);
+    expect(await services.reminder.list('scheduled')).toHaveLength(1);
 
     replies.push(JSON.stringify({ action: 'create', title: '带伞', date_expr: 'today', time_expr: '11:00', schedule_requested: true }));
     const duplicate = await new ChatService().send({ userMessage: '今天十一点带伞' });
     expect(duplicate.finalText).toContain('没有重复添加');
     expect(await services.memo.list()).toHaveLength(1);
+    expect(await services.reminder.list('scheduled')).toHaveLength(1);
   });
 
   it('validates malformed model output before any write and retries at most once', async () => {

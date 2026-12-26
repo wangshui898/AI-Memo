@@ -25,19 +25,19 @@
 | 6.3 模型管理 | 多模型、连接测试、参数优先级、默认模型、删除清理密钥 | `modelService.ts`、`ModelManager.vue` | 已实现 |
 | 6.4 预设智能体 | 用户最新指示取代六智能体方案：只初始化 `builtin-general`“备忘录助手”，旧记录归档不参与运行 | `agentService.ts`、`SettingsView.vue` | 已实现单助手 |
 | 7 提示词 | “大模型配置”保留；唯一“备忘录助手”配置集成模型、提示词、高级参数和与实际请求一致的只读预览 | `AssistantConfig.vue`、`assistantProtocol.ts`、`promptService.ts` | 已实现；独立提示词/智能体入口已移除 |
-| 8 原生提醒 | 1:1 提醒、通知与精确闹钟、重启/时区恢复 | `reminderService.ts`、`NativeReminderPlugin.java`、`ReminderRescheduleReceiver.java` | 已实现，真机验证待做 |
+| 8 原生提醒 | 1:1 提醒；通知/精确闹钟严格校验与分项授权；通知 ID 回写、触发回传、旧提醒补建/失败重试、重复推进、重启恢复；定时备忘录默认提醒 | `reminderService.ts`、`reminderBridge.ts`、`NativeReminderPlugin.java`、`ReminderReceiver.java`、`ReminderRescheduler.java`、`AlarmView.vue`、`MemoEditorView.vue` | 已修复并覆盖自动测试，真机授权/触发待复验 |
 | 8.2 注册流程 | 先保存备忘录再注册，失败不丢事项 | `reminderService.ts`、`MemoEditorView.vue` | 已实现 |
 | 9 操作日志与撤销 | 手动操作撤销日志；AI 独立 `assistant_operations` 账本、UUID 幂等、写入/删除回读、内容去重 | `operationService.ts`、`assistantOperationService.ts` | 已实现并覆盖场景测试 |
 | 10 数据库 | 12 张核心表及便签/统计/助手账本扩展，外键/唯一约束、版本化迁移 v1-v9 | `migrations.ts` | 已实现，v9 验证软删除与助手操作字段 |
 | 11 备份/WebDAV | JSON 备份、版本与完整性校验、PBKDF2+AES-256-GCM 加密恢复、WebDAV 基础与冲突比较 | `backupService.ts`、`webdavService.ts` | 已实现，真实账号联调由用户完成 |
 | 12 CI/CD | Node24 / npm12 / JDK25 / SDK37，Gradle 9.8.2 / AGP 9.4.1 / Capacitor 9.2.1；Actions 升级到 Node24 兼容稳定版，Release 固定签名 | `.github/workflows/android-build.yml`、`.github/workflows/generate-keystore.yml`、`android/`、`package.json` | 已完成升级，前端检查通过；Android Runner 结果由用户确认 |
-| 13 验收 | 基础功能、分类确认、单助手增删查闭环、时间提醒、构建 | `tests/` | 类型检查、8 个文件 38 个用例、Vite8 构建与 Capacitor 同步通过；真实模型、Android 真机与云端结果由用户确认 |
+| 13 验收 | 基础功能、分类确认、单助手增删查闭环、闹钟全链路、构建 | `tests/` | 类型检查、9 个文件 42 个用例、Vite8 构建与 Capacitor 同步通过；真实模型、Android 真机与云端结果由用户确认 |
 
 ## 校验结论
 
 功能、视觉与单助手受控闭环代码已完成并通过本地自动化验证。尚未由当前开发会话完成的验证：
 
-- GitHub Actions 对最新单助手重构提交的 npm12 安装、类型检查、38 个测试、Vite8 Web 构建和 Gradle9/AGP9 签名 Release 构建结果。
+- GitHub Actions 对最新助手与闹钟修复提交的 npm12 安装、类型检查、42 个测试、Vite8 Web 构建和 Gradle9/AGP9 签名 Release 构建结果。
 - 用户手动真机验收：通知、精确闹钟、开机恢复、语音、动态图标、签名升级安装。
 - 用户使用真实 OpenAI 兼容模型验证“记得买牛奶进便签、有时间进备忘录、缺时间追问、取消饭局直接软删除、多候选选择、重复请求不重复写入”等实际对话；WebDAV 仍需真实账号联调。
 

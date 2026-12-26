@@ -15,6 +15,7 @@ const memo = ref<Memo | null>(null);
 const loading = ref(true);
 const busy = ref(false);
 const error = ref('');
+const reminderWarning = computed(() => typeof route.query.reminderWarning === 'string' ? route.query.reminderWarning : '');
 
 const memoId = computed(() => (typeof route.params.id === 'string' ? route.params.id : ''));
 const category = computed(() => memoStore.categories.find((item) => item.id === memo.value?.categoryId) ?? null);
@@ -80,6 +81,7 @@ onMounted(loadMemo);
     </header>
 
     <div v-if="error" class="error-banner">{{ error }}</div>
+    <div v-if="reminderWarning" class="reminder-warning">{{ reminderWarning }}。备忘录已保存，可开启权限后重新编辑保存以注册提醒。</div>
     <div v-if="loading" class="card">正在加载…</div>
 
     <template v-else-if="memo">
@@ -177,6 +179,23 @@ onMounted(loadMemo);
   background: #fff3f2;
   color: #b42318;
   font-size: 13px;
+}
+
+.reminder-warning {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(217, 119, 6, .24);
+  border-radius: 14px;
+  background: rgba(255, 247, 224, .78);
+  color: #9a5b08;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+[data-theme="dark"] .reminder-warning {
+  border-color: rgba(251, 191, 36, .22);
+  background: rgba(180, 83, 9, .18);
+  color: #f5cc7a;
 }
 
 .detail-card {
