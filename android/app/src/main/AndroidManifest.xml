@@ -101,58 +101,6 @@
             android:name=".ReminderReceiver"
             android:exported="false" />
 
-        <activity-alias
-            android:name=".MainActivityIconOcean"
-            android:targetActivity=".MainActivity"
-            android:icon="@drawable/ic_launcher_ocean"
-            android:roundIcon="@drawable/ic_launcher_ocean"
-            android:label="@string/app_name"
-            android:enabled="false"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias
-            android:name=".MainActivityIconMint"
-            android:targetActivity=".MainActivity"
-            android:icon="@drawable/ic_launcher_mint"
-            android:roundIcon="@drawable/ic_launcher_mint"
-            android:label="@string/app_name"
-            android:enabled="false"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias
-            android:name=".MainActivityIconViolet"
-            android:targetActivity=".MainActivity"
-            android:icon="@drawable/ic_launcher_violet"
-            android:roundIcon="@drawable/ic_launcher_violet"
-            android:label="@string/app_name"
-            android:enabled="false"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias
-            android:name=".MainActivityIconSunset"
-            android:targetActivity=".MainActivity"
-            android:icon="@drawable/ic_launcher_sunset"
-            android:roundIcon="@drawable/ic_launcher_sunset"
-            android:label="@string/app_name"
-            android:enabled="false"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
         <receiver
             android:name=".ReminderRescheduleReceiver"
             android:exported="false">
