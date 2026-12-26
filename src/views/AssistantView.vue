@@ -17,6 +17,7 @@ const draft = ref('');
 const voicePhase = ref<'idle' | 'starting' | 'recording' | 'transcribing'>('idle');
 const speechError = ref('');
 let autoStopTimer: ReturnType<typeof setTimeout> | null = null;
+let speechNoticeTimer: ReturnType<typeof setTimeout> | null = null;
 let disposed = false;
 const searchQuery = ref('');
 const visibleMessages = computed(() => {
@@ -24,7 +25,6 @@ const visibleMessages = computed(() => {
   if (!keyword) return store.messages;
   return store.messages.filter((message) => message.content.toLowerCase().includes(keyword));
 });
-const inputMode = ref<'voice' | 'keyboard'>('voice');
 const chatStream = ref<HTMLElement | null>(null);
 const historyOpen = ref(false);
 const modelMenuOpen = ref(false);
@@ -63,19 +63,18 @@ const localError = computed(() => (store.error && !runtimeWarning.value ? store.
 const aiAvailable = computed(() => storeReady.value && !configurationWarning.value);
 const speechAvailable = computed(() => storeReady.value && store.speechAvailable);
 const speechWarning = computed(() => (storeReady.value ? store.speechWarning : null));
-const usesVoiceInput = computed(() => speechAvailable.value && inputMode.value === 'voice');
-const canSend = computed(() => !usesVoiceInput.value && draft.value.trim().length > 0 && !store.streaming && voicePhase.value === 'idle');
-const voiceButtonLabel = computed(() => {
+const canSend = computed(() => draft.value.trim().length > 0 && !store.streaming && voicePhase.value === 'idle');
+const composerPlaceholder = computed(() => {
   if (voicePhase.value === 'starting') return '正在准备录音…';
-  if (voicePhase.value === 'recording') return '正在录音 · 点按结束';
-  if (voicePhase.value === 'transcribing') return '正在识别…';
-  return '点按说话';
+  if (voicePhase.value === 'recording') return '正在录音，点按麦克风结束';
+  if (voicePhase.value === 'transcribing') return '正在识别语音…';
+  return aiAvailable.value ? '输入消息…' : '可先输入并留存消息；配置对话模型后由智能体处理';
 });
-const speechHint = computed(() => {
-  if (!speechAvailable.value) return '';
-  return store.speechSupportsLanguage
-    ? `单次最长 ${store.speechMaxDurationSeconds} 秒`
-    : `单次最长 ${store.speechMaxDurationSeconds} 秒 · 模型自动识别语言`;
+const voiceAriaLabel = computed(() => {
+  if (voicePhase.value === 'recording') return '结束录音并识别';
+  if (voicePhase.value === 'starting') return '正在准备录音';
+  if (voicePhase.value === 'transcribing') return '正在识别语音';
+  return '语音输入';
 });
 const messageTimeFormatter = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
 const historyTimeFormatter = new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
@@ -126,6 +125,7 @@ async function selectConversation(id: string) {
 
 async function send() {
   if (!canSend.value) return;
+  clearSpeechNotice();
   const text = draft.value;
   draft.value = '';
   await store.send(text);
@@ -145,19 +145,33 @@ function clearAutoStopTimer() {
   }
 }
 
-function toggleInputMode() {
-  if (store.streaming || voicePhase.value !== 'idle') return;
-  if (inputMode.value === 'keyboard' && !speechAvailable.value) return;
+function clearSpeechNotice() {
   speechError.value = '';
-  inputMode.value = inputMode.value === 'voice' ? 'keyboard' : 'voice';
+  if (speechNoticeTimer !== null) {
+    clearTimeout(speechNoticeTimer);
+    speechNoticeTimer = null;
+  }
+}
+
+function showSpeechNotice(message: string) {
+  if (disposed) return;
+  speechError.value = message;
+  if (speechNoticeTimer !== null) clearTimeout(speechNoticeTimer);
+  speechNoticeTimer = setTimeout(() => {
+    speechNoticeTimer = null;
+    speechError.value = '';
+  }, 4500);
+}
+
+function onDraftInput() {
+  if (speechError.value) clearSpeechNotice();
 }
 
 async function beginVoice() {
   if (store.streaming || voicePhase.value !== 'idle') return;
-  speechError.value = '';
+  clearSpeechNotice();
   if (!speechAvailable.value) {
-    speechError.value = speechWarning.value || '语音识别服务暂不可用，请先在模型配置中配置语音识别模型。';
-    inputMode.value = 'keyboard';
+    showSpeechNotice(speechWarning.value || '尚未配置语音识别模型，语音输入暂不可用；当前可使用键盘输入。');
     return;
   }
   voicePhase.value = 'starting';
@@ -174,7 +188,7 @@ async function beginVoice() {
     }, store.speechMaxDurationSeconds * 1000 + 350);
   } catch (cause) {
     voicePhase.value = 'idle';
-    speechError.value = cause instanceof Error ? cause.message : '无法开始录音。';
+    showSpeechNotice(cause instanceof Error ? cause.message : '无法开始录音。');
   }
 }
 
@@ -182,7 +196,7 @@ async function finishVoice() {
   if (voicePhase.value !== 'recording') return;
   clearAutoStopTimer();
   voicePhase.value = 'transcribing';
-  speechError.value = '';
+  clearSpeechNotice();
   try {
     const recording = await audioRecorderBridge.stop();
     const text = await getServiceRegistry().speechInput.transcribe(recording);
@@ -194,7 +208,7 @@ async function finishVoice() {
     // 识别文字直接作为普通用户消息进入持久化会话，再交给同一个备忘录智能体处理。
     await store.send(clean);
   } catch (cause) {
-    speechError.value = cause instanceof Error ? cause.message : '语音识别失败。';
+    showSpeechNotice(cause instanceof Error ? cause.message : '语音识别失败。');
   } finally {
     if (voicePhase.value === 'transcribing') voicePhase.value = 'idle';
     clearAutoStopTimer();
@@ -202,6 +216,7 @@ async function finishVoice() {
 }
 
 function toggleVoice() {
+  if (store.streaming) return;
   if (voicePhase.value === 'recording') void finishVoice();
   else if (voicePhase.value === 'idle') void beginVoice();
 }
@@ -257,18 +272,17 @@ watch(
 onMounted(async () => {
   await store.initialize();
   storeReady.value = true;
-  if (!store.speechAvailable) inputMode.value = 'keyboard';
   await restoreLatestPosition();
 });
 onActivated(async () => {
   await store.initialize();
   storeReady.value = true;
-  if (!store.speechAvailable && inputMode.value === 'voice' && voicePhase.value === 'idle') inputMode.value = 'keyboard';
   await restoreLatestPosition();
 });
 onBeforeUnmount(() => {
   disposed = true;
   clearAutoStopTimer();
+  clearSpeechNotice();
   if (voicePhase.value === 'recording') {
     voicePhase.value = 'idle';
     void audioRecorderBridge.stop().catch(() => undefined);
@@ -385,22 +399,19 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="wechat-composer">
-      <button v-if="speechAvailable" type="button" class="mode-toggle" :disabled="store.streaming || voicePhase !== 'idle'" :aria-label="inputMode === 'voice' ? '切换键盘' : '切换语音'" @click="toggleInputMode">
-        <svg v-if="inputMode === 'voice'" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="6" width="17" height="12" rx="2.5" /><path d="M7 10h.01M11 10h.01M15 10h.01M7.5 14h9" /></svg>
-        <svg v-else viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7" /></svg>
-      </button>
-      <div class="input-area">
-        <button v-if="usesVoiceInput" type="button" class="voice-pad" :class="{ listening: voicePhase === 'recording', preparing: voicePhase === 'starting' || voicePhase === 'transcribing' }" :disabled="store.streaming || !speechAvailable || (voicePhase !== 'idle' && voicePhase !== 'recording')" :aria-pressed="voicePhase === 'recording' || voicePhase === 'starting'" @click="toggleVoice">
-          {{ voiceButtonLabel }}
+      <div class="input-area" :class="{ recording: voicePhase === 'recording', preparing: voicePhase === 'starting' || voicePhase === 'transcribing' }">
+        <button type="button" class="composer-voice" :class="{ listening: voicePhase === 'recording', preparing: voicePhase === 'starting' || voicePhase === 'transcribing' }" :disabled="store.streaming || voicePhase === 'starting' || voicePhase === 'transcribing'" :aria-label="voiceAriaLabel" :aria-pressed="voicePhase === 'recording' || voicePhase === 'starting'" @click="toggleVoice">
+          <svg v-if="voicePhase === 'recording'" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" /></svg>
+          <svg v-else viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7" /></svg>
         </button>
-        <textarea v-else v-model="draft" rows="1" :placeholder="aiAvailable ? '输入消息…' : '可先输入并留存消息；配置对话模型后由智能体处理'" @keydown="onKeydown"></textarea>
-        <div v-if="speechWarning" class="speech-warning" role="alert">{{ speechWarning }}</div>
-        <div v-else-if="usesVoiceInput && speechHint && voicePhase === 'idle' && !speechError" class="speech-hint">{{ speechHint }}</div>
-        <div v-if="speechError" class="speech-error">{{ speechError }}</div>
+        <input v-model="draft" class="composer-input" type="text" maxlength="2000" enterkeyhint="send" autocomplete="off" :disabled="voicePhase !== 'idle'" :placeholder="composerPlaceholder" @input="onDraftInput" @keydown="onKeydown" />
+        <button type="button" class="send-button" :disabled="!store.streaming && !canSend" @click="store.streaming ? store.stop() : send()">
+          {{ store.streaming ? '停止' : '发送' }}
+        </button>
       </div>
-      <button type="button" class="send-button" :disabled="!store.streaming && !canSend" @click="store.streaming ? store.stop() : send()">
-        {{ store.streaming ? '停止' : '发送' }}
-      </button>
+      <Transition name="composer-notice">
+        <div v-if="speechError" class="composer-notice" role="alert">{{ speechError }}</div>
+      </Transition>
     </div>
       </div>
     </div>
@@ -687,100 +698,119 @@ onBeforeUnmount(() => {
 [data-theme="dark"] .confirm-title { color: #f2b96f; }
 
 .wechat-composer {
+  position: relative;
   display: flex;
   flex: none;
-  align-items: flex-end;
-  gap: 8px;
-  padding: 9px;
+  align-items: center;
+  padding: 6px;
   border: 1px solid var(--glass-border);
   border-radius: 22px;
   background: var(--glass-bg-strong);
-  box-shadow: var(--glass-shadow-float);
+  box-shadow: none !important;
+  filter: none;
   backdrop-filter: blur(calc(var(--glass-blur) + 4px)) saturate(150%);
   -webkit-backdrop-filter: blur(calc(var(--glass-blur) + 4px)) saturate(150%);
 }
-.mode-toggle {
+.wechat-composer:focus-within { border-color: rgba(79, 110, 247, .3); }
+.input-area {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+}
+.composer-voice {
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   padding: 0;
-  border: 1px solid var(--glass-border);
+  border: 1px solid transparent;
   border-radius: 50%;
   background: var(--control-bg);
-  color: var(--color-ink);
-  cursor: pointer;
-  transition: transform .16s ease, background .16s ease;
-}
-.mode-toggle:active { transform: scale(.94); }
-.mode-toggle:disabled { opacity: .42; cursor: not-allowed; transform: none; }
-.mode-toggle svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.input-area { flex: 1; min-width: 0; }
-.voice-pad {
-  width: 100%;
-  height: 40px;
-  border: 1px solid var(--glass-border);
-  border-radius: 14px;
-  background: var(--field-bg);
-  box-shadow: inset 0 1px 2px rgba(38, 52, 96, .05);
-  color: var(--color-ink);
-  font-weight: 600;
-  letter-spacing: .8px;
-  cursor: pointer;
-  transition: transform .16s ease, opacity .16s ease;
-}
-.voice-pad:active { transform: scale(.985); }
-.voice-pad.listening { border-color: rgba(79,140,255,.42); background: rgba(79,140,255,.13); color: var(--accent); }
-.voice-pad.preparing { border-color: rgba(79,140,255,.28); color: var(--accent); opacity: .86; }
-.voice-pad:disabled { opacity: .62; }
-.input-area textarea {
-  display: block;
-  width: 100%;
-  min-height: 40px;
-  max-height: 96px;
-  padding: 9px 11px;
-  border: 1px solid var(--glass-border);
-  border-radius: 14px;
-  outline: 0;
-  background: var(--field-bg);
-  background-image: none;
-  color: var(--color-ink);
-  font: inherit;
-  line-height: 1.45;
-  resize: none;
   box-shadow: none;
+  color: var(--color-muted);
+  cursor: pointer;
   -webkit-appearance: none;
   appearance: none;
   -webkit-tap-highlight-color: transparent;
-  transition: border-color .16s ease;
+  transition: transform .16s ease, background .16s ease, color .16s ease, opacity .16s ease;
 }
-.input-area textarea:focus,
-.input-area textarea:focus-visible { border-color: rgba(79, 110, 247, .4); outline: 0 !important; box-shadow: none !important; }
-.input-area textarea:disabled { opacity: .68; cursor: not-allowed; }
-.speech-hint { margin-top: 4px; padding: 0 3px; color: var(--color-muted); font-size: 9.5px; line-height: 1.4; }
-.speech-warning { margin-top: 5px; padding: 0 3px; color: var(--danger-ink); font-size: 10.5px; font-weight: 550; line-height: 1.5; }
-.speech-error { margin-top: 4px; padding: 0 2px; color: var(--danger-ink); font-size: 10.5px; line-height: 1.45; }
+.composer-voice:active { transform: scale(.94); }
+.composer-voice.listening { background: rgba(79, 140, 255, .15); color: var(--accent); animation: composerVoicePulse 1.05s ease-in-out infinite; }
+.composer-voice.preparing { color: var(--accent); opacity: .7; }
+.composer-voice:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+.composer-voice svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.composer-input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  height: 40px;
+  padding: 0 5px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  background-image: none;
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 14px;
+  line-height: 40px;
+  caret-color: var(--accent);
+  box-shadow: none !important;
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+  text-overflow: ellipsis;
+}
+.composer-input:focus,
+.composer-input:focus-visible { outline: 0 !important; box-shadow: none !important; }
+.composer-input:disabled { cursor: default; opacity: 1; -webkit-text-fill-color: var(--color-muted); }
+.composer-input::placeholder { color: var(--color-muted); opacity: .78; }
 .send-button {
   flex: 0 0 auto;
-  min-width: 62px;
-  height: 40px;
-  padding: 0 15px;
+  min-width: 56px;
+  height: 38px;
+  padding: 0 12px;
   border: 0;
-  border-radius: 14px;
+  border-radius: 13px;
   background: var(--accent);
-  box-shadow: 0 7px 16px rgba(79, 110, 247, .26);
+  box-shadow: none;
   color: #fff;
+  font-size: 13px;
   font-weight: 650;
   cursor: pointer;
-  transition: transform .16s ease, opacity .16s ease, box-shadow .16s ease;
+  -webkit-appearance: none;
+  appearance: none;
+  transition: transform .16s ease, opacity .16s ease;
 }
 .send-button:active { transform: scale(.96); }
-.send-button:disabled { opacity: .42; cursor: not-allowed; box-shadow: none; }
+.send-button:disabled { opacity: .42; cursor: not-allowed; }
+.composer-notice {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 3;
+  padding: 8px 11px;
+  border: 1px solid rgba(224, 98, 107, .26);
+  border-radius: 13px;
+  background: var(--danger-surface);
+  color: var(--danger-ink);
+  font-size: 11.5px;
+  font-weight: 550;
+  line-height: 1.5;
+  pointer-events: none;
+}
+.composer-notice-enter-active, .composer-notice-leave-active { transition: opacity .16s ease, transform .16s ease; }
+.composer-notice-enter-from, .composer-notice-leave-to { opacity: 0; transform: translateY(5px); }
+@keyframes composerVoicePulse { 0%, 100% { background: rgba(79, 140, 255, .12); } 50% { background: rgba(79, 140, 255, .25); } }
 @keyframes assistantPulse { 0%, 100% { opacity: .35; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.15); } }
 @media (prefers-reduced-motion: reduce) {
   .streaming-dot::before { animation: none; }
   .catalog-refresh svg.spinning { animation: none; }
-  .new-chat, .wechat-composer, .mode-toggle, .voice-pad, .send-button, .model-trigger, .model-menu-pop-enter-active, .model-menu-pop-leave-active, .history-pop-enter-active, .history-pop-leave-active { transition: none; }
+  .composer-voice.listening { animation: none; }
+  .new-chat, .composer-voice, .send-button, .composer-notice-enter-active, .composer-notice-leave-active, .model-trigger, .model-menu-pop-enter-active, .model-menu-pop-leave-active, .history-pop-enter-active, .history-pop-leave-active { transition: none; }
 }
 </style>

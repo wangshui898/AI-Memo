@@ -11,16 +11,24 @@ const canSubmit = computed(() => Boolean(text.value.trim()) && !props.processing
 
 async function toggle() {
   if (props.processing) return;
-  open.value = !open.value;
   if (open.value) {
-    await nextTick();
-    inputRef.value?.focus();
+    dismiss();
+    return;
   }
+  open.value = true;
+  await nextTick();
+  inputRef.value?.focus();
+}
+
+/** 点击输入条外任意位置（包括再次点识别按钮）都丢弃未提交文字。 */
+function dismiss() {
+  if (props.processing) return;
+  open.value = false;
+  text.value = '';
 }
 
 function close() {
-  if (props.processing) return;
-  open.value = false;
+  dismiss();
 }
 
 function submit() {
@@ -54,6 +62,7 @@ function submit() {
       <span class="natural-language-label">识别自然语言</span>
     </button>
 
+    <div v-if="open" class="natural-language-dismiss" aria-hidden="true" @pointerdown.stop @click.stop="dismiss"></div>
     <Transition name="natural-language-pop">
       <div v-if="open" id="memo-natural-language-bar" class="natural-language-dock">
         <form class="natural-language-bar" @submit.prevent="submit">
@@ -92,6 +101,7 @@ function submit() {
 .natural-language-icon svg { width: 27px; height: 27px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 .natural-language-label { color: var(--color-muted); font-size: 9.5px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
 .natural-language-dock { position: fixed; right: max(16px, calc((100vw - 760px) / 2 + 16px)); bottom: calc(var(--nav-clearance) + 6px); left: max(16px, calc((100vw - 760px) / 2 + 16px)); z-index: 42; }
+.natural-language-dismiss { position: fixed; inset: 0; z-index: 41; background: transparent; -webkit-tap-highlight-color: transparent; }
 .natural-language-bar { display: flex; flex-direction: column; gap: 5px; width: 100%; padding: 7px; border: 1px solid var(--glass-border); border-radius: 19px; background: linear-gradient(145deg, rgba(238, 244, 255, .98), rgba(246, 242, 255, .98) 52%, rgba(234, 248, 247, .98)); box-shadow: 0 13px 34px rgba(38, 52, 96, .2); }
 [data-theme="dark"] .natural-language-bar { background: linear-gradient(145deg, rgba(15, 23, 42, .98), rgba(21, 28, 50, .98) 52%, rgba(17, 33, 36, .98)); box-shadow: 0 13px 34px rgba(0, 0, 0, .4); }
 .natural-language-field { display: flex; align-items: center; gap: 6px; min-width: 0; }
