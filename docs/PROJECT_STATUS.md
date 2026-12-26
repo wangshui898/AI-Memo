@@ -52,3 +52,4 @@
 - 当前环境未安装本地 JDK/Android SDK，未在本地执行 Gradle Release 构建；Capacitor Doctor 对“启动 Activity 写在 activity-alias”的动态图标结构存在误报，以实际 Gradle 构建为准。
 - GitHub Actions 的 SDK 安装已改用 Google 官方仓库真实包名 `platforms;android-37.0` 与 `build-tools;37.0.0`，修复 `Failed to find package 'platforms;android-37'`；最新 Runner 结果以推送后为准。
 - 本次自然语言修改/意图值还原及之前提示协议/图标/收藏/倒计时改动的 APK 构建结果以推送后的 GitHub Actions 为准。提示词加强/模型布尔意图判断不等同于确定性中文解析；真实 `deepseek-flash` 对 `revert_previous` 和 update 字段的稳定性需用户账号验证，若偶发误判下一步可增加“待确认还原”二次校验。当前本地没有 JDK/Android SDK，未执行 Java 编译；可点击纠错按钮、emoji 输入法/删除角标、脑图标别名迁移、2秒/1秒呼吸/常亮及既有录音/通知/零阴影等仍由用户真机复验。
+- 根目录 README 已调整为外部使用者视角，仅保留功能亮点、下载/首次配置、使用示例、隐私、开发命令与文档入口；本地链接检查全部存在。
