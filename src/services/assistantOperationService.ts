@@ -1,5 +1,5 @@
 import type { SqliteDriver } from '@/database';
-import type { MemoPriority } from '@/types/models';
+import type { Memo, MemoPriority, Reminder, ReminderStatus } from '@/types/models';
 import { formatDateTime } from '@/utils/format';
 import type { AssistantTarget } from '@/ai/assistantProtocol';
 import type { DefaultClassificationService } from './classificationService';
@@ -7,6 +7,7 @@ import type { DefaultMemoService } from './memoService';
 import type { DefaultQuickNoteService } from './quickNoteService';
 import type { DefaultReminderService } from './reminderService';
 import type { DefaultAlarmSettingsService } from './alarmSettingsService';
+import type { UpdateMemoInput } from './contracts';
 
 export type AssistantOperationStatus = 'planned' | 'awaiting_input' | 'succeeded' | 'failed' | 'cancelled';
 export type AssistantTargetType = 'memo' | 'note';
@@ -33,8 +34,42 @@ export interface AssistantOperationResult {
   targetType: AssistantTargetType | null;
   targetId: string | null;
   duplicate?: boolean;
-  reminderScheduled?: boolean;
+  reminderScheduled?: boolean | null;
   reminderWarning?: string | null;
+  reversible?: boolean;
+  reverted?: boolean;
+  changedFields?: string[];
+}
+
+export interface AssistantMemoSnapshot {
+  id: string;
+  title: string;
+  content: string;
+  remarks: string;
+  categoryId: string | null;
+  scheduledAt: number | null;
+  timezone: string | null;
+  priority: MemoPriority;
+  status: 'active' | 'completed';
+  completedAt: number | null;
+}
+
+export interface AssistantReminderSnapshot {
+  status: ReminderStatus | null;
+  remindAt: number | null;
+  repeatRule: string | null;
+}
+
+export interface AssistantMemoUpdatePatch {
+  title?: string;
+  content?: string;
+  remarks?: string;
+  categoryId?: string | null;
+  scheduledAt?: number | null;
+  timezone?: string | null;
+  priority?: MemoPriority;
+  status?: 'active' | 'completed';
+  reminderAction?: 'enable' | 'disable';
 }
 
 export interface OperationCandidate {
@@ -222,6 +257,13 @@ export class AssistantOperationService {
     return rows[0] ? mapOperation(rows[0]) : null;
   }
 
+  async findLatestSucceededUpdate(conversationId?: string | null): Promise<AssistantOperation | null> {
+    const rows = conversationId
+      ? await this.driver.query<OperationRow>("SELECT * FROM assistant_operations WHERE action = 'update' AND status = 'succeeded' AND conversation_id = ? ORDER BY completed_at DESC, updated_at DESC, rowid DESC LIMIT 1", [conversationId])
+      : await this.driver.query<OperationRow>("SELECT * FROM assistant_operations WHERE action = 'update' AND status = 'succeeded' ORDER BY completed_at DESC, updated_at DESC, rowid DESC LIMIT 1");
+    return rows[0] ? mapOperation(rows[0]) : null;
+  }
+
   async attachConversation(id: string, conversationId: string): Promise<void> {
     await this.driver.execute('UPDATE assistant_operations SET conversation_id = ?, updated_at = ? WHERE id = ?', [conversationId, Date.now(), id]);
   }
@@ -391,6 +433,212 @@ export class AssistantOperationService {
     return result;
   }
 
+  async updateMemo(
+    operationId: string,
+    before: Memo,
+    reminderBefore: Reminder | null,
+    patch: AssistantMemoUpdatePatch,
+  ): Promise<{ memo: Memo; reminderScheduled: boolean | null; reminderWarning: string | null }> {
+    const operation = await this.findById(operationId);
+    const payload: Record<string, unknown> = {
+      ...(operation?.payload ?? {}),
+      before: this.memoSnapshot(before),
+      reminderBefore: this.reminderSnapshot(reminderBefore),
+      updatePatch: patch as unknown as Record<string, unknown>,
+    };
+    await this.updatePlanned(operationId, 'update', payload, 'memo', before.id);
+    let touched = false;
+    try {
+      if (Object.keys(patch).some((key) => key !== 'status' && key !== 'reminderAction')) {
+        touched = true;
+        await this.memos.update(before.id, patch as UpdateMemoInput);
+      }
+      let current = await this.memos.findById(before.id);
+      if (!current || current.deletedAt !== null) throw new Error('要修改的备忘录不存在或已被删除。');
+      if (patch.status && current.status !== patch.status) {
+        touched = true;
+        current = patch.status === 'completed'
+          ? await this.memos.complete(before.id)
+          : await this.memos.reopen(before.id);
+        if (!current) throw new Error('备忘录状态修改失败。');
+      }
+      const verified = await this.memos.findById(before.id);
+      if (!verified || verified.deletedAt !== null || !this.verifyMemoPatch(before, verified, patch)) {
+        throw new Error('备忘录修改后的回读校验未通过。');
+      }
+      const reminderState = await this.syncReminderAfterUpdate(before, reminderBefore, verified, patch);
+      return { memo: verified, ...reminderState };
+    } catch (error) {
+      if (touched) {
+        try { await this.restoreMemoPatch(before, this.reminderSnapshot(reminderBefore), patch); } catch { /* keep the original update failure */ }
+      }
+      throw error;
+    }
+  }
+
+  async revertLatestUpdate(operationId: string): Promise<{ memo: Memo; reminderWarning: string | null }> {
+    const operation = await this.findById(operationId);
+    if (!operation || operation.action !== 'update' || operation.status !== 'succeeded') {
+      throw new Error('找不到可以还原的修改记录。');
+    }
+    if (operation.result?.reverted === true) throw new Error('这条修改已经还原过了。');
+    const before = operation.payload.before as AssistantMemoSnapshot | undefined;
+    const reminderBefore = operation.payload.reminderBefore as AssistantReminderSnapshot | undefined;
+    const originalPatch = operation.payload.updatePatch as AssistantMemoUpdatePatch | undefined;
+    if (!before?.id || !originalPatch || typeof originalPatch !== 'object') {
+      throw new Error('这条修改缺少可还原的快照。');
+    }
+    const current = await this.memos.findById(before.id);
+    if (!current) throw new Error('刚才修改的备忘录已经不存在，无法自动还原。');
+    if (current.deletedAt !== null) throw new Error('刚才修改的备忘录已被删除，无法自动还原。');
+    const { warning } = await this.restoreMemoPatch(before, reminderBefore ?? { status: null, remindAt: null, repeatRule: null }, originalPatch);
+    const restored = await this.memos.findById(before.id);
+    if (!restored || restored.deletedAt !== null || !this.verifyMemoRestored(before, restored, originalPatch)) {
+      throw new Error('自动还原后的回读校验未通过，请到备忘录详情手动确认。');
+    }
+    const result: AssistantOperationResult = {
+      ...(operation.result ?? { summary: '', targetType: 'memo', targetId: before.id }),
+      targetType: 'memo',
+      targetId: before.id,
+      reversible: false,
+      reverted: true,
+      reminderWarning: warning,
+    };
+    await this.driver.execute(
+      'UPDATE assistant_operations SET payload = ?, result = ?, updated_at = ? WHERE id = ?',
+      [JSON.stringify({ ...operation.payload, revertedAt: Date.now() }), JSON.stringify(result), Date.now(), operationId],
+    );
+    return { memo: restored, reminderWarning: warning };
+  }
+
+  private memoSnapshot(memo: Memo): AssistantMemoSnapshot {
+    return {
+      id: memo.id,
+      title: memo.title,
+      content: memo.content,
+      remarks: memo.remarks,
+      categoryId: memo.categoryId,
+      scheduledAt: memo.scheduledAt,
+      timezone: memo.timezone,
+      priority: memo.priority,
+      status: memo.status,
+      completedAt: memo.completedAt,
+    };
+  }
+
+  private reminderSnapshot(reminder: Reminder | null): AssistantReminderSnapshot {
+    return reminder
+      ? { status: reminder.status, remindAt: reminder.remindAt, repeatRule: reminder.repeatRule }
+      : { status: null, remindAt: null, repeatRule: null };
+  }
+
+  private verifyMemoPatch(before: AssistantMemoSnapshot, after: Memo, patch: AssistantMemoUpdatePatch): boolean {
+    const expected = { ...before, ...patch };
+    return expected.title === after.title
+      && expected.content === after.content
+      && expected.remarks === after.remarks
+      && expected.categoryId === after.categoryId
+      && expected.scheduledAt === after.scheduledAt
+      && expected.timezone === after.timezone
+      && expected.priority === after.priority
+      && expected.status === after.status;
+  }
+
+  private verifyMemoRestored(before: AssistantMemoSnapshot, after: Memo, patch: AssistantMemoUpdatePatch): boolean {
+    return (!('title' in patch) || before.title === after.title)
+      && (!('content' in patch) || before.content === after.content)
+      && (!('remarks' in patch) || before.remarks === after.remarks)
+      && (!('categoryId' in patch) || before.categoryId === after.categoryId)
+      && (!('scheduledAt' in patch) || before.scheduledAt === after.scheduledAt)
+      && (!('timezone' in patch) || before.timezone === after.timezone)
+      && (!('priority' in patch) || before.priority === after.priority)
+      && (!('status' in patch) || before.status === after.status);
+  }
+
+  private async syncReminderAfterUpdate(
+    before: Memo,
+    reminderBefore: Reminder | null,
+    after: Memo,
+    patch: AssistantMemoUpdatePatch,
+  ): Promise<{ reminderScheduled: boolean | null; reminderWarning: string | null }> {
+    let current = await this.reminders.findByMemoId(after.id);
+    let warning: string | null = null;
+    if (after.status === 'completed' || after.scheduledAt === null || patch.reminderAction === 'disable') {
+      if (current && (current.status === 'scheduled' || current.status === 'failed')) {
+        try { await this.reminders.cancelByMemoId(after.id); } catch (error) { warning = error instanceof Error ? error.message : '关闭提醒失败。'; }
+      }
+      return { reminderScheduled: false, reminderWarning: warning };
+    }
+    let shouldSchedule = patch.reminderAction === 'enable';
+    const wasEnabled = reminderBefore?.status === 'scheduled' || reminderBefore?.status === 'failed';
+    if (!shouldSchedule && (patch.scheduledAt !== undefined || patch.title !== undefined || patch.content !== undefined)) {
+      shouldSchedule = wasEnabled;
+    }
+    if (!shouldSchedule && patch.status === 'active' && before.status === 'completed' && reminderBefore?.status === 'cancelled') {
+      shouldSchedule = true;
+    }
+    if (!shouldSchedule) {
+      const unchanged = current?.status === 'scheduled' && current.remindAt === after.scheduledAt;
+      return { reminderScheduled: unchanged ? true : current?.status === 'failed' ? false : null, reminderWarning: null };
+    }
+    if (!after.scheduledAt || after.scheduledAt <= Date.now()) {
+      if (patch.reminderAction === 'enable') throw new Error('请先设置一个未来的计划时间，再开启提醒。');
+      return { reminderScheduled: false, reminderWarning: null };
+    }
+    try {
+      await this.reminders.schedule(after.id, after.scheduledAt, current?.repeatRule ?? reminderBefore?.repeatRule ?? null);
+      current = await this.reminders.findByMemoId(after.id);
+      if (current?.status !== 'scheduled') throw new Error('提醒未成功注册，请检查通知和精确闹钟权限。');
+      return { reminderScheduled: true, reminderWarning: null };
+    } catch (error) {
+      return { reminderScheduled: false, reminderWarning: error instanceof Error ? error.message : '提醒未成功注册。' };
+    }
+  }
+
+  private async restoreMemoPatch(
+    before: AssistantMemoSnapshot,
+    reminderBefore: AssistantReminderSnapshot,
+    patch: AssistantMemoUpdatePatch,
+  ): Promise<{ warning: string | null }> {
+    const restore: UpdateMemoInput = {};
+    if ('title' in patch) restore.title = before.title;
+    if ('content' in patch) restore.content = before.content;
+    if ('remarks' in patch) restore.remarks = before.remarks;
+    if ('categoryId' in patch) restore.categoryId = before.categoryId;
+    if ('scheduledAt' in patch) {
+      restore.scheduledAt = before.scheduledAt;
+      restore.timezone = before.timezone;
+    }
+    if ('priority' in patch) restore.priority = before.priority;
+    if (Object.keys(restore).length) await this.memos.update(before.id, restore);
+    if ('status' in patch) {
+      const current = await this.memos.findById(before.id);
+      if (current && current.status !== before.status) {
+        if (before.status === 'completed') await this.memos.complete(before.id);
+        else await this.memos.reopen(before.id);
+      }
+    }
+    const reminderTouched = 'scheduledAt' in patch || 'status' in patch || 'reminderAction' in patch || 'title' in patch || 'content' in patch;
+    let warning: string | null = null;
+    if (reminderTouched) {
+      const currentReminder = await this.reminders.findByMemoId(before.id);
+      const shouldRestoreScheduled = before.status === 'active'
+        && reminderBefore.status === 'scheduled'
+        && reminderBefore.remindAt !== null
+        && reminderBefore.remindAt > Date.now();
+      if (shouldRestoreScheduled) {
+        try {
+          await this.reminders.schedule(before.id, reminderBefore.remindAt as number, reminderBefore.repeatRule);
+        } catch (error) {
+          warning = error instanceof Error ? error.message : '提醒状态还原失败。';
+        }
+      } else if (currentReminder && (currentReminder.status === 'scheduled' || currentReminder.status === 'failed')) {
+        try { await this.reminders.cancelByMemoId(before.id); } catch (error) { warning = error instanceof Error ? error.message : '提醒状态还原失败。'; }
+      }
+    }
+    return { warning };
+  }
+
   async deleteCandidate(operationId: string, candidate: OperationCandidate): Promise<AssistantOperationResult> {
     const result = await this.deleteCandidateCore(candidate);
     await this.markSucceeded(operationId, result);
@@ -444,7 +692,7 @@ export class AssistantOperationService {
     return { summary: `已删除便签「${verified.title}」。`, targetType: 'note', targetId: verified.id };
   }
 
-  async resolveCandidates(target: AssistantTarget | null, now = Date.now()): Promise<OperationCandidate[]> {
+  async resolveCandidates(target: AssistantTarget | null, now = Date.now(), options: { includeCompleted?: boolean } = {}): Promise<OperationCandidate[]> {
     const kind = target?.kind ?? 'auto';
     const stopWords = new Set(['取消', '删除', '删掉', '去掉', '撤销', '备忘录', '便签', '一下', '那个', '这个']);
     const primaryTerms = [target?.query ?? '', ...(target?.terms ?? [])]
@@ -465,7 +713,10 @@ export class AssistantOperationService {
     const hasTimeFilter = Boolean(range || clock || target?.period);
     const memos: OperationCandidate[] = [];
     if (kind !== 'note') {
-      for (const memo of await this.memos.list({ smartView: 'pending' })) {
+      const memoRows = options.includeCompleted
+        ? [...await this.memos.list({ smartView: 'pending' }), ...await this.memos.list({ smartView: 'completed' })]
+        : await this.memos.list({ smartView: 'pending' });
+      for (const memo of memoRows) {
         if (hasTimeFilter) {
           if (memo.scheduledAt === null) continue;
           if (range && (memo.scheduledAt < range[0] || memo.scheduledAt >= range[1])) continue;

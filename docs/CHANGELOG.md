@@ -4,6 +4,28 @@
 
 ## [未发布] - 2026-12-26
 
+### AI 自然语言修改备忘录与模型意图值自动还原
+
+#### 修改协议与模糊匹配
+
+- `AssistantPlanAction` 新增 `update`，JSON 输出新增 `status`（completed/active）、`reminder_action`（enable/disable）、`clear_fields`（schedule/content/remarks/category）与 `revert_previous:boolean`。固定协议规则11定义 target 必须描述旧事项、顶层字段表示新值；支持标题、内容、备注、分类/未分类、计划时间、优先级、完成/重启、单个提醒开关。
+- `ChatService.handleUpdate` 复用语义候选解析 `resolveCandidates(kind=memo, includeCompleted)`：按主要事项关键词/同义词做包含匹配，精确标题优先；唯一候选直接修改，多条列出细长候选并持久化 awaiting_input，用户回复序号后把首轮 `updateArgs` 与新候选合并执行；无命中不写入。已完成事项也进入更新候选，可重新打开。
+- 只改日期保留原时刻、只改时刻保留原日期；完整日期时间交 TimeParser，过去或缺失继续追问；分类从启用分类匹配，支持 clear_fields 或“未分类”；空字段与非法修改不写库。
+- `AssistantOperationService.updateMemo` 修改后逐字段回读校验；失败时按原 patch 尝试恢复。提醒副作用：改计划时间时保留既有开启状态并重排到新时间；完成/关闭提醒/清除计划时间取消；明确开启重新 schedule；改标题/内容时刷新已开启提醒的原生通知；提醒失败保留备忘录修改并返回 warning。
+
+#### 前置快照、可点击纠错与模型布尔意图
+
+- 每次成功 update 的 `assistant_operations.payload` 保存 `before`（id/title/content/remarks/categoryId/scheduledAt/timezone/priority/status/completedAt）、`reminderBefore`（status/remindAt/repeatRule）、`updatePatch` 与实际改动字段。成功回复在真实修改摘要后附带可点击的“不是这条，你改错了”按钮（`AssistantView.correction-reply`），按钮只发送普通用户消息，不再是本地固定口令。
+- 按用户最新澄清，“不是这条，你改错了”只是语义示例。固定协议要求模型**每次**返回 `revert_previous:true|false`：模型分析整句语境是否在否定并撤回刚才的 AI 修改；“不是这个/刚才那个不对/弄错了/改回来/我要原来那个”等任意等价表达都可为 true；正常新修正“不是明天，是后天”明确为 false。APP 的 `handlePlan` 只读取该布尔值（兼容旧 `revert_update` action）调用还原，不使用关键词正则硬匹配用户原句。
+- `revertLatestUpdate` 只恢复本次 AI update 实际改过的字段，不覆盖用户之后手动改的无关字段；完成态用 complete/reopen 还原，提醒按 before/reminderBefore 恢复到原计划/取消状态并刷新原生注册，回读验证。operation result 标记 `reverted:true, reversible:false`；同一操作重复被判定撤回时提示已经还原，不会继续撤销更早修改。
+- 模型 action=delete 但用户是在“取消提醒/关掉闹钟”时 APP 确定性改路由为 `update reminder_action=disable`，只取消提醒，绝不删除事项。
+
+### 修改与还原验证
+
+- `npm run typecheck` 通过；Vitest 5 共 16 个测试文件、87 个用例全部通过；Vite 8.4.6 生产构建通过；Capacitor 9.2.1 `cap sync android` 成功。
+- 新增 `tests/assistantUpdate.spec.ts` 6 个用例：解析 update/revert_previous/status/reminder_action/clear_fields；模糊 target 一次修改标题/分类/优先级/时刻并保留原日期、提醒重排；模拟模型对“刚才改的那个不对，我要原来那个”返回 `revert_previous=true` 后无硬匹配地恢复全部字段与原提醒，重复 true 不误撤更早操作；多候选先询问再按序号合并修改；完成取消提醒并可还原 active+原提醒；清空正文/备注/分类后完整恢复；提醒 enable/disable 不删除事项。
+- 既有“取消提醒不落入删除”测试更新为实际取消提醒且备忘录未删除。可点击纠错按钮/气泡渲染由模板类型与生产构建验证；真实 `deepseek-flash` 对 update 字段与 `revert_previous` 的语义判断稳定性由用户账号联调，若偶发误判下一步可增加还原确认层。
+
 ### APP 内置日常时间理解与中文口语提示协议
 
 - 按用户要求把已发现的问题直接修在 APP 内置固定协议 `src/ai/assistantProtocol.ts`，不依赖远程个性提示词；同时更新内置 `DEFAULT_ASSISTANT_PROMPT` 与 `prompts/memo-agent.json` 版本 `2026.12.26.2`，后者仅为发版后的轻量补丁示例。

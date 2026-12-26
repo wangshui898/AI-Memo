@@ -24,26 +24,27 @@
 | 4.2 新建与编辑 | 标题必填、简短三行内容、分类、日期、优先级；手动表单不显示备注但保留旧字段，按 id 定位只改明确字段。新增与编辑底部均为“取消 / 保存”，移除滑动保存和新增页语音气泡，压缩间距让内容尽量一屏显示 | `memoService.ts`、`MemoEditorView.vue`、`NaturalLanguageMemoPrompt.vue` | 已实现并通过类型检查/构建；一屏高度和真机软键盘避让由用户复验 |
 | 4.3 TimeParser 与 APP 内置时间协议 | 模型禁止返回最终时间戳；APP 按固定 `now` 与本地时区换算，缺日期/时间、时间模糊或过去时追问。固定协议要求 `date_expr` 仅 `today/tomorrow/yesterday/YYYY-MM-DD/null`、`time_expr` 仅24小时制 `HH:mm/null`；只给时刻默认今天，未说上下午按当前本地时间推断最近合理未来（10点开会/5点接孩子），今晚八点→today20:00、明早7点→tomorrow07:00；已过去不改明天。内置儿化日期、中文数字、半/一刻/三刻/差几分、相对时长跨午夜、模糊时间不猜、标题去语气词、改口覆盖、口语取消/关提醒区分，不依赖远程提示词 | `timeParser.ts`、`assistantProtocol.ts`、`chatService.ts`、`tests/assistant.spec.ts`、`tests/phase3.spec.ts` | 内置协议与 system prompt 测试通过；确定性中文解析兜底尚未新增，真实模型遵循效果由用户联调 |
 | 5 智能分类 | 三路加权、阈值可配、三按钮确认、持久化倒计时 | `classificationService.ts`、`ClassificationCard.vue` | 已实现；Q-003、Q-004 已解决 |
-| 6 助手与对话 | 单一助手、单次非流式参数理解、固定 JSON 协议、缺参追问、取消时语义匹配/时段收敛/多候选取消、APP真实结果回复保持；加强中文日常口语和输出格式约束（五组时间JSON示例、六组口语关键字段映射），模型只输出标准参数，不直接执行 | `assistantProtocol.ts`、`chatService.ts`、`assistantOperationService.ts`、`AssistantView.vue`、`tests/phase3.spec.ts` | 提示词契约测试通过；真实 `deepseek-flash` 对口语规则稳定性由用户联调 |
+| 6 助手与对话 | 单一助手/单次非流式/固定JSON/追问/取消与查询语义/多候选保持；新增自然语言修改单条备忘录：标题、内容、备注、分类、时间、优先级、完成重启、单提醒开关。主要事项模糊匹配，唯一直接改、多条列序号；合并多轮 updateArgs；只改日期保留时刻、只改时刻保留日期；逐字段回读并同步提醒。回复附带可点击示例“不是这条，你改错了”，但模型每次返回布尔 `revert_previous` 分析整句否定/撤回意图（不按关键词硬匹配，正常“不是明天是后天”为false），APP 只按该值还原本次字段及提醒。仍不支持批量修改/重复规则 | `assistantProtocol.ts`、`chatService.ts`、`assistantOperationService.ts`、`AssistantView.vue`、`tests/assistantUpdate.spec.ts`、`tests/phase3.spec.ts` | 类型/构建通过；新增6个更新/还原测试及旧取消提醒回归通过；真实 `deepseek-flash` 对update/revert_previous判断稳定性、按钮真机观感待用户验收 |
 | 6.3 模型配置 | 模型配置分“对话模型（必配）/语音识别模型（语音输入必配）”两页签，`purpose` 区分且各自维护默认/启停。对话模型提供 27 品牌图标与在线 `/models` 刷新；语音模型提供 OpenAI、硅基流动、智谱 GLM-ASR、Z.ai、Groq 与自定义兼容接口，只填 API Key，另可配置单次最长 30/60/120 秒和识别语言。缺少配置时红字说明不可用功能；AI 助手只列对话模型 | `migrations.ts`、`modelService.ts`、`ModelManager.vue`、`assistant.ts`、`AssistantView.vue`、`ModelBrandIcon.vue`、`modelPresets.ts`、`modelIcons.ts`、`speechInputService.ts` | 用途迁移、独立默认、FormData 请求/错误测试通过；真实厂商接口与密钥待账号验证 |
 | 6.4 预设智能体 | 用户最新指示取代六智能体方案：只初始化 `builtin-general`“备忘录智能体”，设置里叫“智能体设置”，旧记录归档不参与运行；语音识别是 `SpeechInputService` 输入服务，不提供第二个可配置智能体 | `agentService.ts`、`SettingsView.vue`、`AssistantConfig.vue`、`speechInputService.ts`、`audioRecorderBridge.ts` | 已实现单一智能体与职责/流程说明；对话模型下拉仅取 `purpose='chat'` |
 | 7 提示词 | “智能体设置”集中管理本地兜底/远程开关/代理/版本与失败记录；固定APP协议最高优先。发现的时间理解/输出格式问题直接修复APP内置协议与测试；远程个性提示词仅作发版后的轻量补丁和兜底，不承载硬规则。`prompts/memo-agent.json`同步为 `2026.12.26.2` 个性文案 | `AssistantConfig.vue`、`assistantProtocol.ts`、`promptService.ts`、`promptRemoteService.ts`、`main.ts`、`prompts/memo-agent.json`、`prompts/README.md` | 内置协议/提示词组装测试通过；远程仅补充，未配置远程亦生效；真实GitHub/模型效果待用户验证 |
 | 8 原生提醒与设置 | AlarmManager + `USAGE_ALARM` 响铃流 + FullScreenIntent 原生全屏闹钟页；Android14+全屏权限入口；全局默认/方式/1或3次/间隔、喇叭开关、真实历史；第三方不可静默写入系统时钟，明确由APP系统级闹钟承担 | `alarmSettingsService.ts`、`reminderService.ts`、`reminderBridge.ts`、`NativeReminderPlugin.java`、`ReminderReceiver.java`、`ReminderChannels.java`、`ReminderAlarmActivity.java`、`ReminderRescheduler.java`、`AlarmSettingsPanel.vue`、`MemoCard.vue`、`AlarmView.vue` | JS桥参数通过；Java全屏页、后台/锁屏触发、闹钟音量与全屏权限待 Runner/真机验收 |
 | 8.2 注册流程 | 先保存备忘录再注册，失败不丢事项 | `reminderService.ts`、`MemoEditorView.vue` | 已实现 |
-| 9 操作日志与撤销 | 手动操作撤销日志；AI 独立 `assistant_operations` 账本、UUID 幂等、写入/删除回读、内容去重 | `operationService.ts`、`assistantOperationService.ts` | 已实现并覆盖场景测试 |
+| 9 操作日志与撤销 | 手动操作撤销日志；AI 独立 `assistant_operations` 账本、UUID幂等、写入/删除/修改回读、内容去重。update payload 保存 before/reminderBefore/updatePatch，支持仅恢复本次AI改过字段和提醒 | `operationService.ts`、`assistantOperationService.ts`、`tests/assistantUpdate.spec.ts` | 已实现并覆盖字段修改、完成取消提醒、提醒重排、清空恢复、多候选、重复撤回保护 |
 | 10 数据库 | 12 张核心表及便签/统计/助手账本/闹钟真实触发历史/模型用途扩展，外键/唯一约束、版本化迁移 v1-v11 | `migrations.ts` | 已实现；v9 操作字段、v10 `reminder_fires`、v11 `ai_models.purpose` 与旧行默认 `chat` 均有迁移测试 |
 | 11 备份/WebDAV | JSON 备份、版本与完整性校验、PBKDF2+AES-256-GCM 加密恢复、WebDAV 基础与冲突比较 | `backupService.ts`、`webdavService.ts` | 已实现，真实账号联调由用户完成 |
 | 12 CI/CD | Node24 / npm12 / JDK25 / SDK37，Gradle 9.8.2 / AGP 9.4.1 / Capacitor 9.2.1；Actions 升级到 Node24 兼容稳定版，Release 固定签名 | `.github/workflows/android-build.yml`、`.github/workflows/generate-keystore.yml`、`android/`、`package.json` | 已完成升级，前端检查通过；Android Runner 结果由用户确认 |
-| 13 验收 | APP内置时间输出与中文口语提示协议、倒计时分级、默认思维清单图标、分类自定义 Emoji 收藏、详情分类/默认全部、模型用途与按需语音、自然语言点外清空、AI单行零阴影、用户消息先持久化、远程补丁、闹钟配置等 | `tests/` | 类型检查、15 个文件 81 个用例、Vite8 构建与 Capacitor 同步通过；真实模型时间识别效果/确定性兜底、真机别名迁移/emoji/呼吸节奏/Java录音等由用户确认 |
+| 13 验收 | 自然语言修改与模型布尔意图自动还原、APP内置时间/中文口语协议、倒计时分级、默认思维清单图标、分类自定义 Emoji、详情分类/默认全部、模型用途/按需语音、自然语言点外清空、AI单行零阴影、用户消息先持久化、远程补丁、闹钟配置等 | `tests/` | 类型检查、16 个文件 87 个用例、Vite8 构建与 Capacitor 同步通过；真实模型 update/revert_previous 稳定性、纠错按钮真机触感/别名迁移/emoji/呼吸节奏等由用户确认 |
 
 ## 校验结论
 
 功能、视觉与单助手受控闭环代码已完成并通过本地自动化验证。尚未由当前开发会话完成的验证：
 
-- GitHub Actions 对最新 APP 内置时间/中文口语协议及既有图标/收藏/倒计时/云端语音改动的 npm12 安装、类型检查、81 个测试、Vite8 Web 构建和 Gradle9/AGP9 签名 Release 构建结果。
+- GitHub Actions 对最新自然语言修改/意图值还原、APP内置提示协议及既有图标/收藏/倒计时/云端语音改动的 npm12 安装、类型检查、87 个测试、Vite8 Web 构建和 Gradle9/AGP9 签名 Release 构建结果。
 - 用户手动真机验收：通知、精确闹钟、开机恢复、默认安装/升级后桌面图标为思维清单且曾选过蓝色/霓虹的用户保留原选择、图标页三项可切换、分类 Emoji 弹窗“＋”收藏/输入法/置顶/删除角标与重开持久化、2小时内2秒呼吸/1小时内1秒/30分钟内常亮/到点与过期、未配语音点击图标提示和配好后录音、AI 对话框单行零阴影、自然语言点外清空重开与自动填表、签名升级安装等既有真机项。
 - 用户使用真实 OpenAI 兼容模型验证“记得买牛奶进便签、有时间进备忘录、缺时间追问、取消饭局直接软删除、多候选选择、重复请求不重复写入”等实际对话；WebDAV 仍需真实账号联调。
 - 用户用真实 `deepseek-flash` 验证早上8:30“10点去开会”→今天10:00、下午15:00“5点接孩子”→今天17:00、18:09“晚上八点烤蛋挞”→今天20:00、18:10“明早7点烤蛋挞”→明天07:00，以及“三点一刻/两个小时后/晚点提醒我/帮我记一下/去不了了”等口语。提示词是概率约束；若模型仍不遵守，下一步应实现 APP 内确定性归一化。
+- 用户用真实模型验证修改：“把交报告改到明天下午三点”“把吃药标记为完成”“把项目周会归到工作分类”“把吃药的闹钟关掉”等；再用“不是这条，你改错了”“刚才改的那个不对，我要原来那个”等不同说法确认 `revert_previous=true` 自动恢复字段/完成态/提醒，并确认“不是明天，是后天”不会被误判成撤回。
 - 用户真机复验：详情分类下拉展开方向/点外关闭/已停用当前项、选择后详情与列表同步、返回列表按钮窄屏排版，以及点过今日待办后再次点击底部备忘录、切到闹钟再返回都恢复“全部”且取消统计高亮。
 
 上述验收由用户执行，不因文档更新而视为已通过。

@@ -1,0 +1,194 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DatabaseManager } from '@/database';
+import { parseAssistantPlan } from '@/ai';
+import { ChatService, createServices, type ServiceRegistry } from '@/services';
+import { setServiceRegistry } from '@/services/runtime';
+import { createTestDatabase, type SqlJsDriver } from './helpers/sqlJsTestDb';
+
+class MemoryStorage implements Storage {
+  private values = new Map<string, string>();
+  get length() { return this.values.size; }
+  clear() { this.values.clear(); }
+  getItem(key: string) { return this.values.get(key) ?? null; }
+  key(index: number) { return [...this.values.keys()][index] ?? null; }
+  removeItem(key: string) { this.values.delete(key); }
+  setItem(key: string, value: string) { this.values.set(key, value); }
+}
+
+const NOW = new Date(2026, 11, 26, 10, 0, 0, 0).getTime();
+const TOMORROW = new Date(2026, 11, 27, 15, 0, 0, 0).getTime();
+
+describe('assistant memo update protocol', () => {
+  it('parses update actions, target fields, status, reminder actions and clear fields', () => {
+    const update = parseAssistantPlan(JSON.stringify({
+      action: 'update',
+      target: { query: '周会', terms: ['项目周会'], kind: 'memo' },
+      title: '项目评审会',
+      date_expr: 'tomorrow',
+      time_expr: '16:00',
+      priority: 'important',
+      status: '完成',
+      reminder_action: '关闭',
+      clear_fields: ['content', 'remarks', 'category', 'unknown'],
+    }));
+    expect(update).toMatchObject({
+      action: 'update',
+      title: '项目评审会',
+      dateExpr: 'tomorrow',
+      timeExpr: '16:00',
+      priority: 'important',
+      status: 'completed',
+      reminderAction: 'disable',
+      clearFields: ['content', 'remarks', 'category'],
+    });
+    expect(update.target).toMatchObject({ query: '周会', terms: ['项目周会', '周会'], kind: 'memo' });
+    expect(parseAssistantPlan('{"action":"update","revert_previous":true}').revertPrevious).toBe(true);
+    expect(parseAssistantPlan('{"action":"update","revert_previous":false,"title":"新标题"}')).toMatchObject({ revertPrevious: false, title: '新标题' });
+    expect(parseAssistantPlan('{"action":"undo_update"}').action).toBe('revert_update');
+  });
+});
+
+describe('assistant memo update and automatic revert', () => {
+  let manager: DatabaseManager;
+  let driver: SqlJsDriver;
+  let services: ServiceRegistry;
+  let replies: string[];
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(async () => {
+    const setup = await createTestDatabase();
+    manager = setup.manager;
+    driver = setup.driver;
+    services = createServices(driver);
+    setServiceRegistry(services);
+    vi.stubGlobal('localStorage', new MemoryStorage());
+    vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    replies = [];
+    fetchMock = vi.fn(async () => {
+      const content = replies.shift();
+      if (content === undefined) throw new Error('测试模型没有更多响应。');
+      return new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content }, finish_reason: 'stop' }] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await services.agents.ensureBuiltinAgents();
+    await services.models.create({ name: '测试模型', baseUrl: 'https://model.example.test/v1', modelName: 'memo-test', apiKey: 'sk-test' });
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    await manager.close();
+  });
+
+  it('updates a fuzzily matched memo, appends the correction option, and reverts every changed field when the model returns revert_previous=true', async () => {
+    const work = await services.category.create({ name: '工作' });
+    const life = await services.category.create({ name: '生活' });
+    const memo = await services.memo.create({
+      title: '项目周会', content: '带原型图', remarks: '三楼会议室', categoryId: life.id, scheduledAt: TOMORROW, priority: 'normal', timezone: 'Asia/Shanghai',
+    });
+    await services.reminder.schedule(memo.id, TOMORROW);
+    replies.push(JSON.stringify({
+      action: 'update',
+      target: { query: '下午那个会', terms: ['项目周会'], kind: 'memo' },
+      title: '项目评审会', category_name: '工作', priority: 'important', time_expr: '16:00',
+    }));
+
+    const updated = await new ChatService().send({
+      conversationId: 'conversation-update',
+      userMessage: '把下午那个项目周会改成项目评审会，归到工作，设为重要，时间改到四点',
+    });
+    expect(updated.finalText).toContain('已修改备忘录「项目评审会」');
+    expect(updated.finalText).toContain('不是这条，你改错了');
+    const after = await services.memo.findById(memo.id);
+    expect(after).toMatchObject({
+      title: '项目评审会', content: '带原型图', remarks: '三楼会议室', categoryId: work.id,
+      scheduledAt: new Date(2026, 11, 27, 16, 0, 0, 0).getTime(), priority: 'important', status: 'active',
+    });
+    expect((await services.reminder.findByMemoId(memo.id))).toMatchObject({
+      status: 'scheduled', remindAt: new Date(2026, 11, 27, 16, 0, 0, 0).getTime(),
+    });
+
+    replies.push(JSON.stringify({ action: 'chat', reply: null, revert_previous: true }));
+    const reverted = await new ChatService().send({ conversationId: 'conversation-update', userMessage: '刚才改的那个不对，我要原来那个' });
+    expect(reverted.finalText).toContain('已把刚才改错的内容还原');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(await services.memo.findById(memo.id)).toMatchObject({
+      title: '项目周会', content: '带原型图', remarks: '三楼会议室', categoryId: life.id,
+      scheduledAt: TOMORROW, priority: 'normal', status: 'active',
+    });
+    expect((await services.reminder.findByMemoId(memo.id))).toMatchObject({ status: 'scheduled', remindAt: TOMORROW });
+    expect((await services.assistantOperations.findLatestSucceededUpdate('conversation-update'))?.result?.reverted).toBe(true);
+
+    replies.push(JSON.stringify({ action: 'update', reply: null, revert_previous: true }));
+    const repeated = await new ChatService().send({ conversationId: 'conversation-update', userMessage: '不是这条，你改错了' });
+    expect(repeated.finalText).toContain('已经还原过了');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('asks the user to choose when several memos fuzzy-match, then applies the merged update to the selected one', async () => {
+    const first = await services.memo.create({ title: '项目周会', scheduledAt: TOMORROW });
+    const second = await services.memo.create({ title: '项目评审', scheduledAt: new Date(2026, 11, 27, 16, 0, 0, 0).getTime() });
+    replies.push(JSON.stringify({ action: 'update', target: { query: '项目', terms: ['项目'], kind: 'memo' }, time_expr: '18:00' }));
+    const ambiguous = await new ChatService().send({ conversationId: 'conversation-choose', userMessage: '把项目那个安排改到六点' });
+    expect(ambiguous.finalText).toContain('找到多条可能的备忘录');
+    expect(ambiguous.finalText).toContain('项目周会');
+    expect(ambiguous.finalText).toContain('项目评审');
+    expect((await services.memo.findById(first.id))?.scheduledAt).toBe(TOMORROW);
+
+    replies.push(JSON.stringify({ action: 'update', candidate_index: 1 }));
+    const chosen = await new ChatService().send({ conversationId: 'conversation-choose', userMessage: '第一条' });
+    expect(chosen.finalText).toContain('已修改备忘录「项目周会」');
+    expect((await services.memo.findById(first.id))?.scheduledAt).toBe(new Date(2026, 11, 27, 18, 0, 0, 0).getTime());
+    expect((await services.memo.findById(second.id))?.scheduledAt).toBe(new Date(2026, 11, 27, 16, 0, 0, 0).getTime());
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('marks a memo completed, cancels its alarm, and restores both active state and alarm when reverted', async () => {
+    const memo = await services.memo.create({ title: '吃药', scheduledAt: TOMORROW });
+    await services.reminder.schedule(memo.id, TOMORROW);
+    replies.push(JSON.stringify({ action: 'update', target: { query: '吃药', kind: 'memo' }, status: 'completed' }));
+    const completed = await new ChatService().send({ conversationId: 'conversation-status', userMessage: '把吃药标记为已完成' });
+    expect(completed.finalText).toContain('已标记为完成');
+    expect(await services.memo.findById(memo.id)).toMatchObject({ status: 'completed' });
+    expect((await services.reminder.findByMemoId(memo.id))?.status).toBe('cancelled');
+
+    replies.push(JSON.stringify({ action: 'chat', reply: null, revert_previous: true }));
+    await new ChatService().send({ conversationId: 'conversation-status', userMessage: '还是恢复成刚才待办的样子吧' });
+    const restored = await services.memo.findById(memo.id);
+    expect(restored).toMatchObject({ status: 'active', completedAt: null, scheduledAt: TOMORROW });
+    expect((await services.reminder.findByMemoId(memo.id))).toMatchObject({ status: 'scheduled', remindAt: TOMORROW });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('clears content, remarks and category on request and restores them from the before snapshot', async () => {
+    const category = await services.category.create({ name: '生活' });
+    const memo = await services.memo.create({ title: '买牛奶', content: '两盒低脂牛奶', remarks: '下班顺路买', categoryId: category.id });
+    replies.push(JSON.stringify({ action: 'update', target: { query: '买牛奶', kind: 'memo' }, clear_fields: ['content', 'remarks', 'category'] }));
+    const cleared = await new ChatService().send({ conversationId: 'conversation-clear', userMessage: '把买牛奶的正文备注清空，改成未分类' });
+    expect(cleared.finalText).toContain('内容已清空');
+    expect(cleared.finalText).toContain('备注已清空');
+    expect(cleared.finalText).toContain('分类改为「未分类」');
+    expect(await services.memo.findById(memo.id)).toMatchObject({ content: '', remarks: '', categoryId: null });
+
+    replies.push(JSON.stringify({ action: 'update', reply: null, revert_previous: true }));
+    await new ChatService().send({ conversationId: 'conversation-clear', userMessage: '这次清空弄错了，帮我改回来' });
+    expect(await services.memo.findById(memo.id)).toMatchObject({ content: '两盒低脂牛奶', remarks: '下班顺路买', categoryId: category.id });
+  });
+
+  it('can enable and disable a single memo alarm without deleting the memo', async () => {
+    const memo = await services.memo.create({ title: '吃药', scheduledAt: TOMORROW });
+    replies.push(JSON.stringify({ action: 'update', target: { query: '吃药', kind: 'memo' }, reminder_action: 'enable' }));
+    const enabled = await new ChatService().send({ conversationId: 'conversation-alarm', userMessage: '把吃药的提醒打开' });
+    expect(enabled.finalText).toContain('提醒已开启');
+    expect((await services.reminder.findByMemoId(memo.id))?.status).toBe('scheduled');
+
+    replies.push(JSON.stringify({ action: 'update', target: { query: '吃药', kind: 'memo' }, reminder_action: 'disable' }));
+    const disabled = await new ChatService().send({ conversationId: 'conversation-alarm', userMessage: '把吃药的闹钟关掉' });
+    expect(disabled.finalText).toContain('提醒已关闭');
+    expect((await services.reminder.findByMemoId(memo.id))?.status).toBe('cancelled');
+    expect((await services.memo.findById(memo.id))?.deletedAt).toBeNull();
+  });
+});

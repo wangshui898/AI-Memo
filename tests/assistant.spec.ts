@@ -230,10 +230,12 @@ describe('single memo assistant closed loop', () => {
     expect(await services.memo.list()).toHaveLength(0);
 
     const memo = await services.memo.create({ title: '吃药', scheduledAt: NOW + 3_600_000 });
+    await services.reminder.schedule(memo.id, memo.scheduledAt as number);
     replies.push(JSON.stringify({ action: 'delete', target: { query: '吃药', kind: 'auto' } }));
     const reminderOnly = await new ChatService().send({ userMessage: '取消提醒' });
-    expect(reminderOnly.finalText).toContain('不会因此删除事项');
+    expect(reminderOnly.finalText).toContain('提醒已关闭');
     expect((await services.memo.findById(memo.id))?.deletedAt).toBeNull();
+    expect((await services.reminder.findByMemoId(memo.id))?.status).toBe('cancelled');
   });
 
   it('answers queries from real records without mutating them', async () => {

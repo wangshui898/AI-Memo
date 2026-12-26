@@ -76,6 +76,9 @@ describe('phase 3 assistant language protocol', () => {
     expect(prompt).toContain('date_expr="tomorrow"、time_expr="00:15"');
     expect(prompt).toContain('用户“晚点提醒我交水费”');
     expect(prompt).toContain('date_expr=null、time_expr=null、schedule_requested=true');
+    expect(prompt).toContain('每次输出都必须包含布尔字段 revert_previous');
+    expect(prompt).toContain('不能只匹配某个固定短语');
+    expect(prompt).toContain('“不是明天，是后天”是对时间的新修正，revert_previous=false');
   });
 
   it('parses and validates structured time expressions', () => {

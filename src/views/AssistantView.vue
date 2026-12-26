@@ -76,6 +76,11 @@ const voiceAriaLabel = computed(() => {
   if (voicePhase.value === 'transcribing') return '正在识别语音';
   return '语音输入';
 });
+const correctionMessageId = computed(() => {
+  const last = store.messages.at(-1);
+  if (!last || store.streaming || last.role !== 'assistant' || last.streaming) return null;
+  return last.content.includes('不是这条，你改错了') ? last.id : null;
+});
 const messageTimeFormatter = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
 const historyTimeFormatter = new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
 
@@ -165,6 +170,12 @@ function showSpeechNotice(message: string) {
 
 function onDraftInput() {
   if (speechError.value) clearSpeechNotice();
+}
+
+function sendCorrection() {
+  if (!correctionMessageId.value) return;
+  clearSpeechNotice();
+  void store.send('不是这条，你改错了');
 }
 
 async function beginVoice() {
@@ -387,6 +398,7 @@ onBeforeUnmount(() => {
             <div class="bubble">
               <div class="message-content">{{ message.content || '…' }}</div>
               <span v-if="message.streaming" class="streaming-dot">正在理解并校验参数…</span>
+              <button v-if="message.id === correctionMessageId" type="button" class="correction-reply" @click.stop="sendCorrection">不是这条，你改错了</button>
             </div>
           </div>
         </div>
@@ -660,6 +672,8 @@ onBeforeUnmount(() => {
   -webkit-backdrop-filter: blur(18px) saturate(140%);
 }
 .message-content { white-space: pre-wrap; }
+.correction-reply { display: inline-flex; align-items: center; margin-top: 8px; padding: 5px 10px; border: 1px solid rgba(79, 110, 247, .28); border-radius: 999px; background: rgba(79, 110, 247, .1); color: var(--accent); font-size: 11.5px; font-weight: 650; line-height: 1.25; cursor: pointer; transition: transform .15s ease, background .15s ease; }
+.correction-reply:active { transform: scale(.96); background: rgba(79, 110, 247, .18); }
 .streaming-dot { display: flex; align-items: center; gap: 6px; margin-top: 5px; color: var(--color-muted); font-size: 10.5px; }
 .streaming-dot::before { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: assistantPulse 1.2s ease-in-out infinite; content: ""; }
 .suggestion-list { display: flex; flex: none; flex-direction: column; gap: 10px; }

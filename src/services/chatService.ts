@@ -9,6 +9,9 @@ import {
   type AgentRunResult,
   type AiChatClient,
   type AssistantPlan,
+  type AssistantClearableField,
+  type AssistantMemoStatusUpdate,
+  type AssistantReminderAction,
   type AssistantTarget,
   type AssistantTimePeriod,
   type ChatMessage,
@@ -16,7 +19,7 @@ import {
 import { getSecret } from '@/security';
 import type { AiAgent, AiModel } from '@/types/models';
 import { createId } from '@/utils/id';
-import type { AssistantOperation, OperationCandidate } from './assistantOperationService';
+import type { AssistantMemoUpdatePatch, AssistantOperation, OperationCandidate } from './assistantOperationService';
 import type { ServiceRegistry } from './index';
 import { getServiceRegistry } from './runtime';
 
@@ -47,6 +50,44 @@ interface CreateArgs {
   repeatRule: string | null;
   priority: 'normal' | 'important' | 'urgent' | null;
   scheduleRequested: boolean;
+}
+
+interface UpdateArgs {
+  title: string | null;
+  content: string | null;
+  remarks: string | null;
+  categoryName: string | null;
+  dateExpr: string | null;
+  timeExpr: string | null;
+  priority: 'normal' | 'important' | 'urgent' | null;
+  status: AssistantMemoStatusUpdate | null;
+  reminderAction: AssistantReminderAction | null;
+  clearFields: AssistantClearableField[];
+  scheduleRequested: boolean;
+}
+
+function updateArgs(plan: AssistantPlan, payload?: Record<string, unknown>): UpdateArgs {
+  const previous = payload?.updateArgs && typeof payload.updateArgs === 'object'
+    ? payload.updateArgs as Partial<UpdateArgs>
+    : {};
+  const clearFields = new Set<AssistantClearableField>([...(previous.clearFields ?? []), ...plan.clearFields]);
+  if (plan.content !== null) clearFields.delete('content');
+  if (plan.remarks !== null) clearFields.delete('remarks');
+  if (plan.categoryName !== null) clearFields.delete('category');
+  if (plan.dateExpr !== null || plan.timeExpr !== null) clearFields.delete('schedule');
+  return {
+    title: plan.title ?? previous.title ?? null,
+    content: plan.content ?? previous.content ?? null,
+    remarks: plan.remarks ?? previous.remarks ?? null,
+    categoryName: plan.categoryName ?? previous.categoryName ?? null,
+    dateExpr: plan.dateExpr ?? previous.dateExpr ?? null,
+    timeExpr: plan.timeExpr ?? previous.timeExpr ?? null,
+    priority: plan.priority ?? previous.priority ?? null,
+    status: plan.status ?? previous.status ?? null,
+    reminderAction: plan.reminderAction ?? previous.reminderAction ?? null,
+    clearFields: [...clearFields],
+    scheduleRequested: Boolean(previous.scheduleRequested || plan.scheduleRequested || plan.dateExpr || plan.timeExpr),
+  };
 }
 
 function createArgs(plan?: AssistantPlan, payload?: Record<string, unknown>): CreateArgs {
@@ -103,6 +144,16 @@ function inferTimePeriod(text: string): AssistantTimePeriod | null {
   return null;
 }
 
+function localClockText(timestamp: number): string {
+  const value = new Date(timestamp);
+  return `${String(value.getHours()).padStart(2, '0')}:${String(value.getMinutes()).padStart(2, '0')}`;
+}
+
+function localDateText(timestamp: number): string {
+  const value = new Date(timestamp);
+  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
+}
+
 export class ChatService {
   async send(input: SendMessageInput): Promise<ChatReply> {
     const services = getServiceRegistry();
@@ -120,14 +171,21 @@ export class ChatService {
     const categories = await services.category.listEnabled();
     const pending = await services.assistantOperations.findLatestAwaiting(input.conversationId);
     const now = Date.now();
-    const needsKnownItems = pending?.action === 'delete'
+    const modifying = pending?.action === 'update'
+      || /(改|修改|更新|调整|换成|调到|改到|标记|完成|重启|重新打开|开启提醒|打开提醒|关闭提醒|关掉提醒|关闭闹钟|关掉闹钟|开启闹钟)/.test(input.userMessage);
+    const needsKnownItems = pending?.action === 'delete' || modifying
       || /(取消|删|不去了|不开了|不吃|不去|不参加|不需要|不要了|撤销|去掉|查询|查一下|有哪些|有什么)/.test(input.userMessage);
-    let knownItems: Array<{ type: 'memo' | 'note'; title: string; scheduledAt?: number | null }> | undefined;
+    let knownItems: Array<{ type: 'memo' | 'note'; title: string; scheduledAt?: number | null; status?: 'active' | 'completed' }> | undefined;
     if (needsKnownItems) {
-      const [memos, notes] = await Promise.all([services.memo.list({ smartView: 'pending' }), services.quickNotes.list(false)]);
+      const [pendingMemos, completedMemos, notes] = await Promise.all([
+        services.memo.list({ smartView: 'pending' }),
+        modifying ? services.memo.list({ smartView: 'completed' }) : Promise.resolve([]),
+        services.quickNotes.list(false),
+      ]);
+      const memos = [...pendingMemos, ...completedMemos];
       knownItems = [
-        ...memos.map((memo) => ({ type: 'memo' as const, title: memo.title, scheduledAt: memo.scheduledAt })),
-        ...notes.map((note) => ({ type: 'note' as const, title: note.title, scheduledAt: null })),
+        ...memos.map((memo) => ({ type: 'memo' as const, title: memo.title, scheduledAt: memo.scheduledAt, status: memo.status })),
+        ...(modifying ? [] : notes.map((note) => ({ type: 'note' as const, title: note.title, scheduledAt: null }))),
       ].slice(0, 60);
     }
     const systemPrompt = buildAssistantSystemPrompt({
@@ -194,6 +252,10 @@ export class ChatService {
     now: number,
   ): Promise<Omit<AgentRunResult, 'iterations'> & { operationId?: string }> {
     const operations = services.assistantOperations;
+    if (plan.revertPrevious || plan.action === 'revert_update') {
+      if (pending) await operations.cancel(pending.id);
+      return this.handleRevertUpdate(services, input);
+    }
     if (plan.action === 'cancel_pending') {
       if (pending) await operations.cancel(pending.id);
       return this.reply(pending ? '好的，已取消刚才未完成的操作。' : (plan.reply || '好的。'), pending?.id);
@@ -212,21 +274,23 @@ export class ChatService {
       return this.reply(claimsMutation ? '我没有执行任何新增、删除或修改。请再具体说一次你想记录或查询什么。' : raw, pending?.id);
     }
 
-    if (plan.action === 'delete' && /(取消提醒|关闭提醒|不要提醒|去掉提醒)/.test(input.userMessage)) {
-      if (pending) await operations.cancel(pending.id);
-      return this.reply('AI 助手暂时不能单独关闭提醒，也不会因此删除事项。请在备忘录中手动关闭提醒开关。');
+    if (plan.action === 'delete' && /(取消提醒|关闭提醒|不要提醒|去掉提醒|关掉提醒|关闭闹钟|关掉闹钟)/.test(input.userMessage)) {
+      // 关闭提醒是修改备忘录的提醒开关，绝不进入删除流程。
+      plan = { ...plan, action: 'update', title: null, content: null, remarks: null, categoryName: null, dateExpr: null, timeExpr: null, priority: null, reminderAction: 'disable', clearFields: [], status: null };
     }
 
     let current = pending;
     const continuingCreate = pending?.action === 'create' && plan.action === 'create';
     const continuingDelete = pending?.action === 'delete' && plan.action === 'delete' && (plan.candidateIndexes.length > 0 || plan.candidateIndex !== null || Boolean(plan.target));
-    if (pending && !continuingCreate && !continuingDelete) {
+    const continuingUpdate = pending?.action === 'update' && plan.action === 'update';
+    if (pending && !continuingCreate && !continuingDelete && !continuingUpdate) {
       await operations.cancel(pending.id);
       current = null;
     }
 
     if (plan.action === 'create') return this.handleCreate(services, input, plan, current, categories, now);
     if (plan.action === 'delete') return this.handleDelete(services, input, plan, continuingDelete ? current : null);
+    if (plan.action === 'update') return this.handleUpdate(services, input, plan, continuingUpdate ? current : null, categories, now);
     return this.handleQuery(services, input, plan, current?.action === 'query' ? current : null);
   }
 
@@ -367,6 +431,223 @@ export class ChatService {
       return this.reply(result.summary, freshId);
     } catch (error) {
       return this.fail(operations, freshId, error);
+    }
+  }
+
+  private async handleRevertUpdate(
+    services: ServiceRegistry,
+    input: SendMessageInput,
+  ): Promise<Omit<AgentRunResult, 'iterations'> & { operationId?: string }> {
+    const operations = services.assistantOperations;
+    const operation = await operations.findLatestSucceededUpdate(input.conversationId);
+    if (!operation) {
+      return this.reply('当前会话里还没有可以还原的修改。');
+    }
+    if (operation.result?.reverted === true) {
+      return this.reply('刚才那次修改已经还原过了，不需要重复还原。', operation.id);
+    }
+    try {
+      const { memo, reminderWarning } = await operations.revertLatestUpdate(operation.id);
+      const restoredTime = memo.scheduledAt
+        ? `，计划时间 ${new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(memo.scheduledAt))}`
+        : '';
+      const warning = reminderWarning ? ` 提醒状态还原提示：${reminderWarning}` : '';
+      return this.reply(`已把刚才改错的内容还原：${memo.title}${restoredTime}。${warning}`, operation.id);
+    } catch (error) {
+      return this.reply(`自动还原没有完成：${error instanceof Error ? error.message : '未知错误'}`, operation.id);
+    }
+  }
+
+  private async handleUpdate(
+    services: ServiceRegistry,
+    input: SendMessageInput,
+    plan: AssistantPlan,
+    pending: AssistantOperation | null,
+    categories: Array<{ id: string; name: string; enabled: number }>,
+    now: number,
+  ): Promise<Omit<AgentRunResult, 'iterations'> & { operationId?: string }> {
+    const operations = services.assistantOperations;
+    const previousPayload = pending?.payload ?? {};
+    const args = updateArgs(plan, previousPayload);
+    const operationId = pending?.id ?? createId();
+    let payload: Record<string, unknown> = { ...previousPayload, updateArgs: args as unknown as Record<string, unknown> };
+    if (!pending) {
+      await operations.create({ id: operationId, conversationId: input.conversationId ?? null, userMessage: input.userMessage, action: 'update', payload });
+    }
+
+    let selected = payload.selected && typeof payload.selected === 'object'
+      ? payload.selected as OperationCandidate
+      : null;
+    const candidates = candidateList(payload.candidates);
+    const requestedIndexes = plan.candidateIndexes.length ? plan.candidateIndexes : plan.candidateIndex !== null ? [plan.candidateIndex] : [];
+    if (!selected && candidates.length && requestedIndexes.length) {
+      if (requestedIndexes.length !== 1) {
+        const question = '一次只能修改一条备忘录，请告诉我一个序号。';
+        await operations.awaitInput(operationId, 'update', payload, question, input.userMessage);
+        return this.reply(question, operationId);
+      }
+      selected = candidates[requestedIndexes[0]! - 1] ?? null;
+      if (!selected) {
+        const question = `请回复 1 到 ${candidates.length} 之间的序号。`;
+        await operations.awaitInput(operationId, 'update', payload, question, input.userMessage);
+        return this.reply(question, operationId);
+      }
+      payload = { ...payload, selected };
+    }
+
+    if (!selected && candidates.length > 1) {
+      const question = `找到多条可能的备忘录，请告诉我要修改哪一条：\n${candidates.slice(0, 10).map(formatCandidate).join('\n')}`;
+      await operations.awaitInput(operationId, 'update', payload, question, input.userMessage);
+      return this.reply(question, operationId);
+    }
+
+    if (!selected) {
+      const rawTarget = plan.target ?? (payload.target && typeof payload.target === 'object' ? payload.target as AssistantTarget : null);
+      if (!rawTarget || (!rawTarget.query && rawTarget.terms.length === 0)) {
+        const question = '你想修改哪一条备忘录？请告诉我事项的主要内容。';
+        await operations.awaitInput(operationId, 'update', payload, question, input.userMessage);
+        return this.reply(question, operationId);
+      }
+      const target: AssistantTarget = { ...rawTarget, kind: 'memo', terms: rawTarget.terms.length ? rawTarget.terms : rawTarget.query ? [rawTarget.query] : [] };
+      payload = { ...payload, target };
+      const matches = await operations.resolveCandidates(target, now, { includeCompleted: true });
+      if (!matches.length) {
+        const message = `没有找到与「${target.query ?? target.terms[0] ?? ''}」匹配的备忘录，本次没有修改。`;
+        await operations.markFailed(operationId, message);
+        return this.reply(message, operationId);
+      }
+      if (matches.length > 1) {
+        const shown = matches.slice(0, 10);
+        const question = `找到多条可能的备忘录，请告诉我要修改哪一条：\n${shown.map(formatCandidate).join('\n')}`;
+        await operations.awaitInput(operationId, 'update', { ...payload, candidates: shown }, question, input.userMessage);
+        return this.reply(question, operationId);
+      }
+      selected = matches[0] as OperationCandidate;
+      payload = { ...payload, selected };
+    }
+
+    await operations.updatePlanned(operationId, 'update', payload, 'memo', selected.id);
+    const before = await services.memo.findById(selected.id);
+    if (!before || before.deletedAt !== null) {
+      return this.fail(operations, operationId, new Error('要修改的备忘录不存在或已被删除。'));
+    }
+
+    const patch: AssistantMemoUpdatePatch = {};
+    try {
+      if (args.title !== null) {
+        const title = args.title.trim();
+        if (!title) throw new Error('修改后的标题不能为空。');
+        if (title !== before.title) patch.title = title;
+      }
+      if (args.content !== null) {
+        if (args.content !== before.content) patch.content = args.content;
+      } else if (args.clearFields.includes('content') && before.content) {
+        patch.content = '';
+      }
+      if (args.remarks !== null) {
+        if (args.remarks !== before.remarks) patch.remarks = args.remarks;
+      } else if (args.clearFields.includes('remarks') && before.remarks) {
+        patch.remarks = '';
+      }
+
+      if (args.clearFields.includes('category')) {
+        if (before.categoryId !== null) patch.categoryId = null;
+      } else if (args.categoryName !== null) {
+        const categoryName = args.categoryName.trim();
+        const uncategorized = /^(未分类|无分类|没有分类)$/.test(categoryName);
+        const category = uncategorized ? null : categories.find((item) => item.name === categoryName) ?? categories.find((item) => categoryName && item.name.includes(categoryName));
+        if (!uncategorized && !category) throw new Error(`没有找到可用分类「${categoryName}」。`);
+        const nextCategoryId = category?.id ?? null;
+        if (nextCategoryId !== before.categoryId) patch.categoryId = nextCategoryId;
+      }
+
+      if (args.clearFields.includes('schedule')) {
+        if (before.scheduledAt !== null) {
+          patch.scheduledAt = null;
+          patch.timezone = null;
+          patch.reminderAction = 'disable';
+        }
+      } else if (args.dateExpr !== null || args.timeExpr !== null) {
+        let dateExpr = args.dateExpr;
+        let timeExpr = args.timeExpr;
+        if (dateExpr !== null && timeExpr === null) {
+          if (before.scheduledAt === null) {
+            const question = '具体几点？请告诉我修改后的时间。';
+            await operations.awaitInput(operationId, 'update', payload, question, input.userMessage);
+            return this.reply(question, operationId);
+          }
+          timeExpr = localClockText(before.scheduledAt);
+        } else if (timeExpr !== null && dateExpr === null && before.scheduledAt !== null) {
+          dateExpr = localDateText(before.scheduledAt);
+        }
+        const parsed = new TimeParser().parse({ dateExpr, timeExpr, repeatRule: null }, now);
+        if (parsed.clarification || parsed.timestamp === null) {
+          const question = parsed.clarification === 'past_time'
+            ? '修改后的时间已经过去了，请告诉我新的具体日期和时间。'
+            : '我还没听清要改成什么日期和时间，请说得具体一些。';
+          await operations.awaitInput(operationId, 'update', payload, question, input.userMessage);
+          return this.reply(question, operationId);
+        }
+        if (parsed.timestamp !== before.scheduledAt || parsed.timezone !== before.timezone) {
+          patch.scheduledAt = parsed.timestamp;
+          patch.timezone = parsed.timezone;
+        }
+      } else if (args.scheduleRequested) {
+        const question = '要改成什么日期和时间？请说具体一点。';
+        await operations.awaitInput(operationId, 'update', payload, question, input.userMessage);
+        return this.reply(question, operationId);
+      }
+
+      if (args.priority && args.priority !== before.priority) patch.priority = args.priority;
+      if (args.status && args.status !== before.status) patch.status = args.status;
+
+      const finalStatus = patch.status ?? before.status;
+      const finalScheduledAt = patch.scheduledAt !== undefined ? patch.scheduledAt : before.scheduledAt;
+      if (args.reminderAction === 'enable') {
+        if (finalStatus === 'completed') throw new Error('已完成的备忘录不能开启提醒，请先重新打开。');
+        if (finalScheduledAt === null || finalScheduledAt <= now) throw new Error('请先设置一个未来的计划时间，再开启提醒。');
+        patch.reminderAction = 'enable';
+      } else if (args.reminderAction === 'disable') {
+        patch.reminderAction = 'disable';
+      }
+
+      if (Object.keys(patch).length === 0) {
+        const message = '没有识别到需要修改的内容，本次没有改动备忘录。';
+        await operations.markFailed(operationId, message);
+        return this.reply(message, operationId);
+      }
+      const reminderBefore = await services.reminder.findByMemoId(before.id);
+      const outcome = await operations.updateMemo(operationId, before, reminderBefore, patch);
+      const memo = outcome.memo;
+      const changes: string[] = [];
+      if ('title' in patch) changes.push(`标题改为「${memo.title}」`);
+      if ('content' in patch) changes.push(patch.content ? '内容已更新' : '内容已清空');
+      if ('remarks' in patch) changes.push(patch.remarks ? '备注已更新' : '备注已清空');
+      if ('categoryId' in patch) changes.push(`分类改为「${categories.find((item) => item.id === memo.categoryId)?.name ?? '未分类'}」`);
+      if ('scheduledAt' in patch) changes.push(patch.scheduledAt === null ? '已清除计划时间' : `计划时间改为 ${new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(patch.scheduledAt as number))}`);
+      if ('priority' in patch) changes.push(`优先级改为「${memo.priority === 'urgent' ? '紧急' : memo.priority === 'important' ? '重要' : '普通'}」`);
+      if ('status' in patch) changes.push(memo.status === 'completed' ? '已标记为完成' : '已重新打开为待办');
+      if ('reminderAction' in patch) {
+        changes.push(patch.reminderAction === 'enable'
+          ? outcome.reminderScheduled === false && outcome.reminderWarning ? '提醒未能成功开启' : '提醒已开启'
+          : '提醒已关闭');
+      }
+      if (outcome.reminderWarning) changes.push(`提醒处理提示：${outcome.reminderWarning}`);
+      const summary = `已修改备忘录「${memo.title}」：${changes.join('；')}。\n如果改错了，请回复“不是这条，你改错了”，我会自动还原本次修改。`;
+      const result = {
+        summary,
+        targetType: 'memo' as const,
+        targetId: memo.id,
+        reversible: true,
+        reverted: false,
+        changedFields: [...Object.keys(patch)],
+        reminderScheduled: outcome.reminderScheduled,
+        reminderWarning: outcome.reminderWarning,
+      };
+      await operations.markSucceeded(operationId, result);
+      return this.reply(summary, operationId);
+    } catch (error) {
+      return this.fail(operations, operationId, error);
     }
   }
 
