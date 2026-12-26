@@ -4,6 +4,38 @@
 
 ## [未发布] - 2026-12-26
 
+### 云端语音输入、模型用途分类与用户消息先留存
+
+#### 模型配置
+
+- `ai_models` 新增迁移 v11 的 `purpose TEXT NOT NULL DEFAULT 'chat' CHECK (purpose IN ('chat','speech'))` 与 `(purpose,is_enabled,is_default)` 索引；旧模型升级后全部保持为对话模型，备份继续按实际列自动导出/恢复。
+- “模型配置”拆为“对话模型（必配）/ 语音识别模型（语音输入必配）”两个页签，分别维护默认、启停、密钥和缺失提示；首条模型的自动默认逻辑不再被表单的 `is_default=false` 覆盖。AI 助手下拉、`ChatService.resolveModel`、`MemoVoiceExtractionService` 与智能体设置只读取启用的 `chat` 模型；`speech` 只供语音输入服务使用。
+- 语音识别预置 OpenAI（`whisper-1` / `gpt-4o-mini-transcribe`）、硅基流动（`FunAudioLLM/SenseVoiceSmall` / `TeleAI/TeleSpeechASR`）、智谱 `GLM-ASR-2512`、Z.ai `GLM-ASR-2512`、Groq（`whisper-large-v3-turbo` / `whisper-large-v3`）和自定义 `/audio/transcriptions` 兼容接口。凭据只保存到安全存储；智谱/Z.ai 官方单段限制 30 秒，实际录音上限自动取用户设置与厂商上限的较小值。
+- 语音识别页签内可配置单次最长 30/60/120 秒、中文/英文/自动识别（`app_settings` 的 `speech.input.settings.v1`）。对硅基流动/智谱等未声明可选字段的预置接口只发送官方支持的 `file/model`，不强行附加语言或 `response_format`。
+
+#### 原生临时录音与云端转写
+
+- 新增 `AudioRecorderPlugin` 与 `audioRecorderBridge`：运行时请求 `RECORD_AUDIO`，使用 `AudioRecord` 以 16kHz、单声道、PCM16 采集；PCM 仅保存在原生内存，`stop()` 封装 44 字节 WAV 头并一次性返回 base64，不创建音频文件。原生线程按最长时长自动停止，JS 另有安全停止定时器；权限拒绝、设备初始化/读取失败、手动停止、重复开始、插件销毁均有明确返回与释放。
+- 新增 `SpeechInputService`：查询默认启用的语音模型及安全存储 Key，校验录音与厂商时长，构造 `FormData(file, model[, language][, response_format])` POST 到 `${baseUrl}/audio/transcriptions`，使用 Bearer 鉴权、15–180 秒超时、可操作的权限/接口/限流/空转写错误；错误不输出 Key，结束或失败后清零并断开临时字节引用，音频不写 SQLite、设置、备份或日志。
+- AI 助手录音流程改为点按开始/点按结束→“正在识别…”→识别文字直接作为普通用户消息发送，不再回填输入框让用户二次确认。语音入口与文字对话配置解耦：没有语音模型时只禁用录音并红字说明，键盘仍可用；有语音模型但没有对话模型时可转写并保存原话，聊天请求在模型解析阶段即失败，不发出无效 HTTP。
+- 助手 `send()` 先显示并写入用户消息（必要时以首句创建会话），再调用备忘录智能体；成功后只追加一条助手回复，模型失败/超时/未配置时保留界面与 SQLite 中的用户文字，移除空的助手占位并把真实原因交给红色提示。语音识别失败不创建空消息，手动功能不受影响。
+- 新建备忘录语音气泡保留实际尺寸/安全区四向拖动、拖动/点按分离与 AI 整理状态，改由同一内存录音+云端转写流程提供文字；`MemoEditorView` 先显示“你说：…”原文，再复用唯一备忘录智能体的 JSON 协议与 `TimeParser` 回填可编辑表单。对话模型不可用时保留转写供手改；只有用户滑动保存后才把原话与整理摘要写入会话历史，未保存表单不产生无效历史消息。
+
+### 云端语音与模型用途验证
+
+- `npm run typecheck` 通过；Vitest 5 共 15 个测试文件、73 个用例全部通过；Vite 8.4.6 生产构建通过；Capacitor 9.2.1 `cap sync android` 成功。
+- 新增 `tests/speech.spec.ts`：验证 v11 默认迁移、对话/语音独立默认与用途过滤、首条显式 false 仍自动默认、缺少模型/Key 提示、语音时长/语言设置、以及 `SpeechInputService` 的 multipart WAV/Bearer/URL/可选字段、智谱 30 秒截断、401/空文本/空录音不泄密；验证模型 HTTP 调用前用户原话已写库、成功后仅追加一条回复、网络失败后 SQLite 与 UI 均保留原话且无空气泡。
+- 当前环境未安装 JDK/Android SDK，未执行 Java/Gradle 编译；`AudioRecorderPlugin` 的权限、AudioRecord、内存 WAV、自动停止与销毁释放，以及真实模型 Key 的端点连通性与转写质量均由推送后的 GitHub Actions 和用户真机/账号验收。
+
+### APP 图标选择顺序调整
+
+- 保持系统默认图标为蓝色备忘气泡不变；设置页三项预览顺序改为“思维清单、蓝色备忘（默认）、霓虹日程”，默认图标位于中间而不是第一项。
+- 三个图标卡片下方分别显示可见名称“思维清单”“蓝色备忘”“霓虹日程”，不再只放在无障碍标签或长按提示里；蓝色备忘的当前选中状态仍由勾选角标表示。
+
+### APP 图标顺序验证
+
+- `npm run typecheck` 通过；默认图标资源与 `DynamicIcon` 的 `default` 选择逻辑保持不变。
+
 ### 备忘录时间动态归类、底部栏不透明与原生全屏闹钟
 
 #### 实时时间状态

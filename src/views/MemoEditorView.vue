@@ -22,6 +22,7 @@ const error = ref('');
 const originalCategoryId = ref<string | null>(null);
 const voiceProcessing = ref(false);
 const voiceStatus = ref('');
+const voiceTranscript = ref('');
 const voiceDraft = ref<VoiceMemoDraft | null>(null);
 const defaultAlarmEnabled = ref(true);
 
@@ -52,6 +53,8 @@ watch(() => form.scheduledAt, (value) => {
 });
 
 async function handleVoice(transcript: string) {
+  voiceTranscript.value = transcript.trim();
+  voiceDraft.value = null;
   voiceProcessing.value = true;
   voiceStatus.value = '备忘录智能体正在整理语音转写…';
   error.value = '';
@@ -208,7 +211,16 @@ onMounted(async () => {
     </header>
 
     <div v-if="error" class="error-banner">{{ error }}</div>
-    <div v-if="voiceStatus || voiceProcessing" class="voice-status glass-surface"><strong>{{ voiceProcessing ? "语音转写已完成，正在整理表单…" : "备忘录智能体" }}</strong><span>{{ voiceStatus }}</span></div>
+    <div v-if="voiceTranscript || voiceStatus || voiceProcessing" class="voice-status glass-surface">
+      <template v-if="voiceTranscript">
+        <strong>你说</strong>
+        <span class="voice-transcript">{{ voiceTranscript }}</span>
+      </template>
+      <template v-if="voiceStatus || voiceProcessing">
+        <strong>备忘录智能体</strong>
+        <span>{{ voiceStatus }}</span>
+      </template>
+    </div>
     <div v-if="loading" class="card">正在加载…</div>
 
     <form v-else class="form-card" @submit.prevent="save">
@@ -305,6 +317,7 @@ onMounted(async () => {
 
 .voice-status { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; padding: 11px 13px; border-radius: 18px; color: #3d537d; font-size: 12px; }
 .voice-status strong { color: var(--accent); font-size: 13px; }
+.voice-status .voice-transcript { color: var(--color-ink); font-size: 13px; font-weight: 550; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
 .reminder-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; }
 .check-line { display: flex; align-items: center; gap: 7px; color: var(--color-ink); font-size: 13px; }
 .reminder-row select { border: 1px solid var(--glass-border); border-radius: 10px; padding: 7px 9px; background: rgba(255,255,255,.55); color: var(--color-ink); }

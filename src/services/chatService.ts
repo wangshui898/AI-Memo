@@ -407,14 +407,14 @@ export class ChatService {
 
   private async resolveModel(agent: AiAgent): Promise<AiModel> {
     const services = getServiceRegistry();
-    const models = await services.models.list();
+    const models = await services.models.list('chat');
     const enabled = models.filter((model) => model.isEnabled === 1);
     if (agent.modelId) {
       const bound = enabled.find((model) => model.id === agent.modelId);
       if (bound) return bound;
     }
     const fallback = enabled.find((model) => model.isDefault === 1) ?? enabled[0];
-    if (!fallback) throw new Error('请先在设置中启用一个模型。');
+    if (!fallback) throw new Error('请先在模型配置中配置并启用一个对话模型。');
     return fallback;
   }
 }

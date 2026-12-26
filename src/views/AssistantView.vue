@@ -2,10 +2,10 @@
 import ClassificationCard from '@/components/ClassificationCard.vue';
 import ModelBrandIcon from '@/components/ModelBrandIcon.vue';
 import TopBar from '@/components/TopBar.vue';
-import { computed, nextTick, onActivated, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAssistantStore } from '@/stores/assistant';
-import { speechBridge } from '@/native/speechBridge';
+import { audioRecorderBridge } from '@/native/audioRecorderBridge';
 import { getServiceRegistry } from '@/services/runtime';
 import { providerForModelRecord } from '@/constants/modelPresets';
 import { assistantModelWarning, modelRuntimeWarning } from '@/utils/assistantAvailability';
@@ -14,8 +14,10 @@ import type { AiConversation } from '@/types/models';
 const store = useAssistantStore();
 const router = useRouter();
 const draft = ref('');
-const listening = ref(false);
+const voicePhase = ref<'idle' | 'starting' | 'recording' | 'transcribing'>('idle');
 const speechError = ref('');
+let autoStopTimer: ReturnType<typeof setTimeout> | null = null;
+let disposed = false;
 const searchQuery = ref('');
 const visibleMessages = computed(() => {
   const keyword = searchQuery.value.trim().toLowerCase();
@@ -59,7 +61,21 @@ const runtimeWarning = computed(() => modelRuntimeWarning(store.error));
 const assistantAlert = computed(() => (storeReady.value ? configurationWarning.value ?? runtimeWarning.value : null));
 const localError = computed(() => (store.error && !runtimeWarning.value ? store.error : ''));
 const aiAvailable = computed(() => storeReady.value && !configurationWarning.value);
-const canSend = computed(() => aiAvailable.value && draft.value.trim().length > 0 && !store.streaming && !listening.value);
+const speechAvailable = computed(() => storeReady.value && store.speechAvailable);
+const speechWarning = computed(() => (storeReady.value ? store.speechWarning : null));
+const canSend = computed(() => inputMode.value === 'keyboard' && draft.value.trim().length > 0 && !store.streaming && voicePhase.value === 'idle');
+const voiceButtonLabel = computed(() => {
+  if (voicePhase.value === 'starting') return '正在准备录音…';
+  if (voicePhase.value === 'recording') return '正在录音 · 点按结束';
+  if (voicePhase.value === 'transcribing') return '正在识别…';
+  return '点按说话';
+});
+const speechHint = computed(() => {
+  if (!speechAvailable.value) return '';
+  return store.speechSupportsLanguage
+    ? `单次最长 ${store.speechMaxDurationSeconds} 秒`
+    : `单次最长 ${store.speechMaxDurationSeconds} 秒 · 模型自动识别语言`;
+});
 const messageTimeFormatter = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
 const historyTimeFormatter = new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
 
@@ -108,7 +124,7 @@ async function selectConversation(id: string) {
 }
 
 async function send() {
-  if (!canSend.value || !aiAvailable.value) return;
+  if (!canSend.value) return;
   const text = draft.value;
   draft.value = '';
   await store.send(text);
@@ -121,33 +137,71 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
-async function toggleVoice() {
-  if (store.streaming || !aiAvailable.value) return;
-  if (listening.value) {
-    try {
-      await speechBridge.stop();
-    } catch (cause) {
-      speechError.value = cause instanceof Error ? cause.message : '无法结束语音识别。';
-    }
+function clearAutoStopTimer() {
+  if (autoStopTimer !== null) {
+    clearTimeout(autoStopTimer);
+    autoStopTimer = null;
+  }
+}
+
+function toggleInputMode() {
+  if (store.streaming || voicePhase.value !== 'idle') return;
+  speechError.value = '';
+  inputMode.value = inputMode.value === 'voice' ? 'keyboard' : 'voice';
+}
+
+async function beginVoice() {
+  if (store.streaming || voicePhase.value !== 'idle') return;
+  speechError.value = '';
+  if (!speechAvailable.value) {
+    speechError.value = speechWarning.value || '语音识别服务暂不可用，请先在模型配置中配置语音识别模型。';
+    inputMode.value = 'keyboard';
     return;
   }
-  listening.value = true;
+  voicePhase.value = 'starting';
+  try {
+    await audioRecorderBridge.start({ maxDurationSeconds: store.speechMaxDurationSeconds });
+    if (disposed) {
+      await audioRecorderBridge.stop().catch(() => undefined);
+      return;
+    }
+    voicePhase.value = 'recording';
+    autoStopTimer = setTimeout(() => {
+      autoStopTimer = null;
+      if (voicePhase.value === 'recording') void finishVoice();
+    }, store.speechMaxDurationSeconds * 1000 + 350);
+  } catch (cause) {
+    voicePhase.value = 'idle';
+    speechError.value = cause instanceof Error ? cause.message : '无法开始录音。';
+  }
+}
+
+async function finishVoice() {
+  if (voicePhase.value !== 'recording') return;
+  clearAutoStopTimer();
+  voicePhase.value = 'transcribing';
   speechError.value = '';
   try {
-    draft.value = '';
-    const text = await speechBridge.listen((partial) => { draft.value = partial; });
+    const recording = await audioRecorderBridge.stop();
+    const text = await getServiceRegistry().speechInput.transcribe(recording);
     const clean = text.trim();
-    if (clean) {
-      draft.value = clean;
-      inputMode.value = 'keyboard';
-    } else {
-      speechError.value = '没有识别到说话内容，请再试一次。';
-    }
+    if (!clean) throw new Error('没有识别到说话内容，请再试一次。');
+    if (disposed) return;
+    draft.value = '';
+    voicePhase.value = 'idle';
+    // 识别文字直接作为普通用户消息进入持久化会话，再交给同一个备忘录智能体处理。
+    await store.send(clean);
   } catch (cause) {
     speechError.value = cause instanceof Error ? cause.message : '语音识别失败。';
   } finally {
-    listening.value = false;
+    if (voicePhase.value === 'transcribing') voicePhase.value = 'idle';
+    clearAutoStopTimer();
   }
+}
+
+function toggleVoice() {
+  if (voicePhase.value === 'recording') void finishVoice();
+  else if (voicePhase.value === 'idle') void beginVoice();
 }
 
 function toggleModelMenu() {
@@ -201,12 +255,22 @@ watch(
 onMounted(async () => {
   await store.initialize();
   storeReady.value = true;
+  if (!store.speechAvailable) inputMode.value = 'keyboard';
   await restoreLatestPosition();
 });
 onActivated(async () => {
   await store.initialize();
   storeReady.value = true;
+  if (!store.speechAvailable && inputMode.value === 'voice' && voicePhase.value === 'idle') inputMode.value = 'keyboard';
   await restoreLatestPosition();
+});
+onBeforeUnmount(() => {
+  disposed = true;
+  clearAutoStopTimer();
+  if (voicePhase.value === 'recording') {
+    voicePhase.value = 'idle';
+    void audioRecorderBridge.stop().catch(() => undefined);
+  }
 });
 </script>
 
@@ -319,16 +383,17 @@ onActivated(async () => {
     </div>
 
     <div class="wechat-composer">
-      <button type="button" class="mode-toggle" :disabled="!aiAvailable" :aria-label="inputMode === 'voice' ? '切换键盘' : '切换语音'" @click="inputMode = inputMode === 'voice' ? 'keyboard' : 'voice'">
+      <button type="button" class="mode-toggle" :disabled="store.streaming || voicePhase !== 'idle'" :aria-label="inputMode === 'voice' ? '切换键盘' : '切换语音'" @click="toggleInputMode">
         <svg v-if="inputMode === 'voice'" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="6" width="17" height="12" rx="2.5" /><path d="M7 10h.01M11 10h.01M15 10h.01M7.5 14h9" /></svg>
         <svg v-else viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7" /></svg>
       </button>
       <div class="input-area">
-        <button v-if="inputMode === 'voice'" type="button" class="voice-pad" :class="{ listening }" :disabled="store.streaming || !aiAvailable" :aria-pressed="listening" @click="toggleVoice">
-          {{ listening ? '正在聆听 · 点按结束' : '点按说话' }}
+        <button v-if="inputMode === 'voice'" type="button" class="voice-pad" :class="{ listening: voicePhase === 'recording', preparing: voicePhase === 'starting' || voicePhase === 'transcribing' }" :disabled="store.streaming || !speechAvailable || (voicePhase !== 'idle' && voicePhase !== 'recording')" :aria-pressed="voicePhase === 'recording' || voicePhase === 'starting'" @click="toggleVoice">
+          {{ voiceButtonLabel }}
         </button>
-        <textarea v-else v-model="draft" rows="1" :disabled="!aiAvailable" :placeholder="aiAvailable ? '输入消息…' : 'AI 功能暂不可用，可手动添加备忘录'" @keydown="onKeydown"></textarea>
-        <div v-if="inputMode === 'voice' && draft" class="voice-draft">{{ draft }}</div>
+        <textarea v-else v-model="draft" rows="1" :placeholder="aiAvailable ? '输入消息…' : '可先输入并留存消息；配置对话模型后由智能体处理'" @keydown="onKeydown"></textarea>
+        <div v-if="inputMode === 'voice' && speechWarning" class="speech-warning" role="alert">{{ speechWarning }}</div>
+        <div v-else-if="inputMode === 'voice' && speechHint && voicePhase === 'idle' && !speechError" class="speech-hint">{{ speechHint }}</div>
         <div v-if="speechError" class="speech-error">{{ speechError }}</div>
       </div>
       <button type="button" class="send-button" :disabled="!store.streaming && !canSend" @click="store.streaming ? store.stop() : send()">
@@ -665,6 +730,7 @@ onActivated(async () => {
 }
 .voice-pad:active { transform: scale(.985); }
 .voice-pad.listening { border-color: rgba(79,140,255,.42); background: rgba(79,140,255,.13); color: var(--accent); }
+.voice-pad.preparing { border-color: rgba(79,140,255,.28); color: var(--accent); opacity: .86; }
 .voice-pad:disabled { opacity: .62; }
 .input-area textarea {
   display: block;
@@ -684,8 +750,9 @@ onActivated(async () => {
 }
 .input-area textarea:focus { border-color: rgba(79, 110, 247, .34); box-shadow: 0 0 0 3px rgba(79, 110, 247, .09); }
 .input-area textarea:disabled { opacity: .68; cursor: not-allowed; }
-.voice-draft { margin-top: 5px; padding: 4px 8px; overflow: hidden; border-radius: 10px; background: var(--surface-tint); color: var(--color-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-.speech-error { margin-top: 4px; padding: 0 2px; color: var(--danger-ink); font-size: 10.5px; }
+.speech-hint { margin-top: 4px; padding: 0 3px; color: var(--color-muted); font-size: 9.5px; line-height: 1.4; }
+.speech-warning { margin-top: 5px; padding: 0 3px; color: var(--danger-ink); font-size: 10.5px; font-weight: 550; line-height: 1.5; }
+.speech-error { margin-top: 4px; padding: 0 2px; color: var(--danger-ink); font-size: 10.5px; line-height: 1.45; }
 .send-button {
   flex: 0 0 auto;
   min-width: 62px;

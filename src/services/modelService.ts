@@ -1,12 +1,13 @@
 import { OpenAiCompatibleClient } from '@/ai';
-import type { AiModel } from '@/types/models';
+import type { AiModel, ModelPurpose } from '@/types/models';
 import type { SqliteDriver } from '@/database';
 import { getSecret, removeSecret, setSecret } from '@/security';
 import { createId } from '@/utils/id';
-import { PROVIDER_PRESETS } from '@/constants/modelPresets';
+import { PROVIDER_PRESETS, SPEECH_PROVIDER_PRESETS, type ProviderPreset } from '@/constants/modelPresets';
 
 export interface ModelInput {
   name: string;
+  purpose?: ModelPurpose;
   baseUrl: string;
   modelName: string;
   apiType?: string;
@@ -28,6 +29,7 @@ export interface ConnectionTestResult {
 interface ModelRow {
   id: string;
   name: string;
+  purpose: ModelPurpose;
   base_url: string;
   model_name: string;
   api_type: string;
@@ -45,6 +47,7 @@ function mapRow(row: ModelRow): AiModel {
   return {
     id: row.id,
     name: row.name,
+    purpose: row.purpose === 'speech' ? 'speech' : 'chat',
     baseUrl: row.base_url,
     modelName: row.model_name,
     apiType: row.api_type,
@@ -62,8 +65,10 @@ function mapRow(row: ModelRow): AiModel {
 export class DefaultModelService {
   constructor(private readonly driver: SqliteDriver) {}
 
-  async list(): Promise<AiModel[]> {
-    const rows = await this.driver.query<ModelRow>('SELECT * FROM ai_models ORDER BY is_default DESC, created_at ASC');
+  async list(purpose?: ModelPurpose): Promise<AiModel[]> {
+    const rows = purpose
+      ? await this.driver.query<ModelRow>('SELECT * FROM ai_models WHERE purpose = ? ORDER BY is_default DESC, created_at ASC', [purpose])
+      : await this.driver.query<ModelRow>('SELECT * FROM ai_models ORDER BY purpose ASC, is_default DESC, created_at ASC');
     return rows.map(mapRow);
   }
 
@@ -76,16 +81,19 @@ export class DefaultModelService {
     this.validate(input);
     const id = createId();
     const now = Date.now();
-    const shouldDefault = input.isDefault ?? (await this.count()) === 0;
+    const purpose: ModelPurpose = input.purpose === 'speech' ? 'speech' : 'chat';
+    // 每一类第一次添加的模型必须自动成为该类默认，不能因表单传入 false 而留下无默认状态。
+    const shouldDefault = input.isDefault === true || (await this.count(purpose)) === 0;
     if (shouldDefault) {
-      await this.clearDefault();
+      await this.clearDefault(purpose);
     }
     await this.driver.execute(
-      `INSERT INTO ai_models (id, name, base_url, model_name, api_type, temperature, max_tokens, timeout, extra_params, is_enabled, is_default, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO ai_models (id, name, purpose, base_url, model_name, api_type, temperature, max_tokens, timeout, extra_params, is_enabled, is_default, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         input.name.trim(),
+        purpose,
         input.baseUrl.trim(),
         input.modelName.trim(),
         input.apiType?.trim() || 'openai',
@@ -126,7 +134,7 @@ export class DefaultModelService {
       throw new Error('默认模型必须保持启用。');
     }
     if (shouldDefault && current.isDefault !== 1) {
-      await this.clearDefault();
+      await this.clearDefault(current.purpose);
     }
     await this.driver.execute(
       `UPDATE ai_models SET name = ?, base_url = ?, model_name = ?, api_type = ?,
@@ -175,7 +183,7 @@ export class DefaultModelService {
       throw new Error('默认模型必须存在且已启用。');
     }
     await this.driver.transaction(async (executor) => {
-      await executor.execute('UPDATE ai_models SET is_default = 0');
+      await executor.execute('UPDATE ai_models SET is_default = 0 WHERE purpose = ?', [model.purpose]);
       await executor.execute('UPDATE ai_models SET is_default = 1, updated_at = ? WHERE id = ?', [Date.now(), id]);
     });
     return this.findById(id);
@@ -199,8 +207,16 @@ export class DefaultModelService {
     if (!model) {
       return { models: [], source: 'preset', message: '模型不存在。' };
     }
-    const preset = PROVIDER_PRESETS.find((item) => model.baseUrl.startsWith(item.baseUrl.replace(/\/.*$/, '')) || item.baseUrl === model.baseUrl);
+    const presets = model.purpose === 'speech' ? SPEECH_PROVIDER_PRESETS : PROVIDER_PRESETS;
+    const preset = this.findPreset(model.baseUrl, presets);
     const presetModels = preset?.models.map((item) => item.id).filter(Boolean) ?? [];
+    if (model.purpose === 'speech') {
+      return {
+        models: presetModels,
+        source: 'preset',
+        message: presetModels.length ? '语音模型使用预制列表；如厂商新增模型，可在高级设置手动填写模型 ID。' : '自定义语音接口请手动填写模型 ID。',
+      };
+    }
     const apiKey = await getSecret(this.apiKeyName(id));
     if (!apiKey) {
       return { models: presetModels, source: 'preset', message: '未配置 API Key，显示预制模型列表。' };
@@ -229,6 +245,9 @@ export class DefaultModelService {
     const model = await this.findById(id);
     if (!model) {
       return { ok: false, latencyMs: 0, message: '模型不存在。' };
+    }
+    if (model.purpose === 'speech') {
+      return { ok: false, latencyMs: 0, message: '语音识别模型不使用文字对话测试，请在语音输入时验证。' };
     }
     const apiKey = override?.apiKey || (await getSecret(this.apiKeyName(id)));
     if (!apiKey) {
@@ -259,12 +278,21 @@ export class DefaultModelService {
     return `model_api_key:${id}`;
   }
 
-  private async clearDefault(): Promise<void> {
-    await this.driver.execute('UPDATE ai_models SET is_default = 0');
+  private findPreset(baseUrl: string, presets: ProviderPreset[]): ProviderPreset | undefined {
+    const endpoint = baseUrl.trim().replace(/\/+$/, '').toLowerCase();
+    return presets.find((item) => {
+      if (!item.baseUrl) return false;
+      const presetEndpoint = item.baseUrl.trim().replace(/\/+$/, '').toLowerCase();
+      return endpoint === presetEndpoint || endpoint.startsWith(`${presetEndpoint}/`) || presetEndpoint.startsWith(`${endpoint}/`);
+    });
   }
 
-  private async count(): Promise<number> {
-    const rows = await this.driver.query<{ count: number }>('SELECT COUNT(*) AS count FROM ai_models');
+  private async clearDefault(purpose: ModelPurpose): Promise<void> {
+    await this.driver.execute('UPDATE ai_models SET is_default = 0 WHERE purpose = ?', [purpose]);
+  }
+
+  private async count(purpose: ModelPurpose): Promise<number> {
+    const rows = await this.driver.query<{ count: number }>('SELECT COUNT(*) AS count FROM ai_models WHERE purpose = ?', [purpose]);
     return Number(rows[0]?.count ?? 0);
   }
 

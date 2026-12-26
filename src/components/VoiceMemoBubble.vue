@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
-import { speechBridge } from '@/native/speechBridge';
+import { audioRecorderBridge } from '@/native/audioRecorderBridge';
+import { getServiceRegistry } from '@/services/runtime';
 import { clampBubblePosition, type VoiceBubbleViewport } from '@/utils/voiceBubble';
 
 const props = defineProps<{ processing?: boolean }>();
@@ -12,8 +13,9 @@ const position = reactive({ x: 0, y: 0 });
 const wrapRef = ref<HTMLElement | null>(null);
 const dragging = ref(false);
 const pressing = ref(false);
-const listening = ref(false);
-const partialText = ref('');
+const voicePhase = ref<'idle' | 'starting' | 'recording' | 'transcribing'>('idle');
+let autoStopTimer: ReturnType<typeof setTimeout> | null = null;
+let disposed = false;
 let pointerId = -1;
 let startPointerX = 0;
 let startPointerY = 0;
@@ -24,10 +26,9 @@ let moved = false;
 const bubbleLabel = computed(() => {
   if (props.processing) return 'AI 整理中…';
   if (dragging.value) return '移动气泡';
-  if (listening.value) {
-    const recent = partialText.value.trim().slice(-10);
-    return recent ? `${recent} · 点按结束` : '正在聆听 · 点按结束';
-  }
+  if (voicePhase.value === 'starting') return '正在准备录音…';
+  if (voicePhase.value === 'recording') return '正在录音 · 点按结束';
+  if (voicePhase.value === 'transcribing') return '正在识别…';
   return pressing.value ? '松手点按说话' : '点按说话 · 拖动移动';
 });
 
@@ -71,34 +72,51 @@ function savePosition() {
 }
 
 async function startVoice() {
-  if (listening.value || props.processing) return;
-  listening.value = true;
-  partialText.value = '';
+  if (voicePhase.value !== 'idle' || props.processing) return;
+  voicePhase.value = 'starting';
   try {
-    const text = await speechBridge.listen((value) => { partialText.value = value; });
-    const clean = text.trim();
-    if (clean) emit('result', clean);
-    else emit('error', '没有识别到说话内容，请再试一次。');
+    const availability = await getServiceRegistry().speechInput.availability();
+    if (!availability.available) throw new Error(availability.reason || '语音识别服务暂不可用。');
+    await audioRecorderBridge.start({ maxDurationSeconds: availability.maxDurationSeconds });
+    if (disposed) {
+      await audioRecorderBridge.stop().catch(() => undefined);
+      return;
+    }
+    voicePhase.value = 'recording';
+    autoStopTimer = setTimeout(() => {
+      autoStopTimer = null;
+      if (voicePhase.value === 'recording') void stopVoice();
+    }, availability.maxDurationSeconds * 1000 + 350);
   } catch (cause) {
+    voicePhase.value = 'idle';
     emit('error', cause instanceof Error ? cause.message : '语音识别失败。');
-  } finally {
-    listening.value = false;
-    partialText.value = '';
   }
 }
 
 async function stopVoice() {
+  if (voicePhase.value !== 'recording') return;
+  if (autoStopTimer !== null) {
+    clearTimeout(autoStopTimer);
+    autoStopTimer = null;
+  }
+  voicePhase.value = 'transcribing';
   try {
-    await speechBridge.stop();
+    const recording = await audioRecorderBridge.stop();
+    const text = await getServiceRegistry().speechInput.transcribe(recording);
+    const clean = text.trim();
+    if (!clean) throw new Error('没有识别到说话内容，请再试一次。');
+    if (!disposed) emit('result', clean);
   } catch (cause) {
-    emit('error', cause instanceof Error ? cause.message : '无法结束语音识别。');
+    if (!disposed) emit('error', cause instanceof Error ? cause.message : '语音识别失败。');
+  } finally {
+    voicePhase.value = 'idle';
   }
 }
 
 function toggleVoice() {
   if (props.processing) return;
-  if (listening.value) void stopVoice();
-  else void startVoice();
+  if (voicePhase.value === 'recording') void stopVoice();
+  else if (voicePhase.value === 'idle') void startVoice();
 }
 
 function onPointerDown(event: PointerEvent) {
@@ -164,7 +182,12 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onViewportResize);
   window.visualViewport?.removeEventListener('resize', onViewportResize);
-  if (listening.value) void speechBridge.stop();
+  disposed = true;
+  if (autoStopTimer !== null) clearTimeout(autoStopTimer);
+  if (voicePhase.value === 'recording') {
+    voicePhase.value = 'idle';
+    void audioRecorderBridge.stop().catch(() => undefined);
+  }
 });
 </script>
 
@@ -172,7 +195,7 @@ onBeforeUnmount(() => {
   <div
     ref="wrapRef"
     class="voice-bubble-wrap"
-    :class="{ dragging, listening, processing: props.processing }"
+    :class="{ dragging, listening: voicePhase === 'recording', preparing: voicePhase === 'starting' || voicePhase === 'transcribing', processing: props.processing }"
     :style="{ left: `${position.x}px`, top: `${position.y}px` }"
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
@@ -186,7 +209,7 @@ onBeforeUnmount(() => {
       type="button"
       class="voice-bubble"
       :aria-label="bubbleLabel"
-      :aria-pressed="listening"
+      :aria-pressed="voicePhase === 'recording' || voicePhase === 'starting'"
       @keydown.enter.space.prevent.stop="toggleVoice"
     >
       <svg v-if="!props.processing" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7" /></svg>
@@ -206,6 +229,7 @@ onBeforeUnmount(() => {
 .voice-bubble-wrap.dragging .voice-bubble { transform: scale(1.04); }
 .voice-bubble svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .voice-bubble-wrap.listening .voice-bubble { background: linear-gradient(145deg, #8d9cff, #5d6cf0); }
+.voice-bubble-wrap.preparing .voice-bubble { background: linear-gradient(145deg, #8c9af3, #6b79e2); }
 .voice-bubble-wrap.processing .voice-bubble { background: linear-gradient(145deg, #7f8df4, #6675df); cursor: default; }
 .voice-label { max-width: min(220px, calc(100vw - 16px)); overflow: hidden; padding: 3px 9px; border-radius: 999px; background: rgba(27,38,62,.76); color: #fff; font-size: 10px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; backdrop-filter: blur(10px); pointer-events: none; }
 .voice-bubble-wrap.listening .voice-label { background: rgba(53,77,171,.9); }

@@ -17,6 +17,12 @@ export interface ProviderPreset {
   apiType: string;
   description: string;
   models: ModelChoice[];
+  /** 仅语音识别预设需要声明协议能力与单次录音上限。 */
+  speech?: {
+    maxAudioSeconds: number;
+    supportsLanguage: boolean;
+    supportsResponseFormat: boolean;
+  };
 }
 
 const ZHIPU_BASE = 'https://open.bigmodel.cn/api/paas/v4';
@@ -170,8 +176,58 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   },
 ];
 
-export function findProvider(id: string): ProviderPreset | undefined {
-  return PROVIDER_PRESETS.find((item) => item.id === id);
+/**
+ * 语音识别统一使用 multipart/form-data，仅收录官方文档明确提供该协议的服务。
+ * 不在列表中臆造厂商参数；其他兼容服务可以通过“自定义兼容接口”接入。
+ */
+export const SPEECH_PROVIDER_PRESETS: ProviderPreset[] = [
+  {
+    id: 'openai', name: 'OpenAI', color: '#10a37f', baseUrl: 'https://api.openai.com/v1', apiType: 'openai',
+    description: 'OpenAI 语音转文字接口（/audio/transcriptions）',
+    models: [
+      { id: 'gpt-4o-mini-transcribe', label: 'GPT-4o mini Transcribe', timeout: 60000 },
+      { id: 'whisper-1', label: 'Whisper 1', timeout: 60000 },
+    ],
+    speech: { maxAudioSeconds: 120, supportsLanguage: true, supportsResponseFormat: true },
+  },
+  {
+    id: 'siliconflow', name: '硅基流动', color: '#10b981', baseUrl: 'https://api.siliconflow.cn/v1', apiType: 'openai',
+    description: 'SiliconFlow 语音转文本接口（/audio/transcriptions）',
+    models: [
+      { id: 'FunAudioLLM/SenseVoiceSmall', label: 'SenseVoice Small', timeout: 60000 },
+      { id: 'TeleAI/TeleSpeechASR', label: 'TeleSpeech ASR', timeout: 60000 },
+    ],
+    speech: { maxAudioSeconds: 120, supportsLanguage: false, supportsResponseFormat: false },
+  },
+  {
+    id: 'zhipu', name: '智谱 GLM-ASR', iconId: 'zhipu', color: '#2f6bff', baseUrl: ZHIPU_BASE, apiType: 'openai',
+    description: '智谱开放平台语音转文本；GLM-ASR-2512 单段最长 30 秒',
+    models: [
+      { id: 'glm-asr-2512', label: 'GLM-ASR-2512', timeout: 60000 },
+    ],
+    speech: { maxAudioSeconds: 30, supportsLanguage: false, supportsResponseFormat: false },
+  },
+  {
+    id: 'zai', name: 'Z.ai GLM-ASR', iconId: 'zai', color: '#0f172a', baseUrl: 'https://api.z.ai/api/paas/v4', apiType: 'openai',
+    description: 'Z.ai 国际站语音转文本；GLM-ASR-2512 单段最长 30 秒',
+    models: [
+      { id: 'glm-asr-2512', label: 'GLM-ASR-2512', timeout: 60000 },
+    ],
+    speech: { maxAudioSeconds: 30, supportsLanguage: false, supportsResponseFormat: false },
+  },
+  {
+    id: 'groq', name: 'Groq', color: '#f55036', baseUrl: 'https://api.groq.com/openai/v1', apiType: 'openai',
+    description: 'Groq OpenAI 兼容语音转写接口（/audio/transcriptions）',
+    models: [
+      { id: 'whisper-large-v3-turbo', label: 'Whisper Large v3 Turbo', timeout: 60000 },
+      { id: 'whisper-large-v3', label: 'Whisper Large v3', timeout: 60000 },
+    ],
+    speech: { maxAudioSeconds: 120, supportsLanguage: true, supportsResponseFormat: true },
+  },
+];
+
+export function findProvider(id: string, presets: ProviderPreset[] = PROVIDER_PRESETS): ProviderPreset | undefined {
+  return presets.find((item) => item.id === id);
 }
 
 export function providerForModel(modelName: string): ProviderPreset | undefined {
@@ -188,14 +244,14 @@ function normalizeEndpoint(value: string): string {
   return value.trim().replace(/\/+$/, '').toLowerCase();
 }
 
-export function providerForModelRecord(model: ModelIdentity): ProviderPreset | undefined {
-  const byName = PROVIDER_PRESETS.find((provider) => provider.name === model.name.trim());
+export function providerForModelRecord(model: ModelIdentity, presets: ProviderPreset[] = PROVIDER_PRESETS): ProviderPreset | undefined {
+  const byName = presets.find((provider) => provider.name === model.name.trim());
   if (byName) return byName;
-  const byModel = PROVIDER_PRESETS.find((provider) => provider.models.some((choice) => choice.id && choice.id === model.modelName));
+  const byModel = presets.find((provider) => provider.models.some((choice) => choice.id && choice.id === model.modelName));
   if (byModel) return byModel;
   const endpoint = normalizeEndpoint(model.baseUrl);
   if (!endpoint) return undefined;
-  return PROVIDER_PRESETS.find((provider) => {
+  return presets.find((provider) => {
     if (!provider.baseUrl) return false;
     const presetEndpoint = normalizeEndpoint(provider.baseUrl);
     return endpoint === presetEndpoint || endpoint.startsWith(`${presetEndpoint}/`) || presetEndpoint.startsWith(`${endpoint}/`);

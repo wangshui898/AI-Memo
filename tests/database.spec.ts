@@ -133,6 +133,20 @@ describe('database migrations', () => {
     const columns = (await driver.query<{ name: string }>('PRAGMA table_info(reminder_fires)')).map((row) => row.name);
     expect(columns).toEqual(expect.arrayContaining(['reminder_id', 'memo_id', 'title', 'scheduled_at', 'fired_at', 'repeat_rule']));
   });
+
+  it('adds model purpose in migration v11 and treats existing rows as chat models', async () => {
+    const columns = await driver.query<{ name: string; dflt_value: string | null }>('PRAGMA table_info(ai_models)');
+    const purpose = columns.find((column) => column.name === 'purpose');
+    expect(purpose?.dflt_value).toBe("'chat'");
+    const now = Date.now();
+    await driver.execute(
+      `INSERT INTO ai_models (id, name, base_url, model_name, created_at, updated_at)
+       VALUES ('legacy-purpose-check', '旧模型', 'https://legacy.example.test/v1', 'legacy', ?, ?)`,
+      [now, now],
+    );
+    const rows = await driver.query<{ purpose: string }>("SELECT purpose FROM ai_models WHERE id = 'legacy-purpose-check'");
+    expect(rows[0]?.purpose).toBe('chat');
+  });
 });
 
 describe('memo service', () => {

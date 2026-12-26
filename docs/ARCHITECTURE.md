@@ -12,7 +12,7 @@
 | 移动容器 | Capacitor 9.2.1；`core` / `android` / `cli` 同一主版本，官方插件同步到 9.x | 已升级并同步 |
 | Android 工具链 | Node.js 24 LTS、npm 12.2.3、Temurin JDK 25、Android SDK 37、Build Tools 37.0.0 | 用户最新指示，已落地 |
 | 本地数据库 | SQLite，唯一结构化业务存储，版本化迁移 | 需求已确认 |
-| 原生扩展 | Android Java + Capacitor 插件，承载提醒、重启恢复、语音和动态图标 | 已落地，待真机验证 |
+| 原生扩展 | Android Java + Capacitor 插件，承载提醒、重启恢复、内存 WAV 录音、动态图标与安全存储 | 已落地，待 Runner/真机验证 |
 | AI 接口 | OpenAI 兼容 Chat Completions，支持 Tool Calling | 需求已确认 |
 | 安全存储 | Android Keystore 保护 API Key 与 WebDAV 密码 | 需求已确认，插件形态待技术选型 |
 | 构建 | GitHub Actions；个人使用只产出签名 Release，密钥由生成工作流产出后手动填入 Secrets | 已落地，待 Runner 验证 |
@@ -44,7 +44,7 @@ AssistantOperationService 操作账本与幂等执行
    │
    ▼
 Capacitor 桥接  Local Notifications / Exact Alarm / BootReceiver
-                 SpeechRecognizer / Dynamic Icon
+                 AudioRecorder(内存WAV) / Dynamic Icon / Secure Storage
 ```
 
 关键规则：
@@ -56,8 +56,8 @@ Capacitor 桥接  Local Notifications / Exact Alarm / BootReceiver
 5. `main.css` 是主题令牌与四向安全区基线的维护入口。Android 原生 `MainActivity` 通过 WindowInsets 给内容根设置 statusBars/displayCutout 顶部 padding，`SystemUi` 插件按主题设置黑色/白色系统栏图标；原生激活后 JS 把 `--safe-top` 置 0，防止与 CSS `env()` 双算。Web 端继续使用 `env(safe-area-inset-*)`。底部 `--safe-bottom` 与各页留白仍引用统一变量。
 6. AI 对话页使用视口内弹性布局：消息流独立滚动，输入栏处于正常文档流；新增浮层或底部栏时不得重新覆盖最后一条消息或待确认卡片。每条可见消息必须保留 `createdAt` 并显示日期时间；SQLite 历史会话是“新对话”后的持久记录，界面清空不得删除历史。历史面板与模型下拉从左侧直接覆盖弹出，`.assistant-main` 宽度与位置保持不变；两者统一使用完全不透明的页面同色系渐变（浅色蓝/紫/青、深色对应主题），不绘制整页蒙层、不使用半透明或纯白底，会话条目保持细长单行且列表自身可滚动。
 7. 触摸列表的卡片主体使用 `touch-action: pan-y` 保留原生滚动，自定义长按排序只允许从 `data-reorder-handle` 手柄接管；pointerdown 当次立即捕获并记录未变换的卡片中心，window 级监听负责跨卡片移动和松手落点，拖动不得缩小卡片或使用自身实时位移计算 drop index。页面重新挂载/激活后，对话滚动容器必须恢复到底部。
-8. 语音识别是输入能力，不是第二个智能体。Android `SpeechRecognizer` 只负责把麦克风语音转成文字；应用仍只配置一个“备忘录智能体”，原始音频不进入聊天模型或本地业务数据库。语音气泡的位置约束使用实际渲染尺寸与可视视口，拖动和点按是互不阻塞的独立手势。
-9. AI 助手页的模型切换只更新唯一 `builtin-general` 智能体的 `model_id`，不新增智能体或绕过 `ChatService`。页面显示当前启用模型、Key 状态和运行时错误；没有任何可用模型、缺少 API Key 或模型请求失败时必须显示红色警示并告知仍可手动添加备忘录，配置缺失时不得继续发送无效请求。
+8. 语音识别是输入服务，不是第二个智能体。`AudioRecorderPlugin` 只在内存采集临时 WAV；`SpeechInputService` 将录音发送到用户配置的语音识别模型并拿回文字，识别成功后音频立即释放。应用仍只配置一个“备忘录智能体”，音频不进入聊天模型、SQLite、历史、备份或日志。语音气泡的位置约束使用实际渲染尺寸与可视视口，拖动和点按是互不阻塞的独立手势。
+9. 模型按 `ai_models.purpose` 分为 `chat` 与 `speech`，两类各自有独立默认值。AI 助手模型列表与智能体绑定只读取 `chat`；`speech` 只用于转写。AI 助手页的模型切换只更新唯一 `builtin-general` 智能体的 `model_id`。缺少对话模型/Key 或模型请求失败时显示红色警示并保留手动添加备忘录路径，不向厂商发送无效聊天请求；语音文字仍先保存，确认失败原因交给用户。
 10. 毛玻璃可点击控件不得叠加 Android WebView 的系统默认方形点击高亮：全局所有元素直接关闭 `-webkit-tap-highlight-color`，非键盘焦点移除 UA outline，按压反馈统一由组件自己的 `:active` / 选中态表达；键盘导航的 `:focus-visible` 必须保留。
 11. 便签“完成”是持久化的 `archived_at` 完成态：搜索栏前入口打开完成浮层，普通列表不被替换；已完成浮层只提供删除与绿色“重启”，重启清空 `archived_at` 回到普通列表。AI 历史与模型下拉使用完全不透明主题渐变；便签完成面板、闹钟“已提醒”可使用同背景色系毛玻璃浮层。所有浮层必须支持点击面板外或关闭入口退出。
 
@@ -97,7 +97,7 @@ V4.3 第 10 节定义 12 张核心表：
 | 提醒 | `reminder` | `memo_id UNIQUE`；每条备忘录最多一条有效提醒 |
 | 提醒真实触发历史 | `reminder_fires` | 只由原生真实触发 ID 回传写入；保存标题/内容快照、原计划时间、记录时间、重复规则，`(reminder_id, scheduled_at)` 唯一防重复；主提醒推进/软删除不影响历史回看 |
 | 智能分类 | `category_suggestions` | `expires_at` 持久化；多条建议独立，不阻塞对话 |
-| 模型 | `ai_models` | 不存 API Key；引用安全存储中的凭据标识 |
+| 模型 | `ai_models` | `purpose IN ('chat','speech')` 区分对话与语音转写，两个用途各自维护默认/停用状态；不存 API Key，引用安全存储中的凭据标识 |
 | 智能体 | `ai_agents` | 当前仅 `builtin-general`“备忘录智能体”启用且不可停用/删除；旧内置与自定义记录归档保留，不参与路由或执行 |
 | 提示词 | `ai_prompts` | `agent_id UNIQUE`；只保留这一条指向智能体的关联字段 |
 | 提示词历史 | `ai_prompt_versions` | 保存内容、来源与归档状态；会话引用版本快照 |
@@ -126,7 +126,7 @@ V4.3 第 10 节定义 12 张核心表：
 
 - Android 使用 `CapacitorDriver` 操作原生 SQLite；浏览器开发预览使用 `WebSqliteDriver`（SQLite WASM），将数据库字节持久化到 localStorage，两者执行同一套迁移和 Service。
 - 第二阶段新增 v2 迁移并在测试中验证：删除分类后，备忘录按“转为未分类”或“转移至其他分类”更新，提醒保留，历史分类建议的目标置空。
-- 后续迁移依次增加 v3 便签表、v4 使用统计事件、v5 备忘录置顶、v6 便签归档、v7 备忘录/便签排序字段、v8 备忘录软删除回收站；v9 增加 `assistant_operations` 操作账本与助手操作字段；v10 增加 `reminder_fires` 真实触发历史并回填旧版 `triggered` 记录。迁移版本只向前递增，类别与备份完整性以迁移测试为准。
+- 后续迁移依次增加 v3 便签表、v4 使用统计事件、v5 备忘录置顶、v6 便签归档、v7 备忘录/便签排序字段、v8 备忘录软删除回收站；v9 增加 `assistant_operations` 操作账本与助手操作字段；v10 增加 `reminder_fires` 真实触发历史并回填旧版 `triggered` 记录；v11 给 `ai_models` 增加 `purpose`（旧行默认 `chat`）和用途/启用/默认索引。迁移版本只向前递增，类别与备份完整性以迁移测试为准。
 - 数据库版本只向前递增；每个版本拥有不可变的升级步骤和校验查询。
 - 初始化、回滚测试与重复启动测试从空数据库和上一版本快照分别执行。
 - 多表写入由 Service 开启事务；Android 提醒注册是外部副作用，不能假设与 SQLite 事务原子提交，因此需要可重试的状态与补偿流程。
@@ -156,7 +156,7 @@ V4.3 第 10 节定义 12 张核心表：
 - **幂等与校验**：`operationId` 由 APP 生成并唯一索引写入业务记录；同一操作重试返回已存在目标；相同有效标题+计划时间的备忘录或相同标题+内容的便签不重复插入；创建/删除后回读字段并核对 `deleted_at`。
 - **提示词生效来源**：`buildAssistantSystemPrompt` 固定组装 APP 只读操作协议、当前生效的智能体个性提示词、当前时间/时区/分类和待补充上下文。`PromptService.getEffective` 决定个性段来源：远程启用且有缓存时使用最近成功远程版本，否则使用本地自定义/默认；聊天、语音整理、预览与会话快照都读取同一结果。
 - **远程提示词**：`DefaultPromptRemoteService` 把配置、缓存、状态写入 `app_settings`，不新增表。冷启动/回前台静默拉取，10 秒超时、15 秒去重、单请求串行；支持 JSON `{version,updatedAt,prompt}` 或纯文本/Markdown，限 20,000 字符。背景失败只记录时间和原因，不向页面发通知，也不清除最近成功版本；远程内容不得覆盖固定 APP 操作协议。
-- **模型切换与可用性**：AI 助手页从 `assistant` store 读取已启用厂商、Key 状态与每个厂商的预设/在线具体模型目录；下拉项是具体 `model_name`。选择时 `store.selectConcreteModel` 更新 `ai_models.model_name` 并把唯一智能体绑定到厂商，随后 `ChatService.resolveModel` 使用更新后的行。首次打开下拉自动刷新一次已有 Key 的目录，手动刷新图标强制刷新全部；10 秒超时的目录请求只读 `/models`，不修改当前对话或智能体绑定。`assistantAvailability.ts` 继续统一生成不可用提示。
+- **模型切换与可用性**：AI 助手页从 `assistant` store 读取 `purpose='chat'` 的已启用厂商、Key 状态与每个厂商的预设/在线具体模型目录；下拉项是具体 `model_name`。选择时 `store.selectConcreteModel` 更新 `ai_models.model_name` 并把唯一智能体绑定到厂商，随后 `ChatService.resolveModel` 只在该用途内选择。首次打开下拉自动刷新一次已有 Key 的目录，手动刷新图标强制刷新全部；10 秒超时的目录请求只读 `/models`，不修改当前对话或智能体绑定。`speech` 模型不进入智能体设置、提示词或 AI 助手下拉；`assistantAvailability.ts` 与 `SpeechInputService.availability` 分别生成对话/语音不可用提示。
 - **模型品牌图标**：`modelIcons.ts` 静态导入用户提供的 27 个 SVG（来源与文件名见 `src/assets/model-icons/README.md`），`ModelBrandIcon` 负责显示与首字回退。模型记录不新增品牌字段，`providerForModelRecord` 按配置名称、已知模型 ID、Base URL 顺序匹配，因此旧数据无需迁移。模型配置中的额外品牌入口若没有稳定可用的 OpenAI 兼容聊天地址/模型，界面明确要求用户填写自己的兼容地址与模型 ID，不能把图片/视频产品误标为默认可用的聊天模型。
 - **时钟**：`TimeParser` 使用传入的 `now`，调用方未提供时才取系统时钟；相对日期在测试和运行时均确定。
 - **范围**：新闭环支持新增、删除、只读查询及待补充/闲聊；有时间的新增事项经业务校验后自动注册一次性原生提醒，删除时取消原生任务，注册失败保留备忘录并返回真实警告。重复提醒、批量修改与自然语言更新/完成不交给模型假装执行，重复提醒仍可从手动编辑页设置。
@@ -164,18 +164,23 @@ V4.3 第 10 节定义 12 张核心表：
 ### 5.1 语音输入链路
 
 ```text
-麦克风（运行时 RECORD_AUDIO 授权、RecognitionService 可见且可用）
-  → Android SpeechRecognizer（zh-CN、自由口语、partialResult 实时文字）
-  → 用户点按结束或系统最终结果（1.8 秒停止兜底 / 30 秒总超时）
-  → 新建备忘录页：同一份备忘录智能体协议 + TimeParser → 回填可编辑表单，不自动保存
-  → AI 助手页：回填输入框并切回键盘 → 用户确认后发送给 ChatService
+麦克风（运行时 RECORD_AUDIO 授权）
+  → AudioRecorderPlugin：AudioRecord 16kHz/mono/PCM16 → 内存 WAV（不落盘）
+  → 用户点按结束或到达原生/JS 最大时长兜底
+  → SpeechInputService：读取默认启用的 speech 模型与安全存储 Key
+  → multipart POST {baseUrl}/audio/transcriptions（file/model，按厂商能力附加 language/response_format）
+  → 返回文字，清理临时字节；识别失败不创建空消息
+  → AI 助手页：文字立即显示为用户消息并先写 ai_conversations/ai_messages → ChatService 交给唯一备忘录智能体
+     · 对话模型失败：保留用户原话和历史，去掉空助手占位并显示红色原因
+  → 新建备忘录页：先显示“你说：…” → MemoVoiceExtractionService 复用单一智能体协议 + TimeParser → 回填可编辑表单，不自动保存 → 用户保存后写转写与整理结果
 ```
 
-- 只存在一个可配置的“备忘录智能体”。语音识别服务属于设备/系统能力；设置里不增加第二个语音智能体。未来若增加云端音频转写，也只能作为独立的输入服务配置，不能成为第二套业务智能体或绕过备忘录智能体参数协议。
-- 默认上传给模型的是系统识别后的文字，不是原始音频。新建页的 `MemoVoiceExtractionService` 与聊天共用 `buildAssistantSystemPrompt`、`parseAssistantPlan`、`TimeParser`；模型失败或未配置时不丢失转写，降级填入标题和正文供用户修改。
+- 只存在一个可配置的“备忘录智能体”。语音识别是独立的 `SpeechInputService`，在“模型配置 → 语音识别模型”中配置凭据与单次最长录音/语言；不新增第二个智能体，不进入智能体绑定或提示词。
+- `SpeechInputService` 是唯一接触临时录音的服务。当前提供 OpenAI、硅基流动、智谱 GLM-ASR、Z.ai GLM-ASR、Groq 的官方兼容预置，以及自定义 `/audio/transcriptions` 接口。智谱/Z.ai 官方单段限制 30 秒，`availability.maxDurationSeconds` 会取用户配置与模型上限的较小值，原生录音按该值自动停止。音频只存在原生内存与单次请求调用栈；文字返回后才进入会话/表单。
+- 新建页的 `MemoVoiceExtractionService` 与聊天共用 `buildAssistantSystemPrompt`、`parseAssistantPlan`、`TimeParser`；对话模型失败或未配置时不丢失转写，降级填入标题和正文供用户修改。
 - 语音气泡采用 pointer capture：按下记录起点，位移超过阈值后只移动位置并保存；未发生拖动时抬起才切换开始/结束识别。边界按气泡实际宽高、可视视口和四向安全区计算，聆听状态不参与拖动准入判断。
-- 原生监听必须保证 Promise 有确定终点：权限拒绝、系统识别服务不可用、识别错误、主动停止、超时、Activity/插件销毁均 resolve 或 reject 并清理 Handler 与 `SpeechRecognizer`；桥接层在 `finally` 移除 `partialResult` 监听，且处理监听注册前已经点按结束的竞态。
-- 系统识别是否需要网络或离线语言包取决于手机厂商；应用不上传原始录音，但在线系统识别服务自身仍可能按其隐私策略联网。
+- 原生录音必须保证 Promise 有确定终点：权限拒绝、设备初始化/读取失败、主动停止、达到最长时长、组件卸载/插件销毁均释放 `AudioRecord` 并清理内存缓冲；JS 在录音和转写阶段显示明确状态，失败不发送空消息。
+- 云端语音模型按要求使用用户自己填写的 API Key；密钥只从安全存储读取并放在 `Authorization: Bearer` 请求头，错误消息不回显密钥或原始响应体。语音识别需要网络，服务端数据处理遵循用户所选厂商隐私政策。
 
 ### 5.2 远程提示词发布与缓存
 
@@ -216,7 +221,7 @@ GitHub Raw / 自建 HTTPS（可拼接代理前缀或 {url} 模板）
 | 密钥 | API Key、WebDAV 密码经本地 `SecureStorage` 插件用 Android Keystore AES/GCM 加密后保存；UI 只显示掩码，浏览器开发使用显式回退 |
 | 普通备份 | 不导出明文密钥；加密备份仅保护备份内容，不能替代安全存储 |
 | AI 操作 | 模型只输出固定 JSON 意图参数；APP 严格校验 schema、禁止时间戳、检查待补充/候选归属；业务执行经 Service 和操作账本，模型不能直接访问 SQLite |
-| 语音输入 | 仅在点按说话时申请/使用麦克风；`SpeechRecognizer` 的原始 buffer 不保存、不转发；模型请求仅包含识别后的文本。权限、服务不可用、无匹配与超时均明确反馈 |
+| 语音输入 | 仅在点按说话时申请/使用麦克风；WAV 只存在原生内存、base64 桥接与单次转写请求，转写完成/失败后清零并释放引用，不写文件、SQLite、备份或日志；永久保存的只有识别文字与用户确认后的业务数据 |
 | 日志 | 不记录 Authorization、API Key、密码、完整敏感配置或原始密钥响应 |
 | 仓库 | 签名文件与环境密钥不入库；CI 只从 Secrets 注入 |
 
@@ -226,7 +231,7 @@ GitHub Raw / 自建 HTTPS（可拼接代理前缀或 {url} 模板）
 - 数据层：迁移从空库逐级升级、外键与唯一约束、事务回滚、重启后持久化状态。
 - AI：用模拟 OpenAI 兼容非流式响应验证坏 JSON、虚假成功文本、缺参数追问、纯内容分流便签、唯一/多候选删除、UUID 幂等、内容去重和操作后回读；格式重试只发生在业务写入前且最多一次。语音整理测试同时断言请求只有文字消息、复用同一协议并能回填表单，模型异常时保留转写。模型切换测试验证 store 选择更新智能体绑定且下一次请求实际使用所选模型；可用性测试区分无模型、缺 Key、运行时失败和本地保存错误。
 - 远程提示词：纯函数验证代理 URL、HTTPS、JSON/Markdown 与损坏内容；集成测试验证禁用不请求、成功写版本/时间、后续失败保留缓存、无缓存失败回到内置默认，以及 ChatService 实际使用远程个性提示词且固定 APP 协议仍在。
-- 语音气泡：纯函数测试覆盖四边可达、安全区、极小视口；真实触屏拖动、长按/点按区分和原生识别权限/服务行为必须在 Android 真机验证。
+- 语音与模型用途：单测验证 v11 迁移/旧模型归为 `chat`、两类默认互不覆盖、对话选择不混入 `speech`、语音 FormData 字段/鉴权/厂商能力/30 秒上限/空转写/HTTP 错误不泄密；助手 store 在模型 HTTP 请求发出前已落用户文字，模型失败后 SQLite 与界面仍保留原话且无空气泡。`AudioRecorderPlugin` 的 AudioRecord 编译、权限、内存 WAV、最长时长与真机转写须由 GitHub Runner/用户验收；语音气泡几何纯函数继续覆盖四边可达、安全区与极小视口。
 - 原生提醒：必须经过 Android 构建和真机场景；仅验证 TypeScript 调用参数不构成“提醒可靠”的证据。
 - 提醒历史：单元测试验证删除过滤、恢复重显、真实触发写历史、一次性主列表迁移及重复提醒历史保留；只有真机系统广播/通知实际触发并回传 ID 才能产生生产历史。
 - 闹钟配置：服务测试验证默认开启/关闭、卡片喇叭 toggle、连续三次/仅震动/间隔参数传给原生桥；Android 原生四类通知渠道创建、AlarmManager 后续任务、取消清理、锁屏与重启行为只能在 Android 构建和真机验收。

@@ -60,9 +60,12 @@ export interface CategorySuggestion {
   handledAt: number | null;
 }
 
+export type ModelPurpose = 'chat' | 'speech';
+
 export interface AiModel {
   id: string;
   name: string;
+  purpose: ModelPurpose;
   baseUrl: string;
   modelName: string;
   apiType: string;

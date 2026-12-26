@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
-import { PROVIDER_PRESETS, findProvider, providerForModelRecord } from '@/constants/modelPresets';
+import { PROVIDER_PRESETS, SPEECH_PROVIDER_PRESETS, findProvider, providerForModelRecord } from '@/constants/modelPresets';
 import { getServiceRegistry } from '@/services/runtime';
 import { setBackHandler } from '@/utils/backHandler';
 import { useUiStore } from '@/stores/ui';
 import ModelBrandIcon from '@/components/ModelBrandIcon.vue';
-import type { AiModel } from '@/types/models';
+import type { AiModel, ModelPurpose } from '@/types/models';
+import type { SpeechLanguage, SpeechMaxDuration } from '@/services';
 
 interface CatalogState { models: string[]; message: string; loading: boolean }
 
@@ -22,10 +23,14 @@ const saving = ref(false);
 const testingId = ref<string | null>(null);
 const testResult = ref<Record<string, string>>({});
 const autoRefreshed = new Set<string>();
+const activePurpose = ref<ModelPurpose>('chat');
+const speechSettings = reactive({ language: 'zh' as SpeechLanguage, maxDurationSeconds: 60 as SpeechMaxDuration });
+const speechNotice = ref('');
 
 const form = reactive({
   providerId: '',
   name: '',
+  purpose: 'chat' as ModelPurpose,
   baseUrl: '',
   modelName: '',
   apiType: 'openai',
@@ -38,7 +43,9 @@ const form = reactive({
 });
 
 const isEdit = computed(() => Boolean(editingId.value));
-const selectedProvider = computed(() => findProvider(form.providerId));
+const presetList = computed(() => (form.purpose === 'speech' ? SPEECH_PROVIDER_PRESETS : PROVIDER_PRESETS));
+const visibleModels = computed(() => models.value.filter((model) => model.purpose === activePurpose.value));
+const selectedProvider = computed(() => findProvider(form.providerId, presetList.value));
 const formModelOptions = computed(() => {
   if (!selectedProvider.value) return [];
   const options = selectedProvider.value.models.filter((item) => item.id).map((item) => ({ id: item.id, label: item.label }));
@@ -48,14 +55,43 @@ const formModelOptions = computed(() => {
   return options;
 });
 const needsManualEndpoint = computed(() => form.providerId === 'custom' || !selectedProvider.value?.baseUrl);
+const activePurposeLabel = computed(() => (activePurpose.value === 'speech' ? '语音识别模型' : '对话模型'));
+const usableCount = computed(() => visibleModels.value.filter((model) => model.isEnabled === 1 && hasKey.value[model.id]).length);
+const defaultSpeechModel = computed(() => {
+  const enabled = models.value.filter((model) => model.purpose === 'speech' && model.isEnabled === 1);
+  return enabled.find((model) => model.isDefault === 1) ?? enabled[0] ?? null;
+});
+const speechCapabilityNote = computed(() => {
+  const model = defaultSpeechModel.value;
+  if (!model) return '';
+  const preset = providerForModelRecord(model, SPEECH_PROVIDER_PRESETS);
+  if (!preset?.speech) return '';
+  const notes: string[] = [];
+  if (preset.speech.maxAudioSeconds < speechSettings.maxDurationSeconds) {
+    notes.push(`当前默认模型单段最长 ${preset.speech.maxAudioSeconds} 秒，实际录音会按该上限执行。`);
+  }
+  if (!preset.speech.supportsLanguage) notes.push('当前默认模型自动识别语言，不会向接口传递语言选项。');
+  return notes.join(' ');
+});
+const purposeHint = computed(() => {
+  if (loading.value) return '正在读取模型配置…';
+  if (activePurpose.value === 'chat') {
+    return usableCount.value > 0
+      ? `有 ${usableCount.value} 个已启用且保存密钥的对话模型，供备忘录智能体理解文字并整理参数。`
+      : '对话模型未就绪：AI 对话和语音转写后的备忘录整理不可用；仍可手动添加备忘录和便签。';
+  }
+  return usableCount.value > 0
+    ? `有 ${usableCount.value} 个已启用且保存密钥的语音识别模型，只负责把录音转成文字。`
+    : '语音识别模型未就绪：语音输入不可用；仍可使用键盘输入和手动添加备忘录。';
+});
 
 function providerFor(model: AiModel) {
-  return providerForModelRecord(model);
+  return providerForModelRecord(model, model.purpose === 'speech' ? SPEECH_PROVIDER_PRESETS : PROVIDER_PRESETS);
 }
 
 function autoRefreshCatalogs() {
   for (const model of models.value) {
-    if (model.isEnabled !== 1 || !hasKey.value[model.id] || autoRefreshed.has(model.id)) continue;
+    if (model.purpose !== 'chat' || model.isEnabled !== 1 || !hasKey.value[model.id] || autoRefreshed.has(model.id)) continue;
     autoRefreshed.add(model.id);
     void refreshModels(model);
   }
@@ -64,7 +100,12 @@ function autoRefreshCatalogs() {
 async function load() {
   loading.value = true;
   try {
-    models.value = await service().list();
+    const [loadedModels, savedSpeechSettings] = await Promise.all([
+      service().list(),
+      getServiceRegistry().speechInput.getSettings(),
+    ]);
+    models.value = loadedModels;
+    Object.assign(speechSettings, savedSpeechSettings);
     const keys: Record<string, boolean> = {};
     const nextCatalogs: Record<string, CatalogState> = { ...catalogs.value };
     for (const model of models.value) {
@@ -84,8 +125,8 @@ async function load() {
   }
 }
 
-function resetForm() {
-  Object.assign(form, { providerId: '', name: '', baseUrl: '', modelName: '', apiType: 'openai', apiKey: '', temperature: null, maxTokens: null, timeout: null, isEnabled: true, isDefault: false });
+function resetForm(purpose: ModelPurpose = activePurpose.value) {
+  Object.assign(form, { providerId: '', name: '', purpose, baseUrl: '', modelName: '', apiType: 'openai', apiKey: '', temperature: null, maxTokens: null, timeout: null, isEnabled: true, isDefault: false });
 }
 
 function openCreate() {
@@ -98,7 +139,7 @@ function openEdit(model: AiModel) {
   editingId.value = model.id;
   const provider = providerFor(model);
   Object.assign(form, {
-    providerId: provider?.id ?? 'custom', name: model.name, baseUrl: model.baseUrl, modelName: model.modelName, apiType: model.apiType, apiKey: '',
+    providerId: provider?.id ?? 'custom', name: model.name, purpose: model.purpose, baseUrl: model.baseUrl, modelName: model.modelName, apiType: model.apiType, apiKey: '',
     temperature: model.temperature, maxTokens: model.maxTokens, timeout: model.timeout, isEnabled: model.isEnabled === 1, isDefault: model.isDefault === 1,
   });
   showForm.value = true;
@@ -108,7 +149,7 @@ function selectProvider(id: string) {
   form.providerId = id;
   form.apiKey = '';
   error.value = '';
-  const provider = findProvider(id);
+  const provider = findProvider(id, presetList.value);
   if (!provider) {
     Object.assign(form, { name: '', baseUrl: '', apiType: 'openai', modelName: '', temperature: null, maxTokens: null, timeout: null });
     return;
@@ -121,6 +162,24 @@ function selectProvider(id: string) {
   form.temperature = first?.temperature ?? null;
   form.maxTokens = first?.maxTokens ?? null;
   form.timeout = first?.timeout ?? null;
+}
+
+function switchPurpose(purpose: ModelPurpose) {
+  if (activePurpose.value === purpose) return;
+  activePurpose.value = purpose;
+  error.value = '';
+  speechNotice.value = '';
+}
+
+async function saveSpeechSettings() {
+  speechNotice.value = '';
+  try {
+    const saved = await getServiceRegistry().speechInput.saveSettings({ ...speechSettings });
+    Object.assign(speechSettings, saved);
+    speechNotice.value = '语音输入设置已保存。';
+  } catch (cause) {
+    speechNotice.value = cause instanceof Error ? cause.message : '保存语音输入设置失败。';
+  }
 }
 
 function chooseModel() {
@@ -137,7 +196,7 @@ async function save() {
   if (!form.modelName.trim()) { error.value = '请选择具体模型。'; return; }
   saving.value = true;
   try {
-    const payload = { ...form, apiKey: form.apiKey || undefined };
+    const payload = { ...form, apiKey: form.apiKey || undefined, purpose: editingId.value ? undefined : form.purpose };
     if (editingId.value) await service().update(editingId.value, payload);
     else await service().create(payload);
     showForm.value = false;
@@ -172,7 +231,10 @@ async function toggleEnabled(model: AiModel) {
 }
 
 async function removeModel(model: AiModel) {
-  if (!(await ui.confirm({ title: '删除模型', message: `删除「${model.name}」？关联智能体会切回默认模型，API Key 也会被清除。`, confirmText: '删除', danger: true }))) return;
+  const message = model.purpose === 'speech'
+    ? `删除「${model.name}」？对应的语音识别 API Key 会被清除；如无其他启用语音模型，语音输入将暂不可用。`
+    : `删除「${model.name}」？关联智能体会切回默认模型，API Key 也会被清除。`;
+  if (!(await ui.confirm({ title: '删除模型', message, confirmText: '删除', danger: true }))) return;
   try { await service().remove(model.id); await load(); }
   catch (cause) { error.value = cause instanceof Error ? cause.message : '删除失败。'; }
 }
@@ -197,16 +259,26 @@ onBeforeUnmount(() => disposeBack?.());
 <template>
   <section class="model-manager">
     <div class="section-heading">
-      <div><h2>模型配置</h2><p>选择模型厂商，填入兼容接口与 API Key 即可使用。</p></div>
+      <div><h2>模型配置</h2><p>对话模型负责理解与整理，语音识别模型只负责把录音转成文字。</p></div>
       <button type="button" class="button button-primary small" @click="openCreate">＋ 添加模型</button>
     </div>
 
+    <div class="model-purpose-tabs" role="tablist" aria-label="模型用途">
+      <button type="button" role="tab" :aria-selected="activePurpose === 'chat'" :class="{ active: activePurpose === 'chat' }" @click="switchPurpose('chat')">
+        <strong>对话模型</strong><span>必配 · AI 对话与整理</span>
+      </button>
+      <button type="button" role="tab" :aria-selected="activePurpose === 'speech'" :class="{ active: activePurpose === 'speech' }" @click="switchPurpose('speech')">
+        <strong>语音识别模型</strong><span>语音输入必配</span>
+      </button>
+    </div>
+    <div class="purpose-status" :class="{ ready: usableCount > 0 && !loading, loading }" role="status">{{ purposeHint }}</div>
+
     <div v-if="error" class="notice error">{{ error }}</div>
     <div v-if="loading" class="empty-card">正在加载模型…</div>
-    <div v-else-if="models.length === 0" class="empty-card">还没有模型。点击“添加模型”，选择厂商并填入 API Key。</div>
+    <div v-else-if="visibleModels.length === 0" class="empty-card">还没有{{ activePurposeLabel }}。点击“添加模型”，选择厂商并填入 API Key。</div>
 
     <div v-else class="model-list">
-      <article v-for="model in models" :key="model.id" class="model-row" :class="{ disabled: model.isEnabled !== 1 }">
+      <article v-for="model in visibleModels" :key="model.id" class="model-row" :class="{ disabled: model.isEnabled !== 1 }">
         <div class="model-main">
           <div class="model-title">
             <ModelBrandIcon :icon-id="providerFor(model)?.iconId" :label="providerFor(model)?.name ?? model.name" :size="32" />
@@ -225,7 +297,7 @@ onBeforeUnmount(() => disposeBack?.());
           <span v-if="testResult[model.id]" class="test-result">{{ testResult[model.id] }}</span>
         </div>
         <div class="model-actions">
-          <button type="button" class="text-action" :disabled="testingId === model.id" @click="test(model)">测试</button>
+          <button v-if="model.purpose === 'chat'" type="button" class="text-action" :disabled="testingId === model.id" @click="test(model)">测试</button>
           <button v-if="model.isDefault !== 1" type="button" class="text-action" @click="setDefault(model.id)">设默认</button>
           <button type="button" class="text-action" @click="toggleEnabled(model)">{{ model.isEnabled === 1 ? '停用' : '启用' }}</button>
           <button type="button" class="text-action" @click="openEdit(model)">编辑</button>
@@ -234,13 +306,40 @@ onBeforeUnmount(() => disposeBack?.());
       </article>
     </div>
 
+    <section v-if="activePurpose === 'speech' && !loading" class="speech-input-settings">
+      <div>
+        <h3>语音输入</h3>
+        <p>录音只作为临时音频发送给语音识别模型，识别文字会作为普通对话消息保存；音频不会写入历史、备份或日志。</p>
+      </div>
+      <div class="speech-setting-row">
+        <label>
+          <span>单次最长录音</span>
+          <select v-model.number="speechSettings.maxDurationSeconds" aria-label="单次最长录音" @change="saveSpeechSettings">
+            <option :value="30">30 秒</option>
+            <option :value="60">60 秒</option>
+            <option :value="120">120 秒</option>
+          </select>
+        </label>
+        <label>
+          <span>识别语言</span>
+          <select v-model="speechSettings.language" aria-label="识别语言" @change="saveSpeechSettings">
+            <option value="zh">中文</option>
+            <option value="en">英文</option>
+            <option value="auto">自动识别</option>
+          </select>
+        </label>
+      </div>
+      <p v-if="speechCapabilityNote" class="speech-cap-note">{{ speechCapabilityNote }}</p>
+      <p v-if="speechNotice" class="speech-setting-notice">{{ speechNotice }}</p>
+    </section>
+
     <div v-if="showForm" class="modal-mask" @click.self="showForm = false">
       <form class="modal-card model-form-card" @submit.prevent="save">
-        <h3>{{ isEdit ? '编辑模型' : '添加模型' }}</h3>
+        <h3>{{ isEdit ? '编辑' : '添加' }}{{ form.purpose === 'speech' ? '语音识别模型' : '对话模型' }}</h3>
         <div class="modal-field">
           <span>模型厂商 / 品牌图标</span>
           <div class="provider-picker" role="radiogroup" aria-label="模型厂商与品牌图标">
-            <button v-for="provider in PROVIDER_PRESETS" :key="provider.id" type="button" class="provider-option" :class="{ active: form.providerId === provider.id }" :aria-checked="form.providerId === provider.id" role="radio" @click="selectProvider(provider.id)">
+            <button v-for="provider in presetList" :key="provider.id" type="button" class="provider-option" :class="{ active: form.providerId === provider.id }" :aria-checked="form.providerId === provider.id" role="radio" @click="selectProvider(provider.id)">
               <ModelBrandIcon :icon-id="provider.iconId" :label="provider.name" :size="26" />
               <span>{{ provider.name }}</span>
             </button>
@@ -257,22 +356,23 @@ onBeforeUnmount(() => disposeBack?.());
             <option value="" disabled>请选择模型</option>
             <option v-for="choice in formModelOptions" :key="choice.id" :value="choice.id">{{ choice.label }} · {{ choice.id }}</option>
           </select>
-          <input v-else v-model="form.modelName" type="text" :placeholder="selectedProvider?.id === 'doubao' ? '请输入方舟接入点 ID' : '请输入模型 ID 或接入点 ID'" />
+          <input v-else v-model="form.modelName" type="text" :placeholder="form.purpose === 'speech' ? '请输入语音模型 ID（例如 whisper-1）' : selectedProvider?.id === 'doubao' ? '请输入方舟接入点 ID' : '请输入模型 ID 或接入点 ID'" />
         </label>
         <label class="modal-field">
           <span>API Key</span>
           <input v-model="form.apiKey" type="password" :placeholder="isEdit ? '留空则保留已保存的密钥' : '只需填入 API Key'" />
         </label>
         <details class="advanced-box" :open="needsManualEndpoint">
-          <summary>高级设置（接口地址、名称与生成参数）</summary>
+          <summary>{{ form.purpose === 'speech' ? '高级设置（接口地址、名称与超时）' : '高级设置（接口地址、名称与生成参数）' }}</summary>
           <label v-if="form.providerId === 'custom'" class="modal-field"><span>显示名称</span><input v-model="form.name" type="text" /></label>
           <label class="modal-field"><span>接口地址 Base URL</span><input v-model="form.baseUrl" type="url" placeholder="https://example.com/v1" /></label>
           <label v-if="form.providerId === 'custom'" class="modal-field"><span>API 类型</span><input v-model="form.apiType" type="text" /></label>
-          <div class="vertical-fields">
+          <div v-if="form.purpose === 'chat'" class="vertical-fields">
             <label class="modal-field"><span>Temperature</span><input v-model.number="form.temperature" type="number" min="0" max="2" step="0.1" /></label>
             <label class="modal-field"><span>Max Tokens</span><input v-model.number="form.maxTokens" type="number" min="1" /></label>
             <label class="modal-field"><span>超时(ms)</span><input v-model.number="form.timeout" type="number" min="1000" /></label>
           </div>
+          <label v-if="form.purpose === 'speech'" class="modal-field"><span>超时(ms)</span><input v-model.number="form.timeout" type="number" min="15000" /></label>
         </details>
         <div v-if="error" class="notice error">{{ error }}</div>
         <div class="modal-actions">
@@ -313,6 +413,23 @@ onBeforeUnmount(() => disposeBack?.());
 .model-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: flex-start; gap: 2px; max-width: 120px; }
 .text-action { border: 0; background: none; color: var(--accent); font-size: 12px; cursor: pointer; }
 .text-action.danger { color: #b42318; }
+.model-purpose-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 9px; padding: 4px; border: 1px solid var(--color-line); border-radius: 15px; background: var(--surface-tint); }
+.model-purpose-tabs button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 9px 10px; border: 1px solid transparent; border-radius: 11px; background: transparent; color: var(--color-muted); text-align: left; cursor: pointer; }
+.model-purpose-tabs button strong { color: var(--color-ink); font-size: 13px; font-weight: 650; }
+.model-purpose-tabs button span { overflow: hidden; max-width: 100%; font-size: 9.5px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.model-purpose-tabs button.active { border-color: rgba(79, 110, 247, .24); background: rgba(79, 110, 247, .11); color: var(--accent); box-shadow: 0 4px 12px rgba(60, 88, 180, .08); }
+.purpose-status { margin-bottom: 12px; padding: 9px 11px; border: 1px solid rgba(220, 38, 38, .2); border-radius: 12px; background: var(--danger-surface); color: var(--danger-ink); font-size: 11.5px; font-weight: 550; line-height: 1.55; }
+.purpose-status.ready { border-color: rgba(16, 185, 129, .22); background: rgba(16, 185, 129, .09); color: #24755f; }
+.purpose-status.loading { border-color: var(--color-line); background: var(--surface-tint); color: var(--color-muted); }
+[data-theme="dark"] .purpose-status.ready { color: #6ee7b7; }
+.speech-input-settings { margin-top: 15px; padding: 14px; border: 1px solid var(--color-line); border-radius: 16px; background: var(--glass-surface, var(--surface-tint)); }
+.speech-input-settings h3 { margin: 0 0 4px; color: var(--color-ink); font-size: 14px; }
+.speech-input-settings > div > p { margin: 0; color: var(--color-muted); font-size: 11px; line-height: 1.6; }
+.speech-setting-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 12px; }
+.speech-setting-row label { display: flex; flex-direction: column; gap: 5px; color: var(--color-muted); font-size: 10.5px; }
+.speech-setting-row select { width: 100%; min-width: 0; padding: 8px 9px; border: 1px solid var(--color-line); border-radius: 10px; background: var(--control-bg, #fff); color: var(--color-ink); font: inherit; font-size: 12px; }
+.speech-cap-note { margin: 10px 0 0 !important; color: var(--color-muted) !important; font-size: 10.5px !important; line-height: 1.55 !important; }
+.speech-setting-notice { margin: 7px 0 0 !important; color: var(--accent) !important; font-size: 11px !important; }
 .modal-mask { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 16px; background: rgba(30,41,59,.32); backdrop-filter: blur(8px); }
 .modal-card { width: min(100%, 440px); max-height: 90vh; overflow-y: auto; padding: 20px; border-radius: 22px; background: #fff; box-shadow: 0 24px 60px rgba(20,35,70,.25); }
 .modal-card h3 { margin: 0 0 15px; color: var(--color-ink); font-size: 19px; }

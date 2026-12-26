@@ -14,6 +14,7 @@ import { DefaultPromptRemoteService } from './promptRemoteService';
 import { DefaultQuickNoteService } from './quickNoteService';
 import { DefaultReminderService } from './reminderService';
 import { DefaultSettingsService } from './settingsService';
+import { SpeechInputService } from './speechInputService';
 import { DefaultStatisticsService } from './statisticsService';
 import { DefaultWebdavService } from './webdavService';
 import { AssistantOperationService } from './assistantOperationService';
@@ -37,6 +38,7 @@ export interface ServiceRegistry {
   conversations: DefaultConversationService;
   quickNotes: DefaultQuickNoteService;
   memoVoice: MemoVoiceExtractionService;
+  speechInput: SpeechInputService;
   assistantOperations: AssistantOperationService;
 }
 
@@ -65,6 +67,7 @@ export function createServices(driver: SqliteDriver): ServiceRegistry {
     conversations: new DefaultConversationService(driver),
     quickNotes,
     memoVoice: new MemoVoiceExtractionService(driver),
+    speechInput: new SpeechInputService(driver),
     assistantOperations: new AssistantOperationService(driver, memo, quickNotes, reminder, classification, alarmSettings),
   };
 }
@@ -94,6 +97,17 @@ export {
 export { DefaultQuickNoteService, type QuickNote } from './quickNoteService';
 export { DefaultReminderService, type ReminderFireItem, type ReminderListItem } from './reminderService';
 export { DefaultSettingsService } from './settingsService';
+export {
+  SpeechInputService,
+  DEFAULT_SPEECH_SETTINGS,
+  SPEECH_SETTINGS_KEY,
+  parseSpeechSettings,
+  type AudioRecordingInput,
+  type SpeechAvailability,
+  type SpeechLanguage,
+  type SpeechMaxDuration,
+  type SpeechSettings,
+} from './speechInputService';
 export { DefaultStatisticsService, type StatisticsReport, type UsageCount } from './statisticsService';
 export { DefaultWebdavService, type WebdavConfig } from './webdavService';
 export { ChatService, type ChatReply, type SendMessageInput } from './chatService';

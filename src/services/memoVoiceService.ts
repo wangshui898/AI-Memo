@@ -52,7 +52,7 @@ export class MemoVoiceExtractionService {
     await this.agents.ensureBuiltinAgents();
     const agents = await this.agents.list();
     const general = agents.find((item) => item.id === SINGLE_ASSISTANT_ID) ?? agents[0] ?? null;
-    const enabledModels = (await this.models.list()).filter((item) => item.isEnabled === 1);
+    const enabledModels = (await this.models.list('chat')).filter((item) => item.isEnabled === 1);
     const model = (general?.modelId ? enabledModels.find((item) => item.id === general.modelId) : null)
       ?? enabledModels.find((item) => item.isDefault === 1)
       ?? enabledModels[0]
@@ -76,12 +76,12 @@ export class MemoVoiceExtractionService {
     };
 
     if (!model) {
-      fallback.warning = '尚未配置可用模型，已将语音转写填入标题和正文，可手动调整。';
+      fallback.warning = '尚未配置可用对话模型，已将语音转写填入标题和正文，可手动调整。';
       return fallback;
     }
     const apiKey = await getSecret(`model_api_key:${model.id}`);
     if (!apiKey) {
-      fallback.warning = '当前模型尚未配置 API Key，已将语音转写填入标题和正文，可手动调整。';
+      fallback.warning = '当前对话模型尚未配置 API Key，已将语音转写填入标题和正文，可手动调整。';
       return fallback;
     }
 

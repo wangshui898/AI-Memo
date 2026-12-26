@@ -292,4 +292,12 @@ export const migrations: DatabaseMigration[] = [
        FROM reminder r JOIN memo m ON m.id = r.memo_id WHERE r.status = 'triggered'`,
     ],
   },
+  {
+    version: 11,
+    statements: [
+      // 旧版本的全部模型都是对话模型；显式默认值保证升级无感。
+      `ALTER TABLE ai_models ADD COLUMN purpose TEXT NOT NULL DEFAULT 'chat' CHECK (purpose IN ('chat', 'speech'))`,
+      `CREATE INDEX IF NOT EXISTS idx_models_purpose_enabled_default ON ai_models (purpose, is_enabled, is_default)`,
+    ],
+  },
 ];

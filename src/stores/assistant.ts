@@ -44,6 +44,11 @@ export const useAssistantStore = defineStore('assistant', {
     messageSeq: 0,
     pendingSuggestions: [] as string[],
     historyLoaded: false,
+    speechAvailable: false,
+    speechWarning: null as string | null,
+    speechMaxDurationSeconds: 60,
+    speechSupportsLanguage: true,
+    speechModelName: null as string | null,
   }),
   actions: {
     async loadPendingSuggestions() {
@@ -52,11 +57,19 @@ export const useAssistantStore = defineStore('assistant', {
     },
     async initialize() {
       const services = getServiceRegistry();
-      const [agents, models] = await Promise.all([services.agents.list(), services.models.list()]);
+      const [agents, models] = await Promise.all([services.agents.list(), services.models.list('chat')]);
       this.agents = agents.filter((agent) => agent.isEnabled === 1);
       this.models = models.filter((model) => model.isEnabled === 1);
-      const keyStates = await Promise.all(this.models.map(async (model) => [model.id, await services.models.hasApiKey(model.id)] as const));
+      const [keyStates, speech] = await Promise.all([
+        Promise.all(this.models.map(async (model) => [model.id, await services.models.hasApiKey(model.id)] as const)),
+        services.speechInput.availability(),
+      ]);
       this.modelHasKey = Object.fromEntries(keyStates);
+      this.speechAvailable = speech.available;
+      this.speechWarning = speech.reason;
+      this.speechMaxDurationSeconds = speech.maxDurationSeconds;
+      this.speechSupportsLanguage = speech.supportsLanguage;
+      this.speechModelName = speech.modelName;
       const general = this.agents.find((agent) => agent.id === SINGLE_ASSISTANT_ID) ?? this.agents[0] ?? null;
       const bound = this.models.find((model) => model.id === general?.modelId);
       const fallback = this.models.find((model) => model.isDefault === 1) ?? this.models[0] ?? null;
@@ -165,7 +178,11 @@ export const useAssistantStore = defineStore('assistant', {
       this.streaming = true;
       this.abortController = new AbortController();
       const service = new ChatService();
+      let userPersisted = false;
       try {
+        // 先落用户原话，确保语音转写或键盘消息不会因后续模型失败而丢失。
+        await this.persistUserMessage(content);
+        userPersisted = true;
         const reply = await service.send({
           userMessage: content,
           history: this.lastHistory,
@@ -176,17 +193,21 @@ export const useAssistantStore = defineStore('assistant', {
         // 始终使用单一备忘录智能体。
         this.agentId = reply.agent.id;
         this.routedAgentName = reply.agent.name;
-        await this.loadPendingSuggestions();
         this.finishAssistant(assistantId, reply.finalText);
-        await this.persistTurn(reply.agent, reply.model);
+        await this.persistAssistantMessage(reply.finalText);
+        await this.loadPendingSuggestions().catch(() => undefined);
         if (reply.operationId && this.conversationId) {
-          await getServiceRegistry().assistantOperations.attachConversation(reply.operationId, this.conversationId);
+          await getServiceRegistry().assistantOperations.attachConversation(reply.operationId, this.conversationId).catch(() => undefined);
         }
       } catch (cause) {
         if (this.abortController?.signal.aborted) this.finishAssistant(assistantId, '已停止生成。');
         else {
           this.error = cause instanceof Error ? cause.message : '发送失败。';
-          this.finishAssistant(assistantId, '');
+          // 失败时不留下空气泡；已保存的用户消息仍显示并可继续查看历史。
+          this.messages = this.messages.filter((message) => message.id !== assistantId);
+          if (!userPersisted && !this.error.includes('保存')) {
+            this.error = `消息未能保存到会话记录：${this.error}`;
+          }
         }
       } finally {
         this.streaming = false;
@@ -226,27 +247,39 @@ export const useAssistantStore = defineStore('assistant', {
         message.streaming = false;
       }
     },
-    async persistTurn(agent: AiAgent, model: AiModel) {
+    async persistUserMessage(content: string) {
+      const services = getServiceRegistry();
+      if (!this.conversationId) {
+        await services.agents.ensureBuiltinAgents();
+        const agents = await services.agents.list();
+        const agent = agents.find((item) => item.id === SINGLE_ASSISTANT_ID) ?? agents[0] ?? null;
+        if (!agent) throw new Error('备忘录智能体不存在，无法保存会话。');
+        const model = this.models.find((item) => item.id === this.selectedModelId && item.isEnabled === 1)
+          ?? this.models.find((item) => item.isDefault === 1)
+          ?? this.models[0]
+          ?? null;
+        const effectivePrompt = await services.prompts.getEffective(agent.id).catch(() => null);
+        const conversation = await services.conversations.create({
+          title: content.slice(0, 24) || '新对话',
+          agentId: agent.id,
+          agentName: agent.name,
+          modelId: model?.id ?? null,
+          modelName: model?.modelName ?? null,
+          promptVersionId: effectivePrompt?.versionId ?? null,
+          promptVersionSnapshot: effectivePrompt?.content || null,
+        });
+        this.conversationId = conversation.id;
+        this.agentId = agent.id;
+        this.routedAgentName = agent.name;
+      }
+      await services.conversations.append(this.conversationId, { role: 'user', content });
+    },
+    async persistAssistantMessage(content: string) {
+      if (!this.conversationId || !content.trim()) return;
       try {
-        const services = getServiceRegistry();
-        if (!this.conversationId) {
-          const effectivePrompt = await services.prompts.getEffective(agent.id);
-          const conversation = await services.conversations.create({
-            title: this.lastUserMessage.slice(0, 24) || '新对话',
-            agentId: agent.id,
-            agentName: agent.name,
-            modelId: model.id,
-            modelName: model.modelName,
-            promptVersionId: effectivePrompt.versionId,
-            promptVersionSnapshot: effectivePrompt.content || null,
-          });
-          this.conversationId = conversation.id;
-        }
-        await services.conversations.append(this.conversationId, { role: 'user', content: this.lastUserMessage });
-        const last = this.messages.filter((message) => message.role === 'assistant' && !message.streaming).at(-1);
-        if (last) await services.conversations.append(this.conversationId, { role: 'assistant', content: last.content });
+        await getServiceRegistry().conversations.append(this.conversationId, { role: 'assistant', content });
       } catch {
-        this.error = this.error ?? '对话保存失败，但本轮结果仍然有效。';
+        this.error = '助手回复已显示，但写入会话历史失败。';
       }
     },
   },

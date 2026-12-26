@@ -77,7 +77,7 @@ async function load() {
     await services.agents.ensureBuiltinAgents();
     const [loadedAgent, loadedModels, loadedPrompt, loadedCategories] = await Promise.all([
       services.agents.findById(SINGLE_ASSISTANT_ID),
-      services.models.list(),
+      services.models.list('chat'),
       services.prompts.getByAgent(SINGLE_ASSISTANT_ID),
       services.category.listEnabled(),
     ]);
