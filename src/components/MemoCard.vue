@@ -57,23 +57,28 @@ const statusText = computed(() => {
 </template>
 
 <style scoped>
-.memo-card { position: relative; display: block; padding: 15px 17px; color: inherit; text-decoration: none; border-radius: 22px; transition: box-shadow .25s ease, border-color .25s ease; touch-action: none; user-select: none; }
-.delete-button { position: absolute; right: 13px; bottom: 11px; display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 9px; background: rgba(244,143,152,.14); color: #d9534f; cursor: pointer; }
+.memo-card { position: relative; display: block; padding: 15px 17px; color: inherit; text-decoration: none; border-radius: 22px; transition: box-shadow .25s ease, border-color .25s ease, transform .18s ease; touch-action: none; user-select: none; }
+.delete-button { position: absolute; right: 12px; bottom: 11px; display: grid; place-items: center; width: 29px; height: 29px; border: 0; border-radius: 10px; background: var(--danger-surface); color: var(--danger); cursor: pointer; transition: transform .15s ease, filter .15s ease; }
+.delete-button:active { transform: scale(.9); }
 .delete-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .memo-card.dragging { opacity: .55; transform: scale(.985); box-shadow: 0 12px 30px rgba(79,140,255,.24); }
 .memo-card.completed { opacity: .72; }
 .memo-card.pinned { border-color: rgba(79,140,255,.35) !important; }
 .memo-card.upcoming { background: rgba(255, 232, 235, .68) !important; border-color: rgba(244, 143, 152, .42) !important; animation: upcomingPulse 2s ease-in-out infinite; }
 .memo-card.overdue { border-color: rgba(180, 138, 96, .32) !important; }
+[data-theme="dark"] .memo-card.upcoming { border-color: rgba(240, 135, 144, .32) !important; background: rgba(114, 48, 60, .28) !important; }
+[data-theme="dark"] .memo-card.overdue { border-color: rgba(201, 162, 126, .3) !important; }
 @keyframes upcomingPulse {
   0%, 100% { box-shadow: 0 8px 24px rgba(244, 143, 152, .12); }
   50% { box-shadow: 0 10px 30px rgba(244, 143, 152, .30); }
 }
 .memo-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .card-tools { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
-.pin-button { border: 1px solid rgba(255,255,255,.7); border-radius: 999px; padding: 3px 8px; background: rgba(255,255,255,.45); color: var(--color-muted); font-size: 11px; cursor: pointer; }
+.pin-button { border: 1px solid var(--glass-border); border-radius: 999px; padding: 3px 9px; background: var(--control-bg); color: var(--color-muted); font-size: 11px; font-weight: 500; cursor: pointer; transition: transform .15s ease, background .15s ease; }
+.pin-button:active { transform: scale(.94); }
 .pin-button.active { background: rgba(79,140,255,.16); color: var(--accent); font-weight: 650; }
 .pin-button.restore { background: rgba(16,155,128,.14); color: #0f9b82; font-weight: 650; }
+[data-theme="dark"] .pin-button.restore { color: #6fd8c4; }
 .memo-title { margin: 0; font-size: 16px; line-height: 1.4; color: var(--color-ink); }
 .completed .memo-title { text-decoration: line-through; }
 .memo-summary { display: -webkit-box; margin: 7px 0 10px; overflow: hidden; color: var(--color-muted); font-size: 13px; line-height: 1.55; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
@@ -86,5 +91,10 @@ const statusText = computed(() => {
 .category-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.38); color: var(--color-ink); }
 .category-tag.muted { color: var(--color-muted); }
 .priority-text { color: #b45309; font-weight: 600; }
+[data-theme="dark"] .status-badge.done { background: rgba(148,163,184,.18); color: #c2ccda; }
+[data-theme="dark"] .status-badge.hot { background: rgba(240,135,144,.16); color: #ffb3b9; }
+[data-theme="dark"] .status-badge.brown { background: rgba(201,162,126,.15); color: #d9b591; }
+[data-theme="dark"] .status-badge.deleted { background: rgba(238,107,115,.16); color: #ffabb0; }
+[data-theme="dark"] .priority-text { color: #f0b66c; }
 @media (prefers-reduced-motion: reduce) { .memo-card.upcoming { animation: none; } }
 </style>

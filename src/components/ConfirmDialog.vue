@@ -7,9 +7,9 @@ const ui = useUiStore();
 <template>
   <Transition name="confirm-fade">
     <div v-if="ui.confirmVisible" class="glass-confirm-mask" @click.self="ui.resolveConfirm(false)">
-      <div class="glass-confirm-card" role="alertdialog" aria-modal="true" :aria-label="ui.confirmTitle">
-        <h2>{{ ui.confirmTitle }}</h2>
-        <p v-if="ui.confirmMessage">{{ ui.confirmMessage }}</p>
+      <div class="glass-confirm-card" role="alertdialog" aria-modal="true" aria-labelledby="app-confirm-title" :aria-describedby="ui.confirmMessage ? 'app-confirm-message' : undefined">
+        <h2 id="app-confirm-title">{{ ui.confirmTitle }}</h2>
+        <p v-if="ui.confirmMessage" id="app-confirm-message">{{ ui.confirmMessage }}</p>
         <div class="confirm-actions">
           <button type="button" class="confirm-button cancel" @click="ui.resolveConfirm(false)">{{ ui.cancelText }}</button>
           <button type="button" class="confirm-button approve" :class="{ danger: ui.confirmDanger }" @click="ui.resolveConfirm(true)">{{ ui.confirmText }}</button>
@@ -20,20 +20,88 @@ const ui = useUiStore();
 </template>
 
 <style scoped>
-.glass-confirm-mask { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; padding: 24px; background: rgba(32, 37, 48, .38); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
-.glass-confirm-card { width: min(100%, 372px); padding: 28px 22px 22px; border: 1px solid rgba(255,255,255,.68); border-radius: 32px; background: rgba(220,224,232,.78); box-shadow: 0 18px 48px rgba(25,32,48,.23); backdrop-filter: blur(30px) saturate(120%); -webkit-backdrop-filter: blur(30px) saturate(120%); text-align: center; }
-h2 { margin: 0 0 12px; color: #1d2433; font-size: 23px; font-weight: 750; letter-spacing: .3px; }
-p { margin: 0 auto 24px; max-width: 300px; color: #46536a; font-size: 16px; line-height: 1.55; }
-.confirm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.confirm-button { min-height: 54px; border: 0; border-radius: 19px; padding: 12px 10px; font-size: 19px; font-weight: 650; cursor: pointer; transition: transform .14s ease, filter .14s ease; }
-.confirm-button:active { transform: scale(.98); }
-.confirm-button.cancel { background: rgba(197,202,212,.82); color: #202a3b; }
-.confirm-button.approve { background: #4f8cff; color: #fff; box-shadow: 0 8px 20px rgba(79,140,255,.22); }
-.confirm-button.approve.danger { background: #ef6a73; color: #fff; box-shadow: 0 8px 20px rgba(239,106,115,.22); }
+.glass-confirm-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(8, 15, 30, .36);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+.glass-confirm-card {
+  position: relative;
+  width: min(100%, 316px);
+  padding: 24px 20px 19px;
+  overflow: hidden;
+  border: 1px solid var(--glass-border);
+  border-radius: 22px;
+  background: var(--glass-bg-strong);
+  box-shadow: var(--glass-shadow-float);
+  color: var(--color-ink);
+  text-align: center;
+  backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+}
+.glass-confirm-card::before {
+  position: absolute;
+  inset: 0 14px auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .72), transparent);
+  content: "";
+  pointer-events: none;
+}
+h2 {
+  margin: 0 0 9px;
+  color: var(--color-ink);
+  font-size: 17.5px;
+  font-weight: 650;
+  line-height: 1.4;
+  letter-spacing: .1px;
+}
+p {
+  max-width: 272px;
+  margin: 0 auto 20px;
+  color: var(--color-muted);
+  font-size: 14px;
+  line-height: 1.62;
+}
+.confirm-actions { display: flex; gap: 12px; }
+.confirm-button {
+  flex: 1;
+  min-height: 44px;
+  padding: 11px 10px;
+  border: 0;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform .15s ease, filter .15s ease, opacity .15s ease;
+}
+.confirm-button:active { transform: scale(.97); }
+.confirm-button.cancel { background: var(--separator); color: var(--color-ink); }
+.confirm-button.cancel:hover { background: var(--active-bg); }
+.confirm-button.approve {
+  background: var(--accent);
+  box-shadow: 0 8px 18px rgba(79, 110, 247, .2);
+  color: #fff;
+}
+.confirm-button.approve.danger {
+  background: var(--danger);
+  box-shadow: 0 8px 18px rgba(224, 98, 107, .2);
+  color: #fff;
+}
+.confirm-button:hover { filter: brightness(1.025); }
 .confirm-fade-enter-active, .confirm-fade-leave-active { transition: opacity .18s ease; }
+.confirm-fade-enter-active .glass-confirm-card, .confirm-fade-leave-active .glass-confirm-card { transition: transform .2s cubic-bezier(.2, .8, .2, 1); }
 .confirm-fade-enter-from, .confirm-fade-leave-to { opacity: 0; }
-[data-theme="dark"] .glass-confirm-card { background: rgba(51,65,85,.84); border-color: rgba(255,255,255,.14); }
-[data-theme="dark"] h2 { color: #f1f5f9; }
-[data-theme="dark"] p { color: #cbd5e1; }
-[data-theme="dark"] .confirm-button.cancel { background: rgba(100,116,139,.55); color: #edf2f7; }
+.confirm-fade-enter-from .glass-confirm-card, .confirm-fade-leave-to .glass-confirm-card { transform: translateY(8px) scale(.97); }
+[data-theme="dark"] .glass-confirm-card::before { opacity: .28; }
+@media (prefers-reduced-motion: reduce) {
+  .confirm-fade-enter-active, .confirm-fade-leave-active,
+  .confirm-fade-enter-active .glass-confirm-card, .confirm-fade-leave-active .glass-confirm-card { transition: none; }
+}
 </style>

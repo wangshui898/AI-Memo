@@ -41,21 +41,43 @@ const icons: Record<string, string[]> = {
   position: fixed;
   left: max(14px, calc((100vw - 760px) / 2 + 14px));
   right: max(14px, calc((100vw - 760px) / 2 + 14px));
-  bottom: calc(10px + var(--safe-bottom));
+  bottom: calc(var(--bottom-nav-offset) + var(--safe-bottom));
   z-index: 30;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
   gap: 4px;
-  padding: 7px 9px;
+  height: var(--bottom-nav-height);
+  padding: 6px 8px;
   border: 1px solid var(--glass-border);
-  border-radius: 26px;
+  border-radius: 24px;
   background: var(--glass-bg-strong);
-  box-shadow: 0 10px 32px rgba(60, 82, 120, .22);
-  backdrop-filter: blur(26px) saturate(160%);
-  -webkit-backdrop-filter: blur(26px) saturate(160%);
+  box-shadow: var(--glass-shadow-float);
+  backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
 }
-.nav-item { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 4px; border-radius: 18px; color: var(--color-muted); text-decoration: none; font-size: 11px; transition: .2s ease; }
-.nav-item-active { color: var(--accent); background: rgba(255,255,255,.48); transform: translateY(-1px); }
-.nav-icon { width: 23px; height: 23px; }
+.nav-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 18px;
+  color: var(--color-muted);
+  text-decoration: none;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  transition: color .18s ease, background .18s ease, transform .18s ease;
+}
+.nav-item:active { transform: scale(.96); }
+.nav-item-active {
+  background: var(--active-bg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .26), 0 4px 12px rgba(38, 52, 96, .07);
+  color: var(--accent);
+  font-weight: 600;
+}
+.nav-icon { width: 21px; height: 21px; }
 </style>

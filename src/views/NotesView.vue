@@ -186,11 +186,11 @@ onBeforeUnmount(() => disposeBack?.());
 </template>
 
 <style scoped>
-.notes-page { padding-top: 14px; padding-bottom: calc(158px + var(--safe-bottom)); }
-.notes-toolbar { display: flex; gap: 9px; margin-bottom: 15px; }
-.add-note { display: flex; align-items: center; flex: 1; gap: 10px; padding: 13px 16px; border-radius: 20px; color: var(--color-ink); font-size: 15px; text-align: left; cursor: pointer; }
-.plus { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: white; font-size: 21px; }
-.archive-toggle { border: 0; border-radius: 20px; padding: 0 15px; color: var(--color-muted); cursor: pointer; }
+.notes-page { padding-top: 14px; padding-bottom: calc(var(--nav-clearance) + 24px); }
+.notes-toolbar { display: flex; gap: 10px; margin-bottom: 15px; }
+.add-note { display: flex; align-items: center; flex: 1; gap: 10px; min-height: 54px; padding: 11px 15px; border-radius: 20px; color: var(--color-ink); font-size: 15px; font-weight: 550; text-align: left; cursor: pointer; }
+.plus { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--accent); box-shadow: 0 5px 13px rgba(79,110,247,.22); color: white; font-size: 21px; line-height: 1; }
+.archive-toggle { min-height: 54px; border: 1px solid var(--glass-border); border-radius: 20px; padding: 0 15px; background: var(--glass-bg); box-shadow: var(--glass-shadow); color: var(--color-muted); cursor: pointer; backdrop-filter: blur(var(--glass-blur)) saturate(140%); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%); }
 .archive-toggle.active { color: var(--accent); font-weight: 650; }
 .archive-caption { margin: 0 2px 9px; color: var(--color-muted); font-size: 12px; }
 .glass-empty { padding: 34px 18px; border-radius: 24px; color: var(--color-muted); text-align: center; }
@@ -203,12 +203,14 @@ onBeforeUnmount(() => disposeBack?.());
 .note-main h2 { margin: 0 0 4px; color: var(--color-ink); font-size: 16px; font-weight: 700; }
 .note-main p { margin: 0; overflow: hidden; color: var(--color-muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .note-actions { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
-.note-action { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 9px; background: rgba(255,255,255,.35); cursor: pointer; }
+.note-action { display: grid; place-items: center; width: 29px; height: 29px; border: 0; border-radius: 10px; background: var(--control-bg); cursor: pointer; transition: transform .15s ease, background .15s ease; }
+.note-action:active { transform: scale(.92); }
 .note-action svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .note-action.pin { color: var(--color-muted); }
 .note-action.pin.active { color: var(--accent); background: rgba(79,140,255,.14); }
 .note-action.archive { color: #7c6ccf; }
-.note-action.delete { color: #d9534f; background: rgba(244,143,152,.12); }
+.note-action.delete { color: var(--danger); background: var(--danger-surface); }
+[data-theme="dark"] .note-action.archive { color: #b9adff; }
 .note-edit { display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: 24px; }
 .note-edit-head { display: flex; align-items: center; justify-content: space-between; }
 .note-edit-head h2 { margin: 0; color: var(--color-ink); font-size: 19px; }

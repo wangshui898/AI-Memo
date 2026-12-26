@@ -1,125 +1,222 @@
 :root {
   color-scheme: light;
   --accent: #4f8cff;
-  --color-brand: #4f8cff;
-  --color-bg: #eef3ff;
+  --color-brand: var(--accent);
+  --color-bg: #eef2fb;
   --color-surface: rgba(255, 255, 255, .56);
-  --color-ink: #1c2735;
-  --color-muted: #6f7d91;
-  --color-line: rgba(122, 142, 176, .2);
-  --color-navy: #1c2735;
+  --color-ink: #1c2233;
+  --color-muted: #637089;
+  --color-line: rgba(28, 34, 51, .09);
+  --color-navy: #1c2233;
+  --separator: rgba(28, 34, 51, .08);
+
+  /* Appearance controls owned by the preferences store. */
   --glass-opacity: .42;
   --glass-opacity-strong: .62;
   --glass-radius: 22px;
   --glass-blur: 22px;
   --card-padding-y: 15px;
   --card-control-height: 74px;
+
   --glass-bg: rgba(255, 255, 255, var(--glass-opacity));
   --glass-bg-strong: rgba(255, 255, 255, var(--glass-opacity-strong));
   --glass-border: rgba(255, 255, 255, .72);
-  --glass-shadow: 0 10px 30px rgba(77, 103, 150, .13);
+  --glass-shadow: 0 8px 28px rgba(38, 52, 96, .12);
+  --glass-shadow-float: 0 16px 38px rgba(38, 52, 96, .17);
+  --field-bg: rgba(255, 255, 255, .52);
+  --control-bg: rgba(255, 255, 255, .56);
+  --active-bg: rgba(255, 255, 255, .68);
+  --surface-tint: rgba(255, 255, 255, .38);
+  --danger: #e0626b;
+  --danger-ink: #b42318;
+  --danger-surface: rgba(255, 238, 240, .76);
+  --app-background:
+    radial-gradient(circle at 8% 4%, rgba(184, 213, 255, .8), transparent 36%),
+    radial-gradient(circle at 92% 14%, rgba(223, 204, 255, .68), transparent 35%),
+    radial-gradient(circle at 78% 88%, rgba(193, 236, 228, .68), transparent 37%),
+    linear-gradient(145deg, #eef4ff 0%, #f6f2ff 48%, #eaf8f7 100%);
+
+  /* Fixed bottom navigation geometry: content and floating controls share one safe area. */
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --bottom-nav-offset: 10px;
+  --bottom-nav-height: 64px;
+  --nav-clearance: calc(var(--safe-bottom) + var(--bottom-nav-offset) + var(--bottom-nav-height) + 24px);
+  --fab-size: 58px;
+  --fab-bottom: calc(var(--safe-bottom) + var(--bottom-nav-offset) + var(--bottom-nav-height) + 12px);
+  --floating-bottom-space: calc(var(--nav-clearance) + var(--fab-size) + 14px);
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --color-bg: #111827;
+  --color-bg: #0e1222;
   --color-surface: rgba(30, 41, 59, .55);
   --color-ink: #edf2f7;
   --color-muted: #a8b3c3;
   --color-line: rgba(190, 205, 225, .16);
   --color-navy: #edf2f7;
+  --separator: rgba(240, 243, 251, .09);
   --glass-bg: rgba(30, 41, 59, var(--glass-opacity));
   --glass-bg-strong: rgba(30, 41, 59, var(--glass-opacity-strong));
-  --glass-border: rgba(255, 255, 255, .12);
-  --glass-shadow: 0 12px 34px rgba(0, 0, 0, .28);
+  --glass-border: rgba(255, 255, 255, .14);
+  --glass-shadow: 0 8px 28px rgba(0, 0, 0, .28);
+  --glass-shadow-float: 0 16px 40px rgba(0, 0, 0, .38);
+  --field-bg: rgba(15, 23, 42, .48);
+  --control-bg: rgba(255, 255, 255, .08);
+  --active-bg: rgba(123, 147, 255, .16);
+  --surface-tint: rgba(255, 255, 255, .07);
+  --danger: #ee6b73;
+  --danger-ink: #ffb4b9;
+  --danger-surface: rgba(238, 107, 115, .14);
+  --app-background:
+    radial-gradient(circle at 8% 4%, rgba(45, 79, 140, .55), transparent 36%),
+    radial-gradient(circle at 92% 14%, rgba(93, 61, 147, .48), transparent 35%),
+    radial-gradient(circle at 78% 88%, rgba(34, 105, 102, .4), transparent 37%),
+    linear-gradient(145deg, #0f172a 0%, #151c32 52%, #112124 100%);
 }
 
 * { box-sizing: border-box; }
 html, body, #app { min-height: 100%; margin: 0; }
+html { background: var(--color-bg); }
 body {
-  background:
-    radial-gradient(circle at 8% 4%, rgba(184, 213, 255, .82), transparent 35%),
-    radial-gradient(circle at 92% 14%, rgba(223, 204, 255, .72), transparent 34%),
-    radial-gradient(circle at 78% 88%, rgba(193, 236, 228, .72), transparent 36%),
-    linear-gradient(145deg, #eef4ff 0%, #f6f2ff 48%, #eaf8f7 100%);
+  background: var(--app-background);
   background-attachment: fixed;
   color: var(--color-ink);
   font-family: "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
   font-size: 15px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
-}
-[data-theme="dark"] body {
-  background:
-    radial-gradient(circle at 8% 4%, rgba(45, 79, 140, .55), transparent 35%),
-    radial-gradient(circle at 92% 14%, rgba(93, 61, 147, .5), transparent 34%),
-    radial-gradient(circle at 78% 88%, rgba(34, 105, 102, .42), transparent 36%),
-    linear-gradient(145deg, #0f172a 0%, #151c32 52%, #112124 100%);
-  background-attachment: fixed;
+  -webkit-tap-highlight-color: transparent;
+  text-rendering: optimizeLegibility;
 }
 button, input, textarea, select { font: inherit; }
-.page { max-width: 760px; margin: 0 auto; padding: 18px 16px calc(104px + var(--safe-bottom)); }
-.page-title { margin: 0 0 4px; font-size: 24px; font-weight: 750; color: var(--color-ink); letter-spacing: .3px; }
+button { color: inherit; }
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.page {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 16px 16px var(--nav-clearance);
+}
+.page-title { margin: 0 0 4px; font-size: 24px; font-weight: 700; color: var(--color-ink); letter-spacing: .2px; }
 .page-subtitle { margin: 0 0 16px; color: var(--color-muted); }
 .card {
-  background: var(--glass-bg);
+  padding: 16px;
   border: 1px solid var(--glass-border);
   border-radius: var(--glass-radius);
-  padding: 16px;
-  backdrop-filter: blur(var(--glass-blur)) saturate(150%);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+  background: var(--glass-bg);
   box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
 }
 .glass-surface {
-  background: var(--glass-bg);
   border: 1px solid var(--glass-border);
   border-radius: var(--glass-radius);
-  backdrop-filter: blur(var(--glass-blur)) saturate(150%);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+  background: var(--glass-bg);
   box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
 }
-/* 统一毛玻璃视觉：覆盖各业务组件原先的白色实底 */
+
+/* Legacy business cards keep their layout while sharing the same frosted surface. */
 .memo-card, .form-card, .detail-card, .category-row, .model-row, .agent-row,
 .prompt-editor, .permission-card, .reminder-row, .modal-card, .classification-card,
 .confirm-card, .onboarding-card, .settings-card, .glass-modal, .notice, .permission-hint {
-  background: var(--glass-bg-strong) !important;
   border-color: var(--glass-border) !important;
-  backdrop-filter: blur(var(--glass-blur)) saturate(155%) !important;
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(155%) !important;
+  background: var(--glass-bg-strong) !important;
   box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(var(--glass-blur)) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(145%) !important;
 }
 .memo-card, .form-card, .detail-card, .category-row, .model-row, .agent-row, .prompt-editor,
-.permission-card, .reminder-row, .classification-card, .confirm-card, .onboarding-card {
+.permission-card, .reminder-row, .classification-card, .confirm-card, .onboarding-card, .glass-modal {
   border-radius: var(--glass-radius) !important;
 }
 .memo-card { padding: var(--card-padding-y) 17px !important; }
 .note-row { padding-top: var(--card-padding-y) !important; padding-bottom: var(--card-padding-y) !important; border-radius: var(--glass-radius) !important; }
 .setting-row { min-height: var(--card-control-height) !important; padding-top: var(--card-padding-y) !important; padding-bottom: var(--card-padding-y) !important; border-radius: var(--glass-radius) !important; }
 .memo-card + .memo-card { margin-top: 0 !important; }
-input, textarea, select {
-  color-scheme: inherit;
-}
+
+/* Inputs and secondary controls use one palette in light and dark themes. */
+input, textarea, select { color-scheme: inherit; }
+input::placeholder, textarea::placeholder { color: var(--color-muted); opacity: .72; }
+select option { background: var(--color-bg); color: var(--color-ink); }
 .field input:not([type="color"]), .field select, .modal-field input:not([type="color"]), .modal-field textarea, .modal-field select,
-.model-row input, .agent-row input, .composer textarea, .appearance-panel input:not([type="color"]), .appearance-panel select {
-  background: rgba(255, 255, 255, .52) !important;
+.model-row input, .agent-row input, .composer textarea, .appearance-panel input:not([type="color"]), .appearance-panel select,
+.note-edit input, .note-edit textarea, .glass-modal input, .glass-modal textarea,
+.prompt-editor textarea, .prompt-editor input:not([type="color"]), .prompt-editor select,
+.classification-card select, .classification-card input:not([type="color"]), .reminder-row select {
   border-color: var(--glass-border) !important;
+  background: var(--field-bg) !important;
   color: var(--color-ink) !important;
+  caret-color: var(--accent);
 }
 [data-theme="dark"] .field input:not([type="color"]), [data-theme="dark"] .field select,
 [data-theme="dark"] .modal-field input:not([type="color"]), [data-theme="dark"] .modal-field textarea,
-[data-theme="dark"] .appearance-panel input:not([type="color"]), [data-theme="dark"] .appearance-panel select {
-  background: rgba(15, 23, 42, .5) !important;
-}
-.category-pill {
-  background: var(--glass-bg) !important;
-  border-color: var(--glass-border) !important;
+[data-theme="dark"] .model-row input, [data-theme="dark"] .agent-row input,
+[data-theme="dark"] .appearance-panel input:not([type="color"]), [data-theme="dark"] .appearance-panel select,
+[data-theme="dark"] .note-edit input, [data-theme="dark"] .note-edit textarea,
+[data-theme="dark"] .glass-modal input, [data-theme="dark"] .glass-modal textarea,
+[data-theme="dark"] .prompt-editor textarea, [data-theme="dark"] .prompt-editor input:not([type="color"]),
+[data-theme="dark"] .prompt-editor select, [data-theme="dark"] .classification-card select,
+[data-theme="dark"] .classification-card input:not([type="color"]), [data-theme="dark"] .reminder-row select {
+  background: var(--field-bg) !important;
   color: var(--color-ink) !important;
+}
+
+.category-pill {
+  border-color: var(--glass-border) !important;
+  background: var(--glass-bg) !important;
+  color: var(--color-ink) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  transition: transform .16s ease, color .16s ease, background .16s ease, box-shadow .16s ease;
+}
+.category-pill:active { transform: scale(.97); }
+.category-pill.active {
+  border-color: transparent !important;
+  background: var(--accent) !important;
+  color: #fff !important;
+  box-shadow: 0 6px 18px rgba(79, 110, 247, .26);
+}
+.category-tag { background: var(--surface-tint) !important; color: var(--color-ink) !important; }
+.category-tag.muted { color: var(--color-muted) !important; }
+.error-banner {
+  border-color: rgba(224, 98, 107, .26) !important;
+  background: var(--danger-surface) !important;
+  color: var(--danger-ink) !important;
   backdrop-filter: blur(16px);
 }
-.category-pill.active { background: var(--accent) !important; border-color: transparent !important; color: #fff !important; box-shadow: 0 6px 16px rgba(79,140,255,.25); }
-.status-badge { background: rgba(79,140,255,.13) !important; color: var(--accent) !important; }
-.status-badge.done { background: rgba(148,163,184,.18) !important; color: var(--color-muted) !important; }
-.category-tag { background: rgba(255,255,255,.45) !important; color: var(--color-ink) !important; }
-.error-banner { background: rgba(254,226,226,.76) !important; border-color: rgba(248,113,113,.3) !important; backdrop-filter: blur(16px); }
+
+/* The confirmed destructive state stays restrained: soft glass dialog, clear coral action. */
+.glass-button:not(.primary):not(.danger), .button-secondary {
+  border-color: var(--glass-border) !important;
+  background: var(--control-bg) !important;
+  color: var(--color-ink) !important;
+}
+.appearance-panel .button:not(.primary), .row-actions button {
+  border-color: var(--glass-border) !important;
+  background: var(--control-bg) !important;
+  color: var(--accent) !important;
+}
+.appearance-panel .button:not(.primary) { color: var(--color-ink) !important; }
+.appearance-panel .order-row, .order-row, .tool-permissions, .advanced-box {
+  border-color: var(--glass-border) !important;
+  background: var(--surface-tint) !important;
+}
+.glass-button.danger {
+  border-color: rgba(224, 98, 107, .24) !important;
+  background: var(--danger-surface) !important;
+  color: var(--danger-ink) !important;
+}
+[data-theme="dark"] .button-danger {
+  border-color: rgba(238, 107, 115, .24) !important;
+  background: var(--danger-surface) !important;
+  color: var(--danger-ink) !important;
+}
+
 ::-webkit-scrollbar { width: 0; height: 0; }

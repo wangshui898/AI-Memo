@@ -69,7 +69,7 @@ onMounted(load);
 </template>
 
 <style scoped>
-.alarm-page { padding-top: 16px; padding-bottom: calc(158px + var(--safe-bottom)); }
+.alarm-page { padding-top: 14px; padding-bottom: calc(var(--nav-clearance) + 24px); }
 .alarm-banner { margin-bottom: 10px; padding: 10px 13px; border-radius: 16px; color: #b42318; font-size: 13px; }
 .permission-hint { display: flex; justify-content: space-between; width: 100%; margin-bottom: 12px; padding: 10px 13px; border-radius: 16px; color: #b45309; font-size: 12px; cursor: pointer; }
 .alarm-empty { padding: 42px 16px; border-radius: 24px; color: var(--color-muted); text-align: center; }

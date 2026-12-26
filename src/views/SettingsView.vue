@@ -81,7 +81,7 @@ function goBack() {
 </template>
 
 <style scoped>
-.settings-page { position: relative; padding-top: 14px; padding-bottom: calc(108px + var(--safe-bottom)); }
+.settings-page { position: relative; padding-top: 14px; padding-bottom: calc(var(--nav-clearance) + 8px); }
 .settings-header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
 .round-back { display: grid; place-items: center; flex: 0 0 auto; width: 38px; height: 38px; padding: 0; border: 1px solid rgba(255,255,255,.86); border-radius: 50%; background: rgba(255,255,255,.45); color: #1d2636; cursor: pointer; box-shadow: 0 8px 24px rgba(75,98,140,.13); backdrop-filter: blur(22px) saturate(150%); -webkit-backdrop-filter: blur(22px) saturate(150%); }
 .round-back svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

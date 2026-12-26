@@ -143,7 +143,7 @@ onMounted(loadMemo);
 
 <style scoped>
 .detail-page {
-  padding-bottom: calc(88px + var(--safe-bottom));
+  padding-bottom: calc(var(--nav-clearance) + 24px);
 }
 
 .detail-header {

@@ -262,7 +262,7 @@ onMounted(async () => {
 
 <style scoped>
 .editor-page {
-  padding-bottom: calc(88px + var(--safe-bottom));
+  padding-bottom: calc(var(--nav-clearance) + 24px);
 }
 
 .editor-header {
