@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { usePreferencesStore } from '@/stores/preferences';
 import { setBackHandler } from '@/utils/backHandler';
 import AppearancePanel from '@/components/AppearancePanel.vue';
@@ -14,8 +14,11 @@ import StatisticsPanel from '@/components/StatisticsPanel.vue';
 
 type Section = 'avatar' | 'categories' | 'style' | 'icon' | 'webdav' | 'backup' | 'models' | 'assistant' | 'statistics' | 'permissions';
 const router = useRouter();
+const route = useRoute();
 const preferences = usePreferencesStore();
-const activeSection = ref<Section | null>(null);
+const sectionIds: Section[] = ['avatar', 'categories', 'style', 'icon', 'webdav', 'backup', 'models', 'assistant', 'statistics', 'permissions'];
+const requestedSection = typeof route.query.section === 'string' && sectionIds.includes(route.query.section as Section) ? route.query.section as Section : null;
+const activeSection = ref<Section | null>(requestedSection);
 
 let disposeBack: (() => void) | null = null;
 watch(activeSection, (value) => {
@@ -31,7 +34,7 @@ const rows: Array<{ id: Section; icon: string; title: string }> = [
   { id: 'icon', icon: '✨', title: 'APP 图标设置' },
   { id: 'webdav', icon: '☁️', title: 'WebDAV 配置' },
   { id: 'backup', icon: '💾', title: '数据备份与恢复' },
-  { id: 'models', icon: '🧠', title: '大模型配置' },
+  { id: 'models', icon: '🧠', title: '模型配置' },
   { id: 'assistant', icon: '🤖', title: '智能体设置' },
   { id: 'statistics', icon: '📊', title: '统计功能' },
   { id: 'permissions', icon: '🛡️', title: '权限检查' },

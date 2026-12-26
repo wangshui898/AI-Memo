@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import ClassificationCard from '@/components/ClassificationCard.vue';
+import ModelBrandIcon from '@/components/ModelBrandIcon.vue';
 import TopBar from '@/components/TopBar.vue';
 import { computed, nextTick, onActivated, onMounted, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
 import { useAssistantStore } from '@/stores/assistant';
 import { speechBridge } from '@/native/speechBridge';
 import { getServiceRegistry } from '@/services/runtime';
+import { providerForModelRecord } from '@/constants/modelPresets';
+import { assistantModelWarning, modelRuntimeWarning } from '@/utils/assistantAvailability';
 import type { AiConversation } from '@/types/models';
 
 const store = useAssistantStore();
+const router = useRouter();
 const draft = ref('');
 const listening = ref(false);
 const speechError = ref('');
@@ -20,9 +25,23 @@ const visibleMessages = computed(() => {
 const inputMode = ref<'voice' | 'keyboard'>('voice');
 const chatStream = ref<HTMLElement | null>(null);
 const historyOpen = ref(false);
+const modelMenuOpen = ref(false);
+const storeReady = ref(false);
+const selectingModelId = ref<string | null>(null);
 const historyLoading = ref(false);
 const historyConversations = ref<AiConversation[]>([]);
-const canSend = computed(() => draft.value.trim().length > 0 && !store.streaming);
+const selectedModel = computed(() => store.models.find((model) => model.id === store.selectedModelId) ?? null);
+const selectedProvider = computed(() => (selectedModel.value ? providerForModelRecord(selectedModel.value) : null));
+const configurationWarning = computed(() => assistantModelWarning({
+  enabledModelCount: store.models.length,
+  selectedModelName: selectedModel.value?.name ?? null,
+  selectedModelHasKey: Boolean(store.selectedModelId && store.modelHasKey[store.selectedModelId]),
+}));
+const runtimeWarning = computed(() => modelRuntimeWarning(store.error));
+const assistantAlert = computed(() => (storeReady.value ? configurationWarning.value ?? runtimeWarning.value : null));
+const localError = computed(() => (store.error && !runtimeWarning.value ? store.error : ''));
+const aiAvailable = computed(() => storeReady.value && !configurationWarning.value);
+const canSend = computed(() => aiAvailable.value && draft.value.trim().length > 0 && !store.streaming && !listening.value);
 const messageTimeFormatter = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
 const historyTimeFormatter = new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
 
@@ -46,6 +65,7 @@ async function refreshHistory() {
 }
 
 async function toggleHistory() {
+  modelMenuOpen.value = false;
   historyOpen.value = !historyOpen.value;
   if (historyOpen.value) await refreshHistory();
 }
@@ -53,6 +73,7 @@ async function toggleHistory() {
 function startNewConversation() {
   if (store.streaming) return;
   historyOpen.value = false;
+  modelMenuOpen.value = false;
   draft.value = '';
   store.clearConversation();
 }
@@ -60,6 +81,7 @@ function startNewConversation() {
 async function selectConversation(id: string) {
   if (store.streaming) return;
   historyOpen.value = false;
+  modelMenuOpen.value = false;
   try {
     await store.openConversation(id);
   } catch (cause) {
@@ -68,7 +90,7 @@ async function selectConversation(id: string) {
 }
 
 async function send() {
-  if (!canSend.value) return;
+  if (!canSend.value || !aiAvailable.value) return;
   const text = draft.value;
   draft.value = '';
   await store.send(text);
@@ -81,16 +103,57 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
-async function startVoice() {
+async function toggleVoice() {
+  if (store.streaming || !aiAvailable.value) return;
+  if (listening.value) {
+    try {
+      await speechBridge.stop();
+    } catch (cause) {
+      speechError.value = cause instanceof Error ? cause.message : '无法结束语音识别。';
+    }
+    return;
+  }
   listening.value = true;
   speechError.value = '';
   try {
-    draft.value = await speechBridge.listen();
+    draft.value = '';
+    const text = await speechBridge.listen((partial) => { draft.value = partial; });
+    const clean = text.trim();
+    if (clean) {
+      draft.value = clean;
+      inputMode.value = 'keyboard';
+    } else {
+      speechError.value = '没有识别到说话内容，请再试一次。';
+    }
   } catch (cause) {
     speechError.value = cause instanceof Error ? cause.message : '语音识别失败。';
   } finally {
     listening.value = false;
   }
+}
+
+function toggleModelMenu() {
+  if (store.streaming) return;
+  historyOpen.value = false;
+  modelMenuOpen.value = !modelMenuOpen.value;
+}
+
+async function selectModel(modelId: string) {
+  if (store.streaming || selectingModelId.value) return;
+  selectingModelId.value = modelId;
+  try {
+    await store.selectModel(modelId);
+    modelMenuOpen.value = false;
+  } catch (cause) {
+    store.error = cause instanceof Error ? cause.message : '切换模型失败。';
+  } finally {
+    selectingModelId.value = null;
+  }
+}
+
+function goModelSettings() {
+  modelMenuOpen.value = false;
+  void router.push({ name: 'settings', query: { section: 'models' } });
 }
 
 function scrollToLatest(behavior: ScrollBehavior) {
@@ -114,23 +177,59 @@ watch(
 );
 onMounted(async () => {
   await store.initialize();
+  storeReady.value = true;
   await restoreLatestPosition();
 });
-onActivated(() => {
-  void restoreLatestPosition();
+onActivated(async () => {
+  await store.initialize();
+  storeReady.value = true;
+  await restoreLatestPosition();
 });
 </script>
 
 <template>
   <section class="page assistant-page">
-    <TopBar v-model="searchQuery" placeholder="搜索对话" />
+    <TopBar v-model="searchQuery" placeholder="搜索对话">
+      <template #leading>
+        <button type="button" class="history-toggle" :aria-expanded="historyOpen" aria-label="打开历史记录" @click="toggleHistory">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+        </button>
+      </template>
+    </TopBar>
     <header class="assistant-header">
       <div class="assistant-title-row">
-        <div class="assistant-heading">
-          <button type="button" class="history-toggle" :aria-expanded="historyOpen" aria-label="打开历史记录" @click="toggleHistory">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+        <div class="model-switcher">
+          <button type="button" class="model-trigger" :aria-expanded="modelMenuOpen" aria-haspopup="listbox" :disabled="store.streaming" @click="toggleModelMenu">
+            <ModelBrandIcon :icon-id="selectedProvider?.iconId" :label="selectedModel?.name ?? '模型'" :size="32" />
+            <span class="model-trigger-copy">
+              <strong>{{ selectedModel?.name ?? '未配置模型' }}</strong>
+              <small>{{ selectedModel?.modelName ?? '前往模型配置' }}</small>
+            </span>
+            <svg class="model-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
           </button>
-          <h1 class="page-title">AI 助手</h1>
+          <div v-if="modelMenuOpen" class="model-menu-layer" @click="modelMenuOpen = false"></div>
+          <Transition name="model-menu-pop">
+            <div v-if="modelMenuOpen" class="model-menu glass-surface" role="listbox" aria-label="切换模型" @click.stop>
+              <div class="model-menu-head">
+                <strong>切换模型</strong>
+                <span>{{ store.models.length }} 个可用</span>
+              </div>
+              <button v-for="model in store.models" :key="model.id" type="button" class="model-option" :class="{ active: model.id === store.selectedModelId }" role="option" :aria-selected="model.id === store.selectedModelId" :disabled="Boolean(selectingModelId)" @click="selectModel(model.id)">
+                <ModelBrandIcon :icon-id="providerForModelRecord(model)?.iconId" :label="model.name" :size="34" />
+                <span class="model-option-copy">
+                  <strong>{{ model.name }}</strong>
+                  <small>{{ model.modelName }}</small>
+                </span>
+                <span v-if="model.isDefault === 1" class="model-default-tag">默认</span>
+                <span v-if="!store.modelHasKey[model.id]" class="model-key-tag">未配置 Key</span>
+                <svg v-if="model.id === store.selectedModelId" class="model-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10" /></svg>
+              </button>
+              <div v-if="store.models.length === 0" class="model-menu-empty">
+                <p>还没有可用模型，请先在模型配置中添加并启用。</p>
+                <button type="button" class="model-settings-link" @click="goModelSettings">前往模型配置</button>
+              </div>
+            </div>
+          </Transition>
         </div>
         <button type="button" class="new-chat" :disabled="store.streaming" @click="startNewConversation">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
@@ -161,7 +260,11 @@ onActivated(() => {
       </div>
     </Transition>
 
-    <div v-if="store.error" class="error-banner glass-surface">{{ store.error }}</div>
+    <div v-if="assistantAlert" class="model-alert glass-surface" role="alert">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.8 19.5A1.3 1.3 0 0 0 4 21h16a1.3 1.3 0 0 0 1.1-1.5L12 3Z" /><path d="M12 9v5M12 17.5h.01" /></svg>
+      <span>{{ assistantAlert }}</span>
+    </div>
+    <div v-if="localError" class="error-banner glass-surface">{{ localError }}</div>
 
     <div ref="chatStream" class="chat-stream">
       <div class="message-list" aria-live="polite">
@@ -190,15 +293,15 @@ onActivated(() => {
     </div>
 
     <div class="wechat-composer">
-      <button type="button" class="mode-toggle" :aria-label="inputMode === 'voice' ? '切换键盘' : '切换语音'" @click="inputMode = inputMode === 'voice' ? 'keyboard' : 'voice'">
+      <button type="button" class="mode-toggle" :disabled="!aiAvailable" :aria-label="inputMode === 'voice' ? '切换键盘' : '切换语音'" @click="inputMode = inputMode === 'voice' ? 'keyboard' : 'voice'">
         <svg v-if="inputMode === 'voice'" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="6" width="17" height="12" rx="2.5" /><path d="M7 10h.01M11 10h.01M15 10h.01M7.5 14h9" /></svg>
         <svg v-else viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7" /></svg>
       </button>
       <div class="input-area">
-        <button v-if="inputMode === 'voice'" type="button" class="voice-pad" :disabled="listening" @click="startVoice">
-          {{ listening ? '正在聆听…' : '按住 说话' }}
+        <button v-if="inputMode === 'voice'" type="button" class="voice-pad" :class="{ listening }" :disabled="store.streaming || !aiAvailable" :aria-pressed="listening" @click="toggleVoice">
+          {{ listening ? '正在聆听 · 点按结束' : '点按说话' }}
         </button>
-        <textarea v-else v-model="draft" rows="1" placeholder="输入消息…" @keydown="onKeydown"></textarea>
+        <textarea v-else v-model="draft" rows="1" :disabled="!aiAvailable" :placeholder="aiAvailable ? '输入消息…' : 'AI 功能暂不可用，可手动添加备忘录'" @keydown="onKeydown"></textarea>
         <div v-if="inputMode === 'voice' && draft" class="voice-draft">{{ draft }}</div>
         <div v-if="speechError" class="speech-error">{{ speechError }}</div>
       </div>
@@ -221,19 +324,17 @@ onActivated(() => {
   padding-bottom: var(--nav-clearance);
   overflow: hidden;
 }
-.assistant-header { flex: none; margin-bottom: 10px; }
-.assistant-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
-.assistant-heading { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.assistant-title-row .page-title { margin: 0; font-size: 23px; line-height: 1.25; }
+.assistant-header { position: relative; z-index: 44; flex: none; margin-bottom: 10px; }
+.assistant-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .history-toggle {
   display: grid;
   place-items: center;
   flex: none;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 1px solid var(--glass-border);
-  border-radius: 12px;
+  border-radius: 16px;
   background: var(--glass-bg);
   box-shadow: var(--glass-shadow);
   color: var(--color-ink);
@@ -244,6 +345,54 @@ onActivated(() => {
 }
 .history-toggle:active { transform: scale(.94); }
 .history-toggle svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
+.model-switcher { position: relative; z-index: 50; flex: 1; min-width: 0; max-width: min(72vw, 360px); }
+.model-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 5px 10px 5px 6px;
+  border: 1px solid var(--glass-border);
+  border-radius: 17px;
+  background: var(--glass-bg);
+  box-shadow: var(--glass-shadow);
+  color: var(--color-ink);
+  cursor: pointer;
+  text-align: left;
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  transition: transform .16s ease, border-color .16s ease, background .16s ease;
+}
+.model-trigger:active { transform: scale(.975); }
+.model-trigger:disabled { opacity: .58; cursor: not-allowed; }
+.model-trigger-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; align-items: flex-start; gap: 1px; }
+.model-trigger-copy strong, .model-trigger-copy small { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-trigger-copy strong { color: var(--color-ink); font-size: 13px; font-weight: 650; line-height: 1.25; }
+.model-trigger-copy small { color: var(--color-muted); font-size: 9.5px; line-height: 1.25; }
+.model-chevron { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--color-muted); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.model-menu-layer { position: fixed; inset: 0; z-index: 45; background: transparent; }
+.model-menu { position: absolute; top: calc(100% + 8px); left: 0; z-index: 46; width: min(86vw, 340px); max-height: min(56vh, 420px); max-height: min(56dvh, 420px); padding: 8px; overflow-y: auto; overscroll-behavior: contain; border-radius: 21px !important; background: var(--glass-bg-strong) !important; box-shadow: var(--glass-shadow-float), var(--glass-shadow); }
+.model-menu-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 7px 9px 8px; }
+.model-menu-head strong { color: var(--color-ink); font-size: 13px; }
+.model-menu-head span { color: var(--color-muted); font-size: 10.5px; }
+.model-option { display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 9px; border: 1px solid transparent; border-radius: 14px; background: transparent; color: var(--color-ink); text-align: left; cursor: pointer; transition: background .15s ease, border-color .15s ease; }
+.model-option:hover { background: var(--surface-tint); }
+.model-option.active { border-color: rgba(79, 110, 247, .24); background: rgba(79, 110, 247, .1); }
+.model-option:disabled { opacity: .62; cursor: wait; }
+.model-option-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
+.model-option-copy strong, .model-option-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-option-copy strong { font-size: 13px; font-weight: 650; }
+.model-option-copy small { color: var(--color-muted); font-size: 10.5px; }
+.model-default-tag { flex: none; padding: 2px 6px; border-radius: 999px; background: rgba(79, 110, 247, .12); color: var(--accent); font-size: 9.5px; font-weight: 650; }
+.model-key-tag { flex: none; padding: 2px 6px; border-radius: 999px; background: var(--danger-surface); color: var(--danger-ink); font-size: 9.5px; font-weight: 650; }
+.model-check { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.model-menu-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 14px 14px; text-align: center; }
+.model-menu-empty p { margin: 0; color: var(--color-muted); font-size: 12px; line-height: 1.55; }
+.model-settings-link { border: 1px solid var(--glass-border); border-radius: 999px; padding: 7px 13px; background: var(--control-bg); color: var(--accent); font-size: 12px; font-weight: 600; cursor: pointer; }
+.model-menu-pop-enter-active, .model-menu-pop-leave-active { transition: opacity .15s ease, transform .17s ease; transform-origin: top left; }
+.model-menu-pop-enter-from, .model-menu-pop-leave-to { opacity: 0; transform: translateY(-6px) scale(.98); }
 .new-chat {
   display: inline-flex;
   align-items: center;
@@ -319,6 +468,8 @@ onActivated(() => {
   box-shadow: 0 0 0 3px rgba(79, 110, 247, .12);
   content: "";
 }
+.model-alert { display: flex; flex: none; align-items: flex-start; gap: 8px; margin-bottom: 10px; padding: 10px 12px; border: 1px solid rgba(220, 38, 38, .24); border-radius: 15px; background: var(--danger-surface); color: var(--danger-ink); font-size: 12px; font-weight: 550; line-height: 1.55; box-shadow: var(--glass-shadow); }
+.model-alert svg { flex: none; width: 17px; height: 17px; margin-top: 1px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .error-banner { flex: none; margin-bottom: 10px; padding: 9px 12px; border-radius: 15px; font-size: 12px; }
 
 .chat-stream {
@@ -456,6 +607,7 @@ onActivated(() => {
   transition: transform .16s ease, background .16s ease;
 }
 .mode-toggle:active { transform: scale(.94); }
+.mode-toggle:disabled { opacity: .42; cursor: not-allowed; transform: none; }
 .mode-toggle svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .input-area { flex: 1; min-width: 0; }
 .voice-pad {
@@ -472,6 +624,7 @@ onActivated(() => {
   transition: transform .16s ease, opacity .16s ease;
 }
 .voice-pad:active { transform: scale(.985); }
+.voice-pad.listening { border-color: rgba(79,140,255,.42); background: rgba(79,140,255,.13); color: var(--accent); }
 .voice-pad:disabled { opacity: .62; }
 .input-area textarea {
   display: block;
@@ -490,6 +643,7 @@ onActivated(() => {
   transition: border-color .16s ease, box-shadow .16s ease;
 }
 .input-area textarea:focus { border-color: rgba(79, 110, 247, .34); box-shadow: 0 0 0 3px rgba(79, 110, 247, .09); }
+.input-area textarea:disabled { opacity: .68; cursor: not-allowed; }
 .voice-draft { margin-top: 5px; padding: 4px 8px; overflow: hidden; border-radius: 10px; background: var(--surface-tint); color: var(--color-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .speech-error { margin-top: 4px; padding: 0 2px; color: var(--danger-ink); font-size: 10.5px; }
 .send-button {
@@ -511,6 +665,6 @@ onActivated(() => {
 @keyframes assistantPulse { 0%, 100% { opacity: .35; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.15); } }
 @media (prefers-reduced-motion: reduce) {
   .streaming-dot::before { animation: none; }
-  .new-chat, .wechat-composer, .mode-toggle, .voice-pad, .send-button { transition: none; }
+  .new-chat, .wechat-composer, .mode-toggle, .voice-pad, .send-button, .model-trigger, .model-menu-pop-enter-active, .model-menu-pop-leave-active { transition: none; }
 }
 </style>

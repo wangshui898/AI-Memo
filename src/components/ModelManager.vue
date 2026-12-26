@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
-import { PROVIDER_PRESETS, findProvider } from '@/constants/modelPresets';
+import { PROVIDER_PRESETS, findProvider, providerForModelRecord } from '@/constants/modelPresets';
 import { getServiceRegistry } from '@/services/runtime';
 import { setBackHandler } from '@/utils/backHandler';
 import { useUiStore } from '@/stores/ui';
+import ModelBrandIcon from '@/components/ModelBrandIcon.vue';
 import type { AiModel } from '@/types/models';
 
 interface CatalogState { models: string[]; message: string; loading: boolean }
@@ -38,14 +39,17 @@ const form = reactive({
 const isEdit = computed(() => Boolean(editingId.value));
 const selectedProvider = computed(() => findProvider(form.providerId));
 const formModelOptions = computed(() => {
-  if (!selectedProvider.value) return form.modelName ? [{ id: form.modelName, label: form.modelName }] : [];
+  if (!selectedProvider.value) return [];
   const options = selectedProvider.value.models.filter((item) => item.id).map((item) => ({ id: item.id, label: item.label }));
-  if (form.modelName && !options.some((item) => item.id === form.modelName)) options.unshift({ id: form.modelName, label: form.modelName });
+  if (options.length && form.modelName && !options.some((item) => item.id === form.modelName)) {
+    options.unshift({ id: form.modelName, label: form.modelName });
+  }
   return options;
 });
+const needsManualEndpoint = computed(() => form.providerId === 'custom' || !selectedProvider.value?.baseUrl);
 
 function providerFor(model: AiModel) {
-  return PROVIDER_PRESETS.find((item) => model.baseUrl === item.baseUrl || model.baseUrl.startsWith(item.baseUrl.replace(/\/v\d+$/i, '')));
+  return providerForModelRecord(model);
 }
 
 async function load() {
@@ -88,9 +92,15 @@ function openEdit(model: AiModel) {
   showForm.value = true;
 }
 
-function chooseProvider() {
-  const provider = selectedProvider.value;
-  if (!provider) return;
+function selectProvider(id: string) {
+  form.providerId = id;
+  form.apiKey = '';
+  error.value = '';
+  const provider = findProvider(id);
+  if (!provider) {
+    Object.assign(form, { name: '', baseUrl: '', apiType: 'openai', modelName: '', temperature: null, maxTokens: null, timeout: null });
+    return;
+  }
   const first = provider.models[0];
   form.name = provider.name;
   form.baseUrl = provider.baseUrl;
@@ -177,7 +187,7 @@ onBeforeUnmount(() => disposeBack?.());
 <template>
   <section class="model-manager">
     <div class="section-heading">
-      <div><h2>大模型管理</h2><p>选择国内常见厂商，填入 API Key 即可使用。</p></div>
+      <div><h2>模型配置</h2><p>选择模型厂商，填入兼容接口与 API Key 即可使用。</p></div>
       <button type="button" class="button button-primary small" @click="openCreate">＋ 添加模型</button>
     </div>
 
@@ -189,7 +199,7 @@ onBeforeUnmount(() => disposeBack?.());
       <article v-for="model in models" :key="model.id" class="model-row" :class="{ disabled: model.isEnabled !== 1 }">
         <div class="model-main">
           <div class="model-title">
-            <span class="provider-icon" :style="{ background: (providerFor(model)?.color ?? '#4f8cff') + '1c', color: providerFor(model)?.color ?? '#4f8cff' }">{{ providerFor(model)?.icon ?? '🧠' }}</span>
+            <ModelBrandIcon :icon-id="providerFor(model)?.iconId" :label="providerFor(model)?.name ?? model.name" :size="32" />
             <strong>{{ model.name }}</strong>
             <span v-if="model.isDefault === 1" class="tag">默认</span>
             <span v-if="model.isEnabled !== 1" class="tag muted">已停用</span>
@@ -217,32 +227,36 @@ onBeforeUnmount(() => disposeBack?.());
     <div v-if="showForm" class="modal-mask" @click.self="showForm = false">
       <form class="modal-card model-form-card" @submit.prevent="save">
         <h3>{{ isEdit ? '编辑模型' : '添加模型' }}</h3>
-        <label class="modal-field">
-          <span>模型厂商</span>
-          <select v-model="form.providerId" @change="chooseProvider">
-            <option value="" disabled>请选择厂商</option>
-            <option v-for="provider in PROVIDER_PRESETS" :key="provider.id" :value="provider.id">{{ provider.icon }} {{ provider.name }}</option>
-            <option value="custom">自定义 OpenAI 兼容接口</option>
-          </select>
-        </label>
-        <p v-if="selectedProvider" class="provider-desc">{{ selectedProvider.description }} · {{ selectedProvider.baseUrl }}</p>
+        <div class="modal-field">
+          <span>模型厂商 / 品牌图标</span>
+          <div class="provider-picker" role="radiogroup" aria-label="模型厂商与品牌图标">
+            <button v-for="provider in PROVIDER_PRESETS" :key="provider.id" type="button" class="provider-option" :class="{ active: form.providerId === provider.id }" :aria-checked="form.providerId === provider.id" role="radio" @click="selectProvider(provider.id)">
+              <ModelBrandIcon :icon-id="provider.iconId" :label="provider.name" :size="26" />
+              <span>{{ provider.name }}</span>
+            </button>
+            <button type="button" class="provider-option" :class="{ active: form.providerId === 'custom' }" :aria-checked="form.providerId === 'custom'" role="radio" @click="selectProvider('custom')">
+              <ModelBrandIcon label="自" :size="26" />
+              <span>自定义兼容接口</span>
+            </button>
+          </div>
+        </div>
+        <p v-if="selectedProvider" class="provider-desc">{{ selectedProvider.description }}<template v-if="selectedProvider.baseUrl"> · {{ selectedProvider.baseUrl }}</template></p>
         <label class="modal-field">
           <span>具体模型</span>
-          <select v-if="selectedProvider" v-model="form.modelName" @change="chooseModel">
-            <option value="" disabled>{{ selectedProvider.id === 'doubao' ? '请填写接入点 ID' : '请选择模型' }}</option>
+          <select v-if="formModelOptions.length" v-model="form.modelName" @change="chooseModel">
+            <option value="" disabled>请选择模型</option>
             <option v-for="choice in formModelOptions" :key="choice.id" :value="choice.id">{{ choice.label }} · {{ choice.id }}</option>
           </select>
-          <input v-else v-model="form.modelName" type="text" placeholder="请输入模型名称或接入点 ID" />
+          <input v-else v-model="form.modelName" type="text" :placeholder="selectedProvider?.id === 'doubao' ? '请输入方舟接入点 ID' : '请输入模型 ID 或接入点 ID'" />
         </label>
         <label class="modal-field">
           <span>API Key</span>
           <input v-model="form.apiKey" type="password" :placeholder="isEdit ? '留空则保留已保存的密钥' : '只需填入 API Key'" />
         </label>
-        <details class="advanced-box" :open="form.providerId === 'custom'">
-          <summary>高级设置（选择厂商后已自动填好）</summary>
+        <details class="advanced-box" :open="needsManualEndpoint">
+          <summary>高级设置（接口地址、名称与生成参数）</summary>
           <label v-if="form.providerId === 'custom'" class="modal-field"><span>显示名称</span><input v-model="form.name" type="text" /></label>
-          <label v-if="form.providerId === 'custom' || !form.modelName" class="modal-field"><span>模型名称 / 接入点 ID</span><input v-model="form.modelName" type="text" /></label>
-          <label v-if="form.providerId === 'custom'" class="modal-field"><span>Base URL</span><input v-model="form.baseUrl" type="text" /></label>
+          <label class="modal-field"><span>接口地址 Base URL</span><input v-model="form.baseUrl" type="url" placeholder="https://example.com/v1" /></label>
           <label v-if="form.providerId === 'custom'" class="modal-field"><span>API 类型</span><input v-model="form.apiType" type="text" /></label>
           <div class="vertical-fields">
             <label class="modal-field"><span>Temperature</span><input v-model.number="form.temperature" type="number" min="0" max="2" step="0.1" /></label>
@@ -277,7 +291,6 @@ onBeforeUnmount(() => disposeBack?.());
 .model-row.disabled { opacity: .65; }
 .model-main { flex: 1; min-width: 0; }
 .model-title { display: flex; align-items: center; gap: 7px; }
-.provider-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; font-size: 15px; font-weight: 700; }
 .model-title strong { color: var(--color-ink); font-size: 15px; }
 .tag { padding: 1px 6px; border-radius: 999px; background: rgba(79,140,255,.14); color: var(--accent); font-size: 10px; }
 .tag.muted { background: rgba(148,163,184,.18); color: var(--color-muted); }
@@ -295,10 +308,16 @@ onBeforeUnmount(() => disposeBack?.());
 .modal-card h3 { margin: 0 0 15px; color: var(--color-ink); font-size: 19px; }
 .modal-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 13px; color: var(--color-ink); font-size: 13px; font-weight: 600; }
 .modal-field input, .modal-field select { width: 100%; border: 1px solid var(--color-line); border-radius: 10px; padding: 10px 11px; background: #fff; color: var(--color-ink); font: inherit; font-weight: 400; }
+.provider-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; max-height: 224px; padding: 2px 3px 4px 0; overflow-y: auto; overscroll-behavior: contain; }
+.provider-option { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 6px; border: 1px solid var(--color-line); border-radius: 12px; background: rgba(248, 250, 255, .8); color: var(--color-ink); cursor: pointer; text-align: left; transition: border-color .15s ease, background .15s ease, transform .15s ease; }
+.provider-option:active { transform: scale(.97); }
+.provider-option.active { border-color: rgba(79, 110, 247, .55); background: rgba(79, 110, 247, .11); box-shadow: 0 0 0 2px rgba(79, 110, 247, .08); }
+.provider-option > span:last-child { flex: 1; min-width: 0; overflow: hidden; font-size: 11.5px; font-weight: 550; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
 .provider-desc { margin: -8px 0 13px; color: var(--color-muted); font-size: 11px; line-height: 1.5; }
 .advanced-box { margin: 4px 0 14px; padding: 10px 12px; border: 1px solid var(--color-line); border-radius: 12px; }
 .advanced-box summary { color: var(--color-muted); font-size: 12px; cursor: pointer; }
 .advanced-box[open] summary { margin-bottom: 12px; }
 .vertical-fields { display: flex; flex-direction: column; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 9px; }
+@media (max-width: 420px) { .provider-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>

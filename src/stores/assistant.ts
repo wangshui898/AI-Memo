@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia';
+import { SINGLE_ASSISTANT_ID } from '@/ai';
 import { ChatService } from '@/services';
 import { getServiceRegistry } from '@/services/runtime';
 import type { AiAgent, AiModel } from '@/types/models';
@@ -15,6 +16,8 @@ export const useAssistantStore = defineStore('assistant', {
   state: () => ({
     agents: [] as AiAgent[],
     models: [] as AiModel[],
+    modelHasKey: {} as Record<string, boolean>,
+    selectedModelId: null as string | null,
     messages: [] as UiChatMessage[],
     agentId: null as string | null,
     routedAgentName: null as string | null,
@@ -38,6 +41,13 @@ export const useAssistantStore = defineStore('assistant', {
       const [agents, models] = await Promise.all([services.agents.list(), services.models.list()]);
       this.agents = agents.filter((agent) => agent.isEnabled === 1);
       this.models = models.filter((model) => model.isEnabled === 1);
+      const keyStates = await Promise.all(this.models.map(async (model) => [model.id, await services.models.hasApiKey(model.id)] as const));
+      this.modelHasKey = Object.fromEntries(keyStates);
+      const general = this.agents.find((agent) => agent.id === SINGLE_ASSISTANT_ID) ?? this.agents[0] ?? null;
+      const bound = this.models.find((model) => model.id === general?.modelId);
+      const fallback = this.models.find((model) => model.isDefault === 1) ?? this.models[0] ?? null;
+      this.selectedModelId = bound?.id ?? fallback?.id ?? null;
+      this.error = null;
       if (!this.historyLoaded) {
         this.historyLoaded = true;
         const conversations = await services.conversations.list();
@@ -53,6 +63,16 @@ export const useAssistantStore = defineStore('assistant', {
           }
         }
       }
+    },
+    async selectModel(modelId: string) {
+      if (this.streaming) return;
+      const model = this.models.find((item) => item.id === modelId && item.isEnabled === 1);
+      if (!model) throw new Error('所选模型不可用，请重新选择。');
+      const updated = await getServiceRegistry().agents.update(SINGLE_ASSISTANT_ID, { modelId });
+      if (!updated) throw new Error('备忘录智能体不存在，无法切换模型。');
+      this.agents = this.agents.map((agent) => (agent.id === updated.id ? updated : agent));
+      this.selectedModelId = modelId;
+      this.error = null;
     },
     async send(text: string) {
       const content = text.trim();

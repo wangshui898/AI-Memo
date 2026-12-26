@@ -11,6 +11,7 @@ const preferences = usePreferencesStore();
 
 <template>
   <header class="top-bar">
+    <slot name="leading" />
     <label class="compact-search">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3" /><path d="m15.5 15.5 4.5 4.5" /></svg>
       <input :value="props.modelValue" type="search" :placeholder="props.placeholder || '搜索'" @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)" />

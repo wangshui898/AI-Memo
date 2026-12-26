@@ -4,7 +4,7 @@ interface DynamicIconNative {
   setIcon(input: { style: IconStyle }): Promise<{ style: string }>;
 }
 
-export type IconStyle = 'default' | 'navy' | 'ocean' | 'mint' | 'violet' | 'sunset';
+export type IconStyle = 'default' | 'brain' | 'glow';
 const native = registerPlugin<DynamicIconNative>('DynamicIcon');
 
 export const iconBridge = {

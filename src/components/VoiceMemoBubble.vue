@@ -1,127 +1,176 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { speechBridge } from '@/native/speechBridge';
+import { clampBubblePosition, type VoiceBubbleViewport } from '@/utils/voiceBubble';
 
 const props = defineProps<{ processing?: boolean }>();
 const emit = defineEmits<{ (event: 'result', text: string): void; (event: 'error', message: string): void }>();
 
 const STORAGE_KEY = 'aimemo.voiceBubble.position.v1';
+const DRAG_THRESHOLD = 6;
 const position = reactive({ x: 0, y: 0 });
+const wrapRef = ref<HTMLElement | null>(null);
 const dragging = ref(false);
+const pressing = ref(false);
 const listening = ref(false);
-const holdStarted = ref(false);
-let holdTimer: number | null = null;
-let voiceStarted = false;
-let moved = false;
+const partialText = ref('');
 let pointerId = -1;
 let startPointerX = 0;
 let startPointerY = 0;
 let startPosX = 0;
 let startPosY = 0;
+let moved = false;
 
-const bubbleLabel = computed(() => props.processing ? 'AI 整理中…' : listening.value ? '正在听…' : holdStarted.value ? '松开结束' : '按住说话');
+const bubbleLabel = computed(() => {
+  if (props.processing) return 'AI 整理中…';
+  if (dragging.value) return '移动气泡';
+  if (listening.value) {
+    const recent = partialText.value.trim().slice(-10);
+    return recent ? `${recent} · 点按结束` : '正在聆听 · 点按结束';
+  }
+  return pressing.value ? '松手点按说话' : '点按说话 · 拖动移动';
+});
 
-function clampPosition(x: number, y: number) {
-  const minX = 34;
-  const maxX = Math.max(minX, window.innerWidth - 34);
-  const minY = 70;
-  const maxY = Math.max(minY, window.innerHeight - 118);
-  return { x: Math.min(maxX, Math.max(minX, x)), y: Math.min(maxY, Math.max(minY, y)) };
+function pixelInset(variable: string): number {
+  const style = getComputedStyle(document.documentElement);
+  const value = Number.parseFloat(style.getPropertyValue(variable));
+  return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+function currentViewport(): VoiceBubbleViewport {
+  return {
+    width: window.visualViewport?.width ?? window.innerWidth,
+    height: window.visualViewport?.height ?? window.innerHeight,
+    insetTop: pixelInset('--safe-top'),
+    insetRight: pixelInset('--safe-right'),
+    insetBottom: pixelInset('--safe-bottom'),
+    insetLeft: pixelInset('--safe-left'),
+  };
+}
+
+function constrain(x: number, y: number) {
+  const rect = wrapRef.value?.getBoundingClientRect();
+  return clampBubblePosition({ x, y }, currentViewport(), {
+    width: rect?.width || 76,
+    height: rect?.height || 86,
+  });
 }
 
 function restorePosition() {
   let saved: { x?: number; y?: number } | null = null;
   try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch { saved = null; }
+  const viewport = currentViewport();
   const next = saved && typeof saved.x === 'number' && typeof saved.y === 'number'
     ? { x: saved.x, y: saved.y }
-    : { x: window.innerWidth - 58, y: window.innerHeight - 210 };
-  Object.assign(position, clampPosition(next.x, next.y));
+    : { x: viewport.width - 56, y: viewport.height - 220 };
+  Object.assign(position, constrain(next.x, next.y));
 }
 
 function savePosition() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(position)); } catch { /* ignore */ }
 }
 
-function clearHoldTimer() {
-  if (holdTimer !== null) { window.clearTimeout(holdTimer); holdTimer = null; }
-}
-
 async function startVoice() {
   if (listening.value || props.processing) return;
-  voiceStarted = true;
-  holdStarted.value = false;
   listening.value = true;
+  partialText.value = '';
   try {
-    const text = await speechBridge.listen();
-    if (text.trim()) emit('result', text.trim());
+    const text = await speechBridge.listen((value) => { partialText.value = value; });
+    const clean = text.trim();
+    if (clean) emit('result', clean);
     else emit('error', '没有识别到说话内容，请再试一次。');
   } catch (cause) {
     emit('error', cause instanceof Error ? cause.message : '语音识别失败。');
   } finally {
     listening.value = false;
-    voiceStarted = false;
+    partialText.value = '';
   }
 }
 
+async function stopVoice() {
+  try {
+    await speechBridge.stop();
+  } catch (cause) {
+    emit('error', cause instanceof Error ? cause.message : '无法结束语音识别。');
+  }
+}
+
+function toggleVoice() {
+  if (props.processing) return;
+  if (listening.value) void stopVoice();
+  else void startVoice();
+}
+
 function onPointerDown(event: PointerEvent) {
-  if (props.processing || listening.value) return;
-  clearHoldTimer();
+  if (pointerId !== -1) return;
   pointerId = event.pointerId;
   moved = false;
-  voiceStarted = false;
   dragging.value = false;
+  pressing.value = true;
   startPointerX = event.clientX;
   startPointerY = event.clientY;
   startPosX = position.x;
   startPosY = position.y;
   try { (event.currentTarget as HTMLElement).setPointerCapture(pointerId); } catch { /* ignore */ }
-  holdStarted.value = true;
-  holdTimer = window.setTimeout(() => { holdStarted.value = false; void startVoice(); }, 350);
 }
 
 function onPointerMove(event: PointerEvent) {
-  if (!holdStarted.value || voiceStarted || listening.value) return;
+  if (pointerId !== event.pointerId) return;
   const dx = event.clientX - startPointerX;
   const dy = event.clientY - startPointerY;
-  if (!moved && Math.hypot(dx, dy) > 7) {
+  if (!moved && Math.hypot(dx, dy) > DRAG_THRESHOLD) {
     moved = true;
     dragging.value = true;
-    holdStarted.value = false;
-    clearHoldTimer();
   }
-  if (moved) {
+  if (dragging.value) {
     event.preventDefault();
-    Object.assign(position, clampPosition(startPosX + dx, startPosY + dy));
+    Object.assign(position, constrain(startPosX + dx, startPosY + dy));
   }
 }
 
-function onPointerUp(event: PointerEvent) {
-  clearHoldTimer();
+function finishPointer(event: PointerEvent, cancelled: boolean) {
+  if (pointerId !== event.pointerId) return;
+  const wasTap = !moved && !cancelled;
   if (dragging.value) savePosition();
-  else if (holdStarted.value && !voiceStarted) void startVoice();
-  holdStarted.value = false;
   dragging.value = false;
+  pressing.value = false;
   try { (event.currentTarget as HTMLElement).releasePointerCapture(pointerId); } catch { /* ignore */ }
   pointerId = -1;
+  moved = false;
+  if (wasTap) toggleVoice();
 }
 
-function onPointerCancel() {
-  clearHoldTimer();
+function onPointerUp(event: PointerEvent) { finishPointer(event, false); }
+function onPointerCancel(event: PointerEvent) { finishPointer(event, true); }
+function onLostPointerCapture(event: PointerEvent) {
+  if (pointerId !== event.pointerId) return;
   if (dragging.value) savePosition();
-  holdStarted.value = false;
   dragging.value = false;
-  if (listening.value) void speechBridge.stop();
+  pressing.value = false;
   pointerId = -1;
+  moved = false;
 }
 
-function onResize() { Object.assign(position, clampPosition(position.x, position.y)); savePosition(); }
+function onViewportResize() {
+  Object.assign(position, constrain(position.x, position.y));
+}
 
-onMounted(() => { restorePosition(); window.addEventListener('resize', onResize); });
-onBeforeUnmount(() => { clearHoldTimer(); window.removeEventListener('resize', onResize); });
+onMounted(() => {
+  restorePosition();
+  window.addEventListener('resize', onViewportResize);
+  window.visualViewport?.addEventListener('resize', onViewportResize);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', onViewportResize);
+  window.visualViewport?.removeEventListener('resize', onViewportResize);
+  if (listening.value) void speechBridge.stop();
+});
 </script>
 
 <template>
   <div
+    ref="wrapRef"
     class="voice-bubble-wrap"
     :class="{ dragging, listening, processing: props.processing }"
     :style="{ left: `${position.x}px`, top: `${position.y}px` }"
@@ -129,10 +178,17 @@ onBeforeUnmount(() => { clearHoldTimer(); window.removeEventListener('resize', o
     @pointermove="onPointerMove"
     @pointerup="onPointerUp"
     @pointercancel="onPointerCancel"
+    @lostpointercapture="onLostPointerCapture"
     @contextmenu.prevent
   >
     <span class="voice-ring"></span>
-    <button type="button" class="voice-bubble" :aria-label="bubbleLabel">
+    <button
+      type="button"
+      class="voice-bubble"
+      :aria-label="bubbleLabel"
+      :aria-pressed="listening"
+      @keydown.enter.space.prevent.stop="toggleVoice"
+    >
       <svg v-if="!props.processing" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7" /></svg>
       <span v-else class="processing-dots"><i></i><i></i><i></i></span>
     </button>
@@ -141,19 +197,27 @@ onBeforeUnmount(() => { clearHoldTimer(); window.removeEventListener('resize', o
 </template>
 
 <style scoped>
-.voice-bubble-wrap { position: fixed; z-index: 90; display: flex; flex-direction: column; align-items: center; gap: 4px; transform: translate(-50%, -50%); touch-action: none; user-select: none; transition: left .18s ease, top .18s ease; }
+.voice-bubble-wrap { position: fixed; z-index: 90; display: flex; flex-direction: column; align-items: center; gap: 4px; transform: translate(-50%, -50%); touch-action: none; user-select: none; transition: left .16s ease, top .16s ease; }
 .voice-bubble-wrap.dragging { transition: none; cursor: grabbing; }
-.voice-ring { position: absolute; top: 29px; left: 50%; width: 62px; height: 62px; border-radius: 50%; transform: translate(-50%, -50%); background: rgba(79,140,255,.22); opacity: 0; }
+.voice-ring { position: absolute; top: 29px; left: 50%; width: 62px; height: 62px; border-radius: 50%; transform: translate(-50%, -50%); background: rgba(79,140,255,.22); opacity: 0; pointer-events: none; }
 .voice-bubble-wrap.listening .voice-ring { opacity: 1; animation: voicePulse 1.35s ease-out infinite; }
-.voice-bubble { position: relative; display: grid; place-items: center; width: 60px; height: 60px; padding: 0; border: 1px solid rgba(255,255,255,.82); border-radius: 50%; background: linear-gradient(145deg, rgba(111,156,255,.95), rgba(79,105,245,.96)); color: #fff; box-shadow: 0 12px 28px rgba(65,96,210,.38); cursor: pointer; backdrop-filter: blur(18px); }
+.voice-bubble { position: relative; display: grid; place-items: center; width: 60px; height: 60px; padding: 0; border: 1px solid rgba(255,255,255,.82); border-radius: 50%; background: linear-gradient(145deg, rgba(111,156,255,.95), rgba(79,105,245,.96)); color: #fff; box-shadow: 0 12px 28px rgba(65,96,210,.38); cursor: grab; backdrop-filter: blur(18px); }
+.voice-bubble:active { cursor: grabbing; }
+.voice-bubble-wrap.dragging .voice-bubble { transform: scale(1.04); }
 .voice-bubble svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .voice-bubble-wrap.listening .voice-bubble { background: linear-gradient(145deg, #8d9cff, #5d6cf0); }
-.voice-bubble-wrap.processing .voice-bubble { background: linear-gradient(145deg, #7f8df4, #6675df); }
-.voice-label { padding: 2px 8px; border-radius: 999px; background: rgba(27,38,62,.72); color: #fff; font-size: 10px; white-space: nowrap; backdrop-filter: blur(10px); }
+.voice-bubble-wrap.processing .voice-bubble { background: linear-gradient(145deg, #7f8df4, #6675df); cursor: default; }
+.voice-label { max-width: min(220px, calc(100vw - 16px)); overflow: hidden; padding: 3px 9px; border-radius: 999px; background: rgba(27,38,62,.76); color: #fff; font-size: 10px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; backdrop-filter: blur(10px); pointer-events: none; }
+.voice-bubble-wrap.listening .voice-label { background: rgba(53,77,171,.9); }
 .processing-dots { display: flex; gap: 4px; }
 .processing-dots i { width: 5px; height: 5px; border-radius: 50%; background: #fff; animation: dotBounce 1.1s infinite ease-in-out; }
 .processing-dots i:nth-child(2) { animation-delay: .16s; }
 .processing-dots i:nth-child(3) { animation-delay: .32s; }
 @keyframes voicePulse { 0% { transform: translate(-50%, -50%) scale(.9); opacity: .55; } 100% { transform: translate(-50%, -50%) scale(1.75); opacity: 0; } }
 @keyframes dotBounce { 0%, 80%, 100% { transform: scale(.7); opacity: .55; } 40% { transform: scale(1.15); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .voice-bubble-wrap { transition: none; }
+  .voice-bubble-wrap.listening .voice-ring { animation: none; }
+  .processing-dots i { animation: none; }
+}
 </style>

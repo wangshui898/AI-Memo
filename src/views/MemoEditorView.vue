@@ -52,7 +52,7 @@ watch(() => form.scheduledAt, (value) => {
 
 async function handleVoice(transcript: string) {
   voiceProcessing.value = true;
-  voiceStatus.value = 'AI 正在分析你的语音内容…';
+  voiceStatus.value = '备忘录智能体正在整理语音转写…';
   error.value = '';
   try {
     const draft = await getServiceRegistry().memoVoice.extract(transcript);
@@ -63,9 +63,9 @@ async function handleVoice(transcript: string) {
     form.categoryId = draft.categoryId ?? '';
     form.scheduledAt = toDateTimeLocal(draft.scheduledAt);
     form.priority = draft.priority;
-    form.reminderEnabled = Boolean(draft.scheduledAt);
+    form.reminderEnabled = draft.reminderEnabled && Boolean(draft.scheduledAt);
     form.repeatRule = draft.repeatRule ?? 'none';
-    voiceStatus.value = draft.warning || 'AI 已根据语音填好表单，你可以继续修改，然后滑动保存。';
+    voiceStatus.value = draft.warning || '已根据语音填好表单，你可以继续修改，然后滑动保存。';
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '语音分析失败。';
     voiceStatus.value = '';
@@ -204,7 +204,7 @@ onMounted(async () => {
     </header>
 
     <div v-if="error" class="error-banner">{{ error }}</div>
-    <div v-if="voiceStatus || voiceProcessing" class="voice-status glass-surface"><strong>{{ voiceProcessing ? "语音识别完成，AI 正在整理…" : "AI 语音助手" }}</strong><span>{{ voiceStatus }}</span></div>
+    <div v-if="voiceStatus || voiceProcessing" class="voice-status glass-surface"><strong>{{ voiceProcessing ? "语音转写已完成，正在整理表单…" : "备忘录智能体" }}</strong><span>{{ voiceStatus }}</span></div>
     <div v-if="loading" class="card">正在加载…</div>
 
     <form v-else class="form-card" @submit.prevent="save">
