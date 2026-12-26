@@ -8,12 +8,26 @@ import type { Category } from '@/types/models';
 const memoStore = useMemoStore();
 
 const PRESET_ICONS = [
-  '📁', '💼', '💻', '📚', '📝', '✅', '📅', '⏰',
-  '🏠', '🛒', '💰', '📞', '✈️', '🚗', '🍽️', '☕',
-  '🏃', '💪', '🏥', '💊', '🎯', '💡', '🎉', '❤️',
+  // 默认与工作
+  '📁', '💼', '💻', '📚', '📝', '✅',
+  '📅', '⏰', '🎯', '💡', '📞', '✉️',
+  '🖥️', '⌨️', '🖨️', '📊', '📈', '📋',
+  '📌', '📎', '🗂️', '🏢', '🕘', '🗓️',
+  // 学习与科研
+  '📖', '✏️', '🖊️', '🖍️', '🧠', '🧪',
+  '🧬', '🧮', '📐', '📏', '🗺️', '🌐',
+  '🏫', '🔭',
+  // 生活与出行
+  '🏠', '🛒', '💰', '🧾', '📦', '🛍️',
+  '🏡', '🛋️', '🛏️', '🚿', '🧹', '🧺',
+  '🧳', '🚌', '🚇', '🚲',
+  '🍽️', '☕', '🚗', '✈️', '🏃', '💪',
+  '🏥', '💊', '🎓', '🔬', '🎨', '🎮',
+  '🎵', '🎬', '🎉', '❤️', '🌱', '⭐',
 ];
 
 const showForm = ref(false);
+const iconPickerOpen = ref(false);
 const editingId = ref<string | null>(null);
 const formError = ref('');
 const saving = ref(false);
@@ -25,6 +39,9 @@ const form = reactive({
   keywords: '',
   enabled: true,
 });
+const iconOptions = computed(() => PRESET_ICONS.includes(form.icon)
+  ? PRESET_ICONS
+  : [PRESET_ICONS[0] as string, form.icon, ...PRESET_ICONS.slice(1)]);
 
 const deletingCategory = ref<Category | null>(null);
 const deleteMode = ref<'uncategorize' | 'transfer'>('uncategorize');
@@ -52,12 +69,14 @@ function resetForm() {
 
 function openCreate() {
   editingId.value = null;
+  iconPickerOpen.value = false;
   resetForm();
   showForm.value = true;
 }
 
 function openEdit(category: Category) {
   editingId.value = category.id;
+  iconPickerOpen.value = false;
   formError.value = '';
   form.name = category.name;
   form.icon = category.icon || '📁';
@@ -90,11 +109,17 @@ async function saveCategory() {
       await memoStore.createCategory(payload);
     }
     showForm.value = false;
+    iconPickerOpen.value = false;
   } catch (cause) {
     formError.value = cause instanceof Error ? cause.message : '保存分类失败。';
   } finally {
     saving.value = false;
   }
+}
+
+function chooseIcon(icon: string) {
+  form.icon = icon;
+  iconPickerOpen.value = false;
 }
 
 async function openDelete(category: Category) {
@@ -143,6 +168,7 @@ async function confirmDelete() {
 let disposeBack: (() => void) | null = null;
 onMounted(() => {
   disposeBack = setBackHandler(() => {
+    if (iconPickerOpen.value) { iconPickerOpen.value = false; return true; }
     if (showForm.value) { showForm.value = false; return true; }
     if (deletingCategory.value) { deletingCategory.value = null; return true; }
     return false;
@@ -193,29 +219,12 @@ onBeforeUnmount(() => disposeBack?.());
       <form class="modal-card" @submit.prevent="saveCategory">
         <h3>{{ editingId ? '编辑分类' : '新增分类' }}</h3>
         <div v-if="formError" class="modal-error">{{ formError }}</div>
-        <div class="category-preview">
-          <span :style="{ backgroundColor: `${form.color}20`, color: form.color, borderColor: `${form.color}35` }">{{ form.icon || '📁' }}</span>
-          <div><small>分类外观预览</small><strong>{{ form.name.trim() || '新分类' }}</strong></div>
-        </div>
-        <label class="modal-field">
-          <span>名称 <em>*</em></span>
-          <input v-model="form.name" type="text" maxlength="30" placeholder="例如：工作、生活、学习" autofocus />
-        </label>
-        <div class="modal-grid">
-          <label class="modal-field">
-            <span>图标（可自定义）</span>
-            <input v-model="form.icon" type="text" maxlength="8" placeholder="📁" />
+        <div class="category-identity-row">
+          <button type="button" class="selected-icon-button" :style="{ backgroundColor: `${form.color}20`, color: form.color, borderColor: `${form.color}38` }" aria-label="选择分类图标" title="点击选择图标" @click="iconPickerOpen = true">{{ form.icon || '📁' }}</button>
+          <label class="modal-field category-name-field">
+            <span>名称 <em>*</em></span>
+            <input v-model="form.name" type="text" maxlength="30" placeholder="例如：工作、生活、学习" autofocus />
           </label>
-          <label class="modal-field">
-            <span>颜色</span>
-            <input v-model="form.color" type="color" class="color-input" />
-          </label>
-        </div>
-        <div class="emoji-picker">
-          <span class="emoji-picker-label">常用图标</span>
-          <div class="emoji-grid" role="group" aria-label="常用分类图标">
-            <button v-for="emoji in PRESET_ICONS" :key="emoji" type="button" class="emoji-option" :class="{ active: form.icon === emoji }" :aria-label="`选择图标 ${emoji}`" :aria-pressed="form.icon === emoji" @click="form.icon = emoji">{{ emoji }}</button>
-          </div>
         </div>
         <label class="modal-field">
           <span>描述</span>
@@ -234,6 +243,15 @@ onBeforeUnmount(() => disposeBack?.());
           <button type="submit" class="button button-primary" :disabled="saving">{{ saving ? '保存中…' : '保存' }}</button>
         </div>
       </form>
+    </div>
+
+    <div v-if="iconPickerOpen" class="icon-picker-mask" @click.self="iconPickerOpen = false">
+      <div class="icon-picker-dialog" role="dialog" aria-modal="true" aria-label="选择分类图标">
+        <div class="icon-picker-head"><div><strong>选择分类图标</strong><small>第一个文件夹为默认图标</small></div><button type="button" aria-label="关闭图标选择" @click="iconPickerOpen = false">×</button></div>
+        <div class="emoji-grid" role="group" aria-label="常用分类图标">
+          <button v-for="emoji in iconOptions" :key="emoji" type="button" class="emoji-option" :class="{ active: form.icon === emoji, default: emoji === '📁' }" :aria-label="emoji === '📁' ? '选择默认文件夹图标' : `选择图标 ${emoji}`" :aria-pressed="form.icon === emoji" :title="emoji === '📁' ? '默认图标' : emoji" @click="chooseIcon(emoji)">{{ emoji }}</button>
+        </div>
+      </div>
     </div>
 
     <div v-if="deletingCategory" class="modal-mask" @click.self="closeDelete">
