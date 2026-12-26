@@ -79,7 +79,7 @@ const voiceAriaLabel = computed(() => {
 const correctionMessageId = computed(() => {
   const last = store.messages.at(-1);
   if (!last || store.streaming || last.role !== 'assistant' || last.streaming) return null;
-  return last.content.includes('不是这条，你改错了') ? last.id : null;
+  return last.content.includes('可以撤回本次修改') ? last.id : null;
 });
 const messageTimeFormatter = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
 const historyTimeFormatter = new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
@@ -175,7 +175,7 @@ function onDraftInput() {
 function sendCorrection() {
   if (!correctionMessageId.value) return;
   clearSpeechNotice();
-  void store.send('不是这条，你改错了');
+  void store.send('撤回本次修改');
 }
 
 async function beginVoice() {
@@ -398,7 +398,7 @@ onBeforeUnmount(() => {
             <div class="bubble">
               <div class="message-content">{{ message.content || '…' }}</div>
               <span v-if="message.streaming" class="streaming-dot">正在理解并校验参数…</span>
-              <button v-if="message.id === correctionMessageId" type="button" class="correction-reply" @click.stop="sendCorrection">不是这条，你改错了</button>
+              <button v-if="message.id === correctionMessageId" type="button" class="correction-reply" @click.stop="sendCorrection">撤回本次修改</button>
             </div>
           </div>
         </div>

@@ -101,7 +101,7 @@ describe('assistant memo update and automatic revert', () => {
       userMessage: '把下午那个项目周会改成项目评审会，归到工作，设为重要，时间改到四点',
     });
     expect(updated.finalText).toContain('已修改备忘录「项目评审会」');
-    expect(updated.finalText).toContain('不是这条，你改错了');
+    expect(updated.finalText).toContain('可以撤回本次修改');
     const after = await services.memo.findById(memo.id);
     expect(after).toMatchObject({
       title: '项目评审会', content: '带原型图', remarks: '三楼会议室', categoryId: work.id,
@@ -123,7 +123,7 @@ describe('assistant memo update and automatic revert', () => {
     expect((await services.assistantOperations.findLatestSucceededUpdate('conversation-update'))?.result?.reverted).toBe(true);
 
     replies.push(JSON.stringify({ action: 'update', reply: null, revert_previous: true }));
-    const repeated = await new ChatService().send({ conversationId: 'conversation-update', userMessage: '不是这条，你改错了' });
+    const repeated = await new ChatService().send({ conversationId: 'conversation-update', userMessage: '撤回本次修改' });
     expect(repeated.finalText).toContain('已经还原过了');
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });

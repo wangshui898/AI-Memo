@@ -15,8 +15,8 @@
 
 #### 前置快照、可点击纠错与模型布尔意图
 
-- 每次成功 update 的 `assistant_operations.payload` 保存 `before`（id/title/content/remarks/categoryId/scheduledAt/timezone/priority/status/completedAt）、`reminderBefore`（status/remindAt/repeatRule）、`updatePatch` 与实际改动字段。成功回复在真实修改摘要后附带可点击的“不是这条，你改错了”按钮（`AssistantView.correction-reply`），按钮只发送普通用户消息，不再是本地固定口令。
-- 按用户最新澄清，“不是这条，你改错了”只是语义示例。固定协议要求模型**每次**返回 `revert_previous:true|false`：模型分析整句语境是否在否定并撤回刚才的 AI 修改；“不是这个/刚才那个不对/弄错了/改回来/我要原来那个”等任意等价表达都可为 true；正常新修正“不是明天，是后天”明确为 false。APP 的 `handlePlan` 只读取该布尔值（兼容旧 `revert_update` action）调用还原，不使用关键词正则硬匹配用户原句。
+- 每次成功 update 的 `assistant_operations.payload` 保存 `before`（id/title/content/remarks/categoryId/scheduledAt/timezone/priority/status/completedAt）、`reminderBefore`（status/remindAt/repeatRule）、`updatePatch` 与实际改动字段。成功回复在真实修改摘要后提示“如果不是你想要的结果，可以撤回本次修改。”，并附带可点击按钮“撤回本次修改”（`AssistantView.correction-reply`）。按钮只发送普通用户消息，不再是本地固定口令。
+- 固定协议要求模型**每次**返回 `revert_previous:true|false`：模型分析整句语境是否希望撤回刚才的 AI 修改；“撤回本次修改/撤销刚才的修改/恢复修改前/这次修改不符合预期/不是这个/刚才那个不对/弄错了/改回来”等任意等价表达都可为 true；正常新修正“不是明天，是后天”明确为 false。APP 的 `handlePlan` 只读取该布尔值（兼容旧 `revert_update` action）调用还原，不使用关键词正则硬匹配用户原句。
 - `revertLatestUpdate` 只恢复本次 AI update 实际改过的字段，不覆盖用户之后手动改的无关字段；完成态用 complete/reopen 还原，提醒按 before/reminderBefore 恢复到原计划/取消状态并刷新原生注册，回读验证。operation result 标记 `reverted:true, reversible:false`；同一操作重复被判定撤回时提示已经还原，不会继续撤销更早修改。
 - 模型 action=delete 但用户是在“取消提醒/关掉闹钟”时 APP 确定性改路由为 `update reminder_action=disable`，只取消提醒，绝不删除事项。
 

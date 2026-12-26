@@ -78,6 +78,7 @@ describe('phase 3 assistant language protocol', () => {
     expect(prompt).toContain('date_expr=null、time_expr=null、schedule_requested=true');
     expect(prompt).toContain('每次输出都必须包含布尔字段 revert_previous');
     expect(prompt).toContain('不能只匹配某个固定短语');
+    expect(prompt).toContain('撤回本次修改、撤销刚才的修改、恢复修改前');
     expect(prompt).toContain('“不是明天，是后天”是对时间的新修正，revert_previous=false');
   });
 

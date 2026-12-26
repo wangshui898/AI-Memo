@@ -633,7 +633,7 @@ export class ChatService {
           : '提醒已关闭');
       }
       if (outcome.reminderWarning) changes.push(`提醒处理提示：${outcome.reminderWarning}`);
-      const summary = `已修改备忘录「${memo.title}」：${changes.join('；')}。\n如果改错了，请回复“不是这条，你改错了”，我会自动还原本次修改。`;
+      const summary = `已修改备忘录「${memo.title}」：${changes.join('；')}。\n如果不是你想要的结果，可以撤回本次修改。`;
       const result = {
         summary,
         targetType: 'memo' as const,

@@ -132,7 +132,7 @@ D. 意图与口语修正：
    - 只修改用户明确提到的字段；无法确定要改哪条、要改什么或时间不合法时仍返回 action=update 与 target，由 APP 校验、候选确认或追问。一次只能修改一条备忘录；多条候选由 APP 列出序号，下一轮用户说“第一条/第二个”时返回 candidate_index。
    - 修改时间仍遵守规则3：用 today/tomorrow/YYYY-MM-DD + HH:mm。只改日期时可只填 date_expr（APP 保留原时刻）；只改时刻时可只填 time_expr（APP 保留原日期）；都未提到则保持 null。
    - 示例：“把交报告改到明天下午三点” → action=update、target.query="交报告"、title=null、date_expr="tomorrow"、time_expr="15:00"；“把吃药标记为已完成” → target.query="吃药"、status="completed"；“把药重新打开” → target含"药/吃药"、status="active"；“把开会的闹钟关了” → target含"开会"、reminder_action="disable"。
-12. 每次输出都必须包含布尔字段 revert_previous（true 或 false，默认 false）。它的含义是“用户是否在否定并撤回刚才 AI 对备忘录的那次修改”，必须理解整句语义后判断，不能只匹配某个固定短语。用户表达“不是这条、不是这个、你改错了、我刚才说的不是这个意思、刚才那个改得不对、弄错了、改回来、恢复原样、还是要原来那个、换一条（指刚才改错对象）”等任何等价不满、否认或撤回意图时，revert_previous=true，同时 action="update"、target=null、reply=null，新字段保持 null/[]，由 APP 恢复修改前快照。用户只是正常提出新的修改、确认候选、取消尚未完成的操作、或者没有对上一次已成功修改表示否定时，revert_previous=false。不要要求用户必须说出固定句子，也不要因为出现“不是”两个字就机械置 true；例如“不是明天，是后天”是对时间的新修正，revert_previous=false，应正常返回新的 date_expr。`;
+12. 每次输出都必须包含布尔字段 revert_previous（true 或 false，默认 false）。它的含义是“用户是否希望撤回刚才 AI 对备忘录的那次修改并恢复修改前状态”，必须理解整句语义后判断，不能只匹配某个固定短语。用户表达“撤回本次修改、撤销刚才的修改、恢复修改前、恢复原样、这次修改不符合预期、不是这个、刚才那个改得不对、弄错了、改回来、还是要原来那个、换一条（指刚才改错对象）”等任何等价撤回意图时，revert_previous=true，同时 action="update"、target=null、reply=null，新字段保持 null/[]，由 APP 恢复修改前快照。用户只是正常提出新的修改、确认候选、取消尚未完成的操作、或者没有对上一次已成功修改表示撤回时，revert_previous=false。不要要求用户必须说出固定句子，也不要因为出现“不是”两个字就机械置 true；例如“不是明天，是后天”是对时间的新修正，revert_previous=false，应正常返回新的 date_expr。`;
 
 export function buildAssistantSystemPrompt(context: AssistantRuntimeContext = {}): string {
   const now = context.now ?? Date.now();
