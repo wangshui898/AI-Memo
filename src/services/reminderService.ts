@@ -228,6 +228,18 @@ export class DefaultReminderService {
     }));
   }
 
+  /** 仅删除一条真实触发历史，不触碰备忘录、当前提醒或后续重复计划。 */
+  async removeTriggeredHistory(id: string): Promise<boolean> {
+    const result = await this.driver.execute('DELETE FROM reminder_fires WHERE id = ?', [id]);
+    return (result.changes ?? 0) > 0;
+  }
+
+  /** 清空真实触发历史，只影响“已提醒”列表。 */
+  async clearTriggeredHistory(): Promise<number> {
+    const result = await this.driver.execute('DELETE FROM reminder_fires');
+    return result.changes ?? 0;
+  }
+
   async permissionState() {
     return {
       notification: await reminderBridge.hasNotificationPermission(),

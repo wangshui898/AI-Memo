@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import ClassificationCard from '@/components/ClassificationCard.vue';
+import HistoryClearButton from '@/components/HistoryClearButton.vue';
+import HistoryDeleteButton from '@/components/HistoryDeleteButton.vue';
 import ModelBrandIcon from '@/components/ModelBrandIcon.vue';
 import TopBar from '@/components/TopBar.vue';
 import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAssistantStore } from '@/stores/assistant';
+import { useUiStore } from '@/stores/ui';
 import { audioRecorderBridge } from '@/native/audioRecorderBridge';
 import { getServiceRegistry } from '@/services/runtime';
 import { providerForModelRecord } from '@/constants/modelPresets';
@@ -12,6 +15,7 @@ import { assistantModelWarning, modelRuntimeWarning } from '@/utils/assistantAva
 import type { AiConversation } from '@/types/models';
 
 const store = useAssistantStore();
+const ui = useUiStore();
 const router = useRouter();
 const draft = ref('');
 const voicePhase = ref<'idle' | 'starting' | 'recording' | 'transcribing'>('idle');
@@ -32,6 +36,8 @@ const storeReady = ref(false);
 const selectingModelId = ref<string | null>(null);
 const historyLoading = ref(false);
 const historyConversations = ref<AiConversation[]>([]);
+const historyMutating = ref(false);
+const historyClearing = ref(false);
 const selectedModel = computed(() => store.models.find((model) => model.id === store.selectedModelId) ?? null);
 const selectedProvider = computed(() => (selectedModel.value ? providerForModelRecord(selectedModel.value) : null));
 const concreteModels = computed(() => store.models.flatMap((model) => {
@@ -125,6 +131,48 @@ async function selectConversation(id: string) {
     await store.openConversation(id);
   } catch (cause) {
     store.error = cause instanceof Error ? cause.message : '打开历史会话失败。';
+  }
+}
+
+async function removeHistoryConversation(item: AiConversation) {
+  if (store.streaming || historyMutating.value) return;
+  historyMutating.value = true;
+  try {
+    if (!(await ui.confirm({
+      title: '删除对话记录',
+      message: `确定删除历史对话“${item.title}”吗？只删除这段对话，不会删除已创建的备忘录或便签。`,
+      confirmText: '删除',
+      danger: true,
+    }))) return;
+    await getServiceRegistry().conversations.remove(item.id);
+    historyConversations.value = historyConversations.value.filter((conversation) => conversation.id !== item.id);
+    if (item.id === store.conversationId) store.clearConversation();
+  } catch (cause) {
+    store.error = cause instanceof Error ? cause.message : '删除历史对话失败。';
+  } finally {
+    historyMutating.value = false;
+  }
+}
+
+async function clearHistoryConversations() {
+  if (store.streaming || historyMutating.value || historyConversations.value.length === 0) return;
+  historyMutating.value = true;
+  try {
+    if (!(await ui.confirm({
+      title: '清空对话记录',
+      message: '确定清空全部历史对话吗？只删除对话记录，不会删除已创建的备忘录或便签。',
+      confirmText: '清空记录',
+      danger: true,
+    }))) return;
+    historyClearing.value = true;
+    await getServiceRegistry().conversations.clear();
+    historyConversations.value = [];
+    store.clearConversation();
+  } catch (cause) {
+    store.error = cause instanceof Error ? cause.message : '清空历史对话失败。';
+  } finally {
+    historyClearing.value = false;
+    historyMutating.value = false;
   }
 }
 
@@ -315,13 +363,25 @@ onBeforeUnmount(() => {
             <div v-if="historyLoading" class="history-empty">正在加载…</div>
             <div v-else-if="historyConversations.length === 0" class="history-empty">还没有历史对话</div>
             <template v-else>
-              <button v-for="item in historyConversations" :key="item.id" type="button" class="history-item" :class="{ active: item.id === store.conversationId }" @click="selectConversation(item.id)">
-                <span class="history-dot" aria-hidden="true"></span>
-                <strong class="history-title">{{ item.title }}</strong>
-                <time class="history-time" :datetime="new Date(item.createdAt).toISOString()">{{ formatHistoryTime(item.createdAt) }}</time>
-              </button>
+              <div v-for="item in historyConversations" :key="item.id" class="history-item" :class="{ active: item.id === store.conversationId }">
+                <button type="button" class="history-open" @click="selectConversation(item.id)">
+                  <span class="history-dot" aria-hidden="true"></span>
+                  <strong class="history-title">{{ item.title }}</strong>
+                  <time class="history-time" :datetime="new Date(item.createdAt).toISOString()">{{ formatHistoryTime(item.createdAt) }}</time>
+                </button>
+                <HistoryDeleteButton
+                  :label="`删除对话：${item.title}`"
+                  :disabled="store.streaming || historyMutating"
+                  @delete="removeHistoryConversation(item)"
+                />
+              </div>
             </template>
           </div>
+          <HistoryClearButton
+            :busy="historyClearing"
+            :disabled="store.streaming || historyMutating || historyConversations.length === 0"
+            @clear="clearHistoryConversations"
+          />
         </aside>
       </Transition>
       <div class="assistant-main">
@@ -567,9 +627,11 @@ onBeforeUnmount(() => {
 .history-head button { display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--color-muted); font-size: 20px; line-height: 1; cursor: pointer; }
 .history-head button:active { background: var(--control-bg); }
 .history-list { display: flex; flex: 1; flex-direction: column; gap: 1px; min-height: 0; padding: 5px 6px 8px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
-.history-item { display: flex; flex: none; align-items: center; gap: 7px; width: 100%; min-height: 38px; padding: 7px 7px; border: 0; border-radius: 10px; background: transparent; color: var(--color-ink); text-align: left; cursor: pointer; transition: background .15s ease; }
+.history-item { display: flex; flex: none; align-items: center; width: 100%; min-height: 38px; border-radius: 10px; transition: background .15s ease; }
 .history-item:hover { background: var(--surface-tint); }
 .history-item.active { background: rgba(79, 110, 247, .11); }
+.history-open { display: flex; flex: 1; align-items: center; gap: 7px; min-width: 0; min-height: 38px; padding: 7px 1px 7px 7px; border: 0; background: transparent; color: var(--color-ink); text-align: left; cursor: pointer; }
+.history-open:active { opacity: .72; }
 .history-dot { flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--color-line); }
 .history-item.active .history-dot { background: var(--accent); box-shadow: 0 0 0 3px rgba(79, 110, 247, .12); }
 .history-title { flex: 1; min-width: 0; overflow: hidden; font-size: 12px; font-weight: 550; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }

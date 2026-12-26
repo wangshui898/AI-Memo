@@ -4,6 +4,20 @@
 
 ## [未发布] - 2026-12-26
 
+### AI 历史、闹钟已提醒与便签已完成记录清理
+
+- AI 助手历史抽屉的每条会话后新增独立的删除图标按钮；标题、时间与点击切换会话区域保持细长布局，删除按钮不触发会话切换。点击后二次确认，删除该会话、级联消息以及关联的 `assistant_operations` 记录；不再把聊天原话残留在数据库或备份中，已创建的备忘录和便签保持原状。正在生成回复时删除与清空按钮禁用。
+- AI 助手历史抽屉右下角新增“清空记录”，二次确认后调用 `DefaultConversationService.clear()`：在同一事务内删除全部 `ai_conversations`（消息级联）及 `conversation_id IS NOT NULL` 操作账本；未关联会话的独立操作保留。若当前正在查看的会话被单条删除或全部清空，界面同步回到空白新对话；历史抽屉保持打开并显示空状态。
+- 闹钟“已提醒”每条真实触发记录后新增同款删除图标，右下角新增“清空记录”。`DefaultReminderService.removeTriggeredHistory(id)` 与 `clearTriggeredHistory()` 只删除 `reminder_fires` 历史行；不删除备忘录、不取消或重排 `reminder`，一次性已触发状态与重复提醒下一次计划均保持。
+- 便签“已完成”每条卡片已有删除图标，本次不再叠加单条删除，只在抽屉右下角新增“清空记录”。`DefaultQuickNoteService.removeArchived()` 只对已完成且未删除的便签写 `deleted_at`，与现有单条删除同为软删除；普通便签不受影响。清空失败在抽屉内显示原因。
+- 新增共享组件 `HistoryDeleteButton.vue`（危险色垃圾桶图标）与 `HistoryClearButton.vue`（右下角文字胶囊），三处抽屉统一视觉与禁用/清空中文案。
+
+### 历史记录清理验证
+
+- `npm run typecheck` 通过；Vitest 5 共 17 个测试文件、97 个用例全部通过；Vite 8.4.6 生产构建通过；Capacitor 9.2.1 `cap sync android` 成功。
+- 新增 `tests/historyCleanup.spec.ts` 3 个集成用例：单条/全部删会话同步清除消息和关联操作账本、保留独立操作及已创建备忘录；单条/全部清闹钟历史只写 `reminder_fires`，已排提醒和业务备忘录仍为 scheduled/active；清空已完成仅软删除归档便签，普通便签保留，重复清空返回 0。
+- 按钮位置、触控命中、确认弹窗与清空后空状态由用户真机复核；当前环境未执行本地 Gradle/Android 构建，签名 APK 由推送后的 GitHub Actions 产出。
+
 ### 备忘录批量清理与回收站批量永久删除
 
 - “已过期”和“已完成”列表标题右侧新增“一键清空”。点击后显示带条数的危险操作确认；确认调用 `MemoStore.clearMemosInView(view)`，按整个视图取得全部记录并逐条软删除到“已删除”，不因当前搜索词或分类筛选只清掉一部分。清空不会直接销毁数据，进入回收站后仍可单条恢复；已完成记录保留完成状态，恢复后回到“已完成”。

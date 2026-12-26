@@ -123,4 +123,13 @@ export class DefaultQuickNoteService {
     const result = await this.driver.execute('UPDATE quick_notes SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL', [now, now, id]);
     return (result.changes ?? 0) > 0;
   }
+
+  /** 清空全部已完成便签；与单条删除一致走软删除，普通便签不受影响。 */
+  async removeArchived(now = Date.now()): Promise<number> {
+    const result = await this.driver.execute(
+      'UPDATE quick_notes SET deleted_at = ?, updated_at = ? WHERE deleted_at IS NULL AND archived_at IS NOT NULL',
+      [now, now],
+    );
+    return result.changes ?? 0;
+  }
 }

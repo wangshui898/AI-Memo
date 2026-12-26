@@ -97,7 +97,20 @@ export class DefaultConversationService {
   }
 
   async remove(conversationId: string): Promise<boolean> {
-    const result = await this.driver.execute('DELETE FROM ai_conversations WHERE id = ?', [conversationId]);
-    return (result.changes ?? 0) > 0;
+    return this.driver.transaction(async (executor) => {
+      // 会话操作账本没有外键，手动随会话一起删除，避免聊天原话残留在备份或数据库里。
+      await executor.execute('DELETE FROM assistant_operations WHERE conversation_id = ?', [conversationId]);
+      const result = await executor.execute('DELETE FROM ai_conversations WHERE id = ?', [conversationId]);
+      return (result.changes ?? 0) > 0;
+    });
+  }
+
+  /** 清空全部聊天记录；未关联会话的独立操作账本保留。 */
+  async clear(): Promise<number> {
+    return this.driver.transaction(async (executor) => {
+      await executor.execute('DELETE FROM assistant_operations WHERE conversation_id IS NOT NULL');
+      const result = await executor.execute('DELETE FROM ai_conversations');
+      return result.changes ?? 0;
+    });
   }
 }

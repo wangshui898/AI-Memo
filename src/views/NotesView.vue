@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import HistoryClearButton from '@/components/HistoryClearButton.vue';
 import TopBar from '@/components/TopBar.vue';
 import { useLongPressReorder } from '@/composables/useLongPressReorder';
 import { getServiceRegistry } from '@/services/runtime';
@@ -22,6 +23,8 @@ const selected = ref<QuickNote | null>(null);
 const editTitle = ref('');
 const editContent = ref('');
 const detailError = ref('');
+const completedClearing = ref(false);
+const completedError = ref('');
 const listRef = ref<HTMLElement | null>(null);
 
 const visibleNotes = computed(() => {
@@ -49,6 +52,7 @@ async function load() {
 async function toggleCompletedView() {
   completedOpen.value = !completedOpen.value;
   selected.value = null;
+  completedError.value = '';
   if (completedOpen.value) await load();
 }
 
@@ -122,6 +126,27 @@ async function deleteCard(note: QuickNote) {
   await getServiceRegistry().quickNotes.remove(note.id);
   await load();
 }
+
+async function clearCompletedNotes() {
+  if (completedClearing.value || loading.value || completedNotes.value.length === 0) return;
+  completedError.value = '';
+  if (!(await ui.confirm({
+    title: '清空已完成便签',
+    message: `确定清空全部 ${completedNotes.value.length} 条已完成便签吗？清空后无法恢复，普通便签不受影响。`,
+    confirmText: '清空记录',
+    danger: true,
+  }))) return;
+  completedClearing.value = true;
+  try {
+    await getServiceRegistry().quickNotes.removeArchived();
+    await load();
+  } catch (cause) {
+    completedError.value = cause instanceof Error ? cause.message : '清空已完成便签失败。';
+  } finally {
+    completedClearing.value = false;
+  }
+}
+
 let disposeBack: (() => void) | null = null;
 onMounted(() => {
   disposeBack = setBackHandler(() => {
@@ -186,6 +211,7 @@ onBeforeUnmount(() => disposeBack?.());
           <div><strong>已完成</strong><span>{{ completedNotes.length }}</span></div>
           <button type="button" aria-label="关闭已完成便签" @click="completedOpen = false">×</button>
         </div>
+        <div v-if="completedError" class="completed-error">{{ completedError }}</div>
         <div class="completed-list">
           <div v-if="loading" class="completed-empty">正在加载…</div>
           <div v-else-if="visibleCompleted.length === 0" class="completed-empty">还没有已完成的便签</div>
@@ -199,6 +225,11 @@ onBeforeUnmount(() => disposeBack?.());
             </article>
           </template>
         </div>
+        <HistoryClearButton
+          :busy="completedClearing"
+          :disabled="loading || completedClearing || completedNotes.length === 0"
+          @clear="clearCompletedNotes"
+        />
       </aside>
     </Transition>
 
@@ -267,6 +298,7 @@ onBeforeUnmount(() => disposeBack?.());
 .completed-head span { color: var(--color-muted); font-size: 12px; }
 .completed-head button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--color-muted); font-size: 20px; cursor: pointer; }
 .completed-list { display: flex; flex: 1; flex-direction: column; gap: 6px; min-height: 0; padding: 7px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.completed-error { flex: none; margin: 7px 7px 0; padding: 7px 9px; border-radius: 10px; background: var(--danger-surface); color: var(--danger); font-size: 11px; line-height: 1.45; }
 .completed-row { display: flex; flex: none; align-items: center; gap: 6px; padding: 9px 8px 9px 10px !important; border-radius: 15px !important; cursor: pointer; touch-action: pan-y; }
 .completed-empty { padding: 34px 10px; color: var(--color-muted); font-size: 12px; text-align: center; }
 .completed-pop-enter-active, .completed-pop-leave-active { transition: transform .2s cubic-bezier(.2, .8, .2, 1), opacity .16s ease; }

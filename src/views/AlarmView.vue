@@ -1,18 +1,24 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import HistoryClearButton from '@/components/HistoryClearButton.vue';
+import HistoryDeleteButton from '@/components/HistoryDeleteButton.vue';
 import TopBar from '@/components/TopBar.vue';
 import { getServiceRegistry } from '@/services/runtime';
 import { reminderBridge } from '@/native/reminderBridge';
+import { useUiStore } from '@/stores/ui';
 import type { ReminderFireItem, ReminderListItem } from '@/services';
 import type { ReminderStatus } from '@/types/models';
 import { formatDateTime } from '@/utils/format';
 
 type PermissionKey = 'notification' | 'exactAlarm' | 'fullScreenIntent' | 'batteryOptimization';
 
+const ui = useUiStore();
 const reminders = ref<ReminderListItem[]>([]);
 const triggeredHistory = ref<ReminderFireItem[]>([]);
 const historyOpen = ref(false);
 const historyLoading = ref(true);
+const historyBusy = ref(false);
+const historyClearing = ref(false);
 const search = ref('');
 const visibleReminders = computed(() => {
   const keyword = search.value.trim().toLowerCase();
@@ -65,6 +71,49 @@ function toggleTriggeredHistory() {
   historyOpen.value = !historyOpen.value;
 }
 
+async function removeTriggeredEntry(item: ReminderFireItem) {
+  if (historyBusy.value) return;
+  historyBusy.value = true;
+  error.value = '';
+  try {
+    if (!(await ui.confirm({
+      title: '删除提醒记录',
+      message: `确定删除“${item.title}”的这条已提醒记录吗？不会删除备忘录，也不会关闭后续提醒。`,
+      confirmText: '删除',
+      danger: true,
+    }))) return;
+    if (await getServiceRegistry().reminder.removeTriggeredHistory(item.id)) {
+      triggeredHistory.value = triggeredHistory.value.filter((history) => history.id !== item.id);
+    }
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : '删除提醒记录失败。';
+  } finally {
+    historyBusy.value = false;
+  }
+}
+
+async function clearTriggeredEntries() {
+  if (historyBusy.value || triggeredHistory.value.length === 0) return;
+  historyBusy.value = true;
+  error.value = '';
+  try {
+    if (!(await ui.confirm({
+      title: '清空已提醒记录',
+      message: `确定清空全部 ${triggeredHistory.value.length} 条已提醒记录吗？不会删除备忘录或后续闹钟。`,
+      confirmText: '清空记录',
+      danger: true,
+    }))) return;
+    historyClearing.value = true;
+    await getServiceRegistry().reminder.clearTriggeredHistory();
+    triggeredHistory.value = [];
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : '清空提醒记录失败。';
+  } finally {
+    historyClearing.value = false;
+    historyBusy.value = false;
+  }
+}
+
 async function openPermission(key: PermissionKey) {
   try {
     if (key === 'notification') await reminderBridge.requestNotificationPermission();
@@ -113,9 +162,19 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisibil
             <div v-for="item in triggeredHistory" :key="item.id" class="history-item">
               <span class="history-alarm-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 7a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM12 10v3.5l2.2 1.3M5.5 4.5 3.5 6.5M18.5 4.5l2 2" /></svg></span>
               <span class="history-copy"><strong>{{ item.title }}</strong><small>{{ formatDateTime(item.scheduledAt) }} · {{ item.repeatRule ? '重复' : '一次' }}</small></span>
+              <HistoryDeleteButton
+                :label="`删除提醒记录：${item.title}`"
+                :disabled="historyBusy"
+                @delete="removeTriggeredEntry(item)"
+              />
             </div>
           </template>
         </div>
+        <HistoryClearButton
+          :busy="historyClearing"
+          :disabled="historyBusy || triggeredHistory.length === 0"
+          @clear="clearTriggeredEntries"
+        />
       </aside>
     </Transition>
     <div v-if="error" class="alarm-banner glass-surface">{{ error }}</div>
