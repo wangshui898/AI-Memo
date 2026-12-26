@@ -104,7 +104,7 @@ V4.3 第 10 节定义 12 张核心表：
 | 会话 | `ai_conversations` | 保存智能体、模型、提示词版本及其快照，避免配置变更破坏历史 |
 | 消息 | `ai_messages` | 保存会话角色、正文；旧 `tool_calls` 字段仅兼容历史数据 |
 | 操作日志 | `operation_logs` | 保存前后快照、批次和撤销状态，是事务回滚的数据基础 |
-| 全局设置 | `app_settings` | JSON/字符串值；保存分类权重阈值、倒计时、撤销窗口、远程提示词配置/最近成功缓存/最后拉取状态等 |
+| 全局设置 | `app_settings` | JSON/字符串值；保存分类权重、倒计时、撤销窗口、远程提示词，以及 `alarm.settings.v1` 默认闹钟/通知方式/响铃次数/间隔 |
 
 迁移 v3-v9 的扩展表：`quick_notes`（便签，v9 起支持软删除与助手操作 UUID）、`usage_events`（统计事件）、`assistant_operations`（单助手操作账本：UUID、会话、原话、动作、状态、参数/候选、澄清、目标类型/id、结构化结果、时间戳）。
 
@@ -202,6 +202,8 @@ GitHub Raw / 自建 HTTPS（可拼接代理前缀或 {url} 模板）
 - 闹钟页打开及从系统设置恢复可见时运行 `reconcile`：为旧定时备忘录补建提醒，重试 `failed`，重注册 `scheduled`；不复活用户明确 `cancelled`、过去、已完成或已删除的事项。
 - Kotlin 层处理 `BOOT_COMPLETED`、时区和系统时间变化，直接读取 SharedPreferences 并重排；重复规则从原计划时间推进到下一次未来时刻并持久化。
 - 接收器使用字符串集合 `triggered` 回传触发 ID，插件兼容旧布尔键；一次性提醒同步为 `triggered`，重复提醒继续为下一周期的 `scheduled`。
+- 全局闹钟设置在每次 `ReminderService.schedule` 时读取：`DefaultAlarmSettingsService` 的默认开启开关同时约束手动新建、语音和 AI 创建；通知方式映射为四种固定原生渠道，连续三次由 `ReminderReceiver` 用 AlarmManager 顺序调度，间隔由原生 SharedPreferences 保存，最终一次才回传触发 ID。`cancelByMemoId` 必须取消剩余 AlarmManager、连续提醒和当前通知。
+- 闹钟卡片喇叭只反映真实 `reminder.status === 'scheduled'`；开启要求未来计划时间，关闭写 `cancelled` 并从有效闹钟主列表隐藏。保存全局设置时 `reconfigureScheduled` 只重注册未删除、未完成且未来有效的当前闹钟。
 - 闹钟主列表始终 `JOIN memo`，仅显示 `memo.deleted_at IS NULL` 且 `scheduled` / `failed` 的有效项；删除、完成、取消与已触发项隐藏，恢复并在未来重新 reconcile 后显示。收到原生触发 ID 时先写 `reminder_fires` 再推进/更新 `reminder`，因此重复提醒推进后仍能回看每次真实响铃，未回传的定时或失败记录不会进入历史。
 
 ## 7. 安全与隐私
@@ -226,5 +228,6 @@ GitHub Raw / 自建 HTTPS（可拼接代理前缀或 {url} 模板）
 - 语音气泡：纯函数测试覆盖四边可达、安全区、极小视口；真实触屏拖动、长按/点按区分和原生识别权限/服务行为必须在 Android 真机验证。
 - 原生提醒：必须经过 Android 构建和真机场景；仅验证 TypeScript 调用参数不构成“提醒可靠”的证据。
 - 提醒历史：单元测试验证删除过滤、恢复重显、真实触发写历史、一次性主列表迁移及重复提醒历史保留；只有真机系统广播/通知实际触发并回传 ID 才能产生生产历史。
+- 闹钟配置：服务测试验证默认开启/关闭、卡片喇叭 toggle、连续三次/仅震动/间隔参数传给原生桥；Android 原生四类通知渠道创建、AlarmManager 后续任务、取消清理、锁屏与重启行为只能在 Android 构建和真机验收。
 - 模型目录：测试先模拟 `/models` 返回具体模型，再选择其中一个并断言数据库 `model_name`、智能体绑定、ChatService 返回与请求 `model` 字段一致；目录刷新失败只保留旧/预制选项，不更改聊天绑定。
 - 构建发布：CI 在 GitHub Runner 上只验证签名 Release；本地无法执行的环节在状态文档明确标为外部验证待办。

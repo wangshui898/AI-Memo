@@ -57,4 +57,20 @@ describe('memo card completion state', () => {
     expect(store.stats).toMatchObject({ allPending: 1, completed: 1 });
     expect(store.memos.map((item) => item.id)).toEqual([alreadyDone.id]);
   });
+
+  it('toggles a memo alarm from the card action and removes it from the active alarm list when off', async () => {
+    const memo = await services.memo.create({ title: '卡片闹钟', scheduledAt: Date.now() + 3_600_000 });
+    setActivePinia(createPinia());
+    const store = useMemoStore();
+    await store.initialize();
+    expect(store.memos.find((item) => item.id === memo.id)?.reminderStatus).toBeNull();
+
+    await store.toggleMemoAlarm(memo.id);
+    expect(store.memos.find((item) => item.id === memo.id)?.reminderStatus).toBe('scheduled');
+    expect((await services.reminder.list()).map((item) => item.memoId)).toContain(memo.id);
+
+    await store.toggleMemoAlarm(memo.id);
+    expect(store.memos.find((item) => item.id === memo.id)?.reminderStatus).toBe('cancelled');
+    expect((await services.reminder.list()).map((item) => item.memoId)).not.toContain(memo.id);
+  });
 });

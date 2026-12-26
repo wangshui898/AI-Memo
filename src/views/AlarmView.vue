@@ -89,7 +89,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisibil
 
 <template>
   <section class="page alarm-page">
-    <TopBar v-model="search" placeholder="搜索闹钟">
+    <TopBar v-model="search" compact placeholder="搜索闹钟">
       <template #leading>
         <button type="button" class="alarm-history-toggle" :class="{ active: historyOpen }" :aria-expanded="historyOpen" aria-label="查看已提醒闹钟" @click="toggleTriggeredHistory">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM12 10v3.5l2.2 1.3M5.5 4.5 3.5 6.5M18.5 4.5l2 2" /></svg>
@@ -155,10 +155,10 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisibil
 
 <style scoped>
 .alarm-page { padding-top: calc(var(--safe-top) + 14px); padding-bottom: calc(var(--nav-clearance) + 24px); }
-.alarm-history-toggle { display: grid; place-items: center; flex: 0 0 auto; width: 44px; height: 44px; padding: 0; border: 1px solid var(--glass-border); border-radius: 16px; background: var(--glass-bg); box-shadow: var(--glass-shadow); color: var(--color-muted); cursor: pointer; backdrop-filter: blur(var(--glass-blur)) saturate(140%); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%); transition: transform .16s ease, color .16s ease, background .16s ease; }
+.alarm-history-toggle { display: grid; place-items: center; flex: 0 0 auto; width: 38px; height: 38px; padding: 0; border: 1px solid var(--glass-border); border-radius: 14px; background: var(--glass-bg); box-shadow: var(--glass-shadow); color: var(--color-muted); cursor: pointer; backdrop-filter: blur(var(--glass-blur)) saturate(140%); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%); transition: transform .16s ease, color .16s ease, background .16s ease; }
 .alarm-history-toggle:active { transform: scale(.94); }
 .alarm-history-toggle.active { background: rgba(16, 155, 128, .14) !important; color: #0f9b82; }
-.alarm-history-toggle svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.alarm-history-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .history-dismiss { position: fixed; inset: 0; z-index: 54; background: transparent; }
 .alarm-history-drawer { position: fixed; top: calc(var(--safe-top) + 14px); bottom: var(--nav-clearance); left: max(16px, calc((100vw - 760px) / 2 + 16px)); z-index: 55; display: flex; flex-direction: column; width: min(76vw, 320px); overflow: hidden; border: 1px solid var(--glass-border); border-radius: 0 20px 20px 0; background: linear-gradient(145deg, rgba(238, 244, 255, .97), rgba(246, 242, 255, .97) 52%, rgba(234, 248, 247, .97)); box-shadow: 12px 0 34px rgba(38, 52, 96, .18); backdrop-filter: blur(26px) saturate(140%); -webkit-backdrop-filter: blur(26px) saturate(140%); }
 [data-theme="dark"] .alarm-history-drawer { background: linear-gradient(145deg, rgba(15, 23, 42, .97), rgba(21, 28, 50, .97) 52%, rgba(17, 33, 36, .97)); box-shadow: 12px 0 34px rgba(0, 0, 0, .38); }

@@ -6,6 +6,7 @@ import type { DefaultClassificationService } from './classificationService';
 import type { DefaultMemoService } from './memoService';
 import type { DefaultQuickNoteService } from './quickNoteService';
 import type { DefaultReminderService } from './reminderService';
+import type { DefaultAlarmSettingsService } from './alarmSettingsService';
 
 export type AssistantOperationStatus = 'planned' | 'awaiting_input' | 'succeeded' | 'failed' | 'cancelled';
 export type AssistantTargetType = 'memo' | 'note';
@@ -196,6 +197,7 @@ export class AssistantOperationService {
     private readonly notes: DefaultQuickNoteService,
     private readonly reminders: DefaultReminderService,
     private readonly classification?: DefaultClassificationService,
+    private readonly alarmSettings?: DefaultAlarmSettingsService,
   ) {}
 
   async create(input: { id: string; conversationId: string | null; userMessage: string; action: string; payload: Record<string, unknown> }): Promise<AssistantOperation> {
@@ -285,7 +287,9 @@ export class AssistantOperationService {
     if (existing[0]) {
       if (existing[0].deleted_at !== null) throw new Error('该操作对应的备忘录已被删除，不能重复确认成功。');
       const reminder = await this.reminders.findByMemoId(existing[0].id);
-      const result = this.memoCreatedResult(existing[0].title, existing[0].scheduled_at, existing[0].id, false, reminder?.status === 'scheduled', reminder?.status === 'scheduled' ? null : '提醒尚未成功注册');
+      const scheduled = reminder?.status === 'scheduled';
+      const disabledByDefault = !scheduled && (await this.alarmSettings?.get())?.defaultEnabled === false;
+      const result = this.memoCreatedResult(existing[0].title, existing[0].scheduled_at, existing[0].id, false, scheduled, scheduled || disabledByDefault ? null : '提醒尚未成功注册', disabledByDefault);
       await this.markSucceeded(operationId, result);
       return result;
     }
@@ -295,7 +299,7 @@ export class AssistantOperationService {
     );
     if (duplicate[0]) {
       const reminderState = await this.scheduleVerifiedReminder(duplicate[0].id, duplicate[0].scheduled_at);
-      const result = this.memoCreatedResult(duplicate[0].title, duplicate[0].scheduled_at, duplicate[0].id, true, reminderState.scheduled, reminderState.warning);
+      const result = this.memoCreatedResult(duplicate[0].title, duplicate[0].scheduled_at, duplicate[0].id, true, reminderState.scheduled, reminderState.warning, reminderState.disabled);
       await this.markSucceeded(operationId, result);
       return result;
     }
@@ -322,27 +326,31 @@ export class AssistantOperationService {
       }
     }
     const reminderState = await this.scheduleVerifiedReminder(verified.id, draft.scheduledAt);
-    const result = this.memoCreatedResult(verified.title, draft.scheduledAt, verified.id, false, reminderState.scheduled, reminderState.warning);
+    const result = this.memoCreatedResult(verified.title, draft.scheduledAt, verified.id, false, reminderState.scheduled, reminderState.warning, reminderState.disabled);
     await this.markSucceeded(operationId, result);
     return result;
   }
 
-  private async scheduleVerifiedReminder(memoId: string, scheduledAt: number): Promise<{ scheduled: boolean; warning: string | null }> {
+  private async scheduleVerifiedReminder(memoId: string, scheduledAt: number): Promise<{ scheduled: boolean; warning: string | null; disabled: boolean }> {
+    const settings = await this.alarmSettings?.get();
+    if (settings && !settings.defaultEnabled) {
+      return { scheduled: false, warning: null, disabled: true };
+    }
     try {
       const reminder = await this.reminders.schedule(memoId, scheduledAt, null);
       const verified = await this.reminders.findByMemoId(memoId);
       if (reminder.status !== 'scheduled' || verified?.status !== 'scheduled') {
-        return { scheduled: false, warning: '提醒未成功注册，请检查通知和精确闹钟权限' };
+        return { scheduled: false, warning: '提醒未成功注册，请检查通知和精确闹钟权限', disabled: false };
       }
-      return { scheduled: true, warning: null };
+      return { scheduled: true, warning: null, disabled: false };
     } catch (error) {
-      return { scheduled: false, warning: error instanceof Error ? error.message : '提醒未成功注册，请检查通知和精确闹钟权限' };
+      return { scheduled: false, warning: error instanceof Error ? error.message : '提醒未成功注册，请检查通知和精确闹钟权限', disabled: false };
     }
   }
 
-  private memoCreatedResult(title: string, scheduledAt: number, id: string, duplicate: boolean, reminderScheduled: boolean, reminderWarning: string | null): AssistantOperationResult {
+  private memoCreatedResult(title: string, scheduledAt: number, id: string, duplicate: boolean, reminderScheduled: boolean, reminderWarning: string | null, reminderDisabled = false): AssistantOperationResult {
     const prefix = duplicate ? '已有一条相同安排，没有重复添加：' : '已添加到备忘录：';
-    const reminderText = reminderScheduled ? '，提醒已开启。' : `；${reminderWarning ?? '提醒未成功注册'}。`;
+    const reminderText = reminderScheduled ? '，提醒已开启。' : reminderDisabled ? '，已按默认设置关闭闹钟。' : `；${reminderWarning ?? '提醒未成功注册'}。`;
     return {
       summary: `${prefix}${formatDateTime(scheduledAt)} · ${title}${reminderText}`,
       targetType: 'memo',

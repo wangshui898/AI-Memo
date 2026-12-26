@@ -7,7 +7,7 @@ import { useAssistantStore } from '@/stores/assistant';
 import VoiceMemoBubble from '@/components/VoiceMemoBubble.vue';
 import SwipeToSave from '@/components/SwipeToSave.vue';
 import type { MemoPriority } from '@/types/models';
-import type { VoiceMemoDraft } from '@/services';
+import type { AlarmSettings, VoiceMemoDraft } from '@/services';
 import { fromDateTimeLocal, resolveTimezone, toDateTimeLocal } from '@/utils/format';
 
 const route = useRoute();
@@ -23,6 +23,7 @@ const originalCategoryId = ref<string | null>(null);
 const voiceProcessing = ref(false);
 const voiceStatus = ref('');
 const voiceDraft = ref<VoiceMemoDraft | null>(null);
+const defaultAlarmEnabled = ref(true);
 
 const form = reactive({
   title: '',
@@ -47,7 +48,7 @@ const categoryOptions = computed(() => {
 });
 
 watch(() => form.scheduledAt, (value) => {
-  if (!isEdit.value) form.reminderEnabled = Boolean(value);
+  if (!isEdit.value) form.reminderEnabled = Boolean(value) && defaultAlarmEnabled.value;
 });
 
 async function handleVoice(transcript: string) {
@@ -63,7 +64,7 @@ async function handleVoice(transcript: string) {
     form.categoryId = draft.categoryId ?? '';
     form.scheduledAt = toDateTimeLocal(draft.scheduledAt);
     form.priority = draft.priority;
-    form.reminderEnabled = draft.reminderEnabled && Boolean(draft.scheduledAt);
+    form.reminderEnabled = draft.reminderEnabled && Boolean(draft.scheduledAt) && defaultAlarmEnabled.value;
     form.repeatRule = draft.repeatRule ?? 'none';
     voiceStatus.value = draft.warning || '已根据语音填好表单，你可以继续修改，然后滑动保存。';
   } catch (cause) {
@@ -168,6 +169,9 @@ function goBack() {
 onMounted(async () => {
   try {
     await memoStore.initialize();
+    const alarmSettings: AlarmSettings = await getServiceRegistry().alarmSettings.get();
+    defaultAlarmEnabled.value = alarmSettings.defaultEnabled;
+    if (!memoId.value) form.reminderEnabled = alarmSettings.defaultEnabled && Boolean(form.scheduledAt);
     if (memoId.value) {
       const memo = await getServiceRegistry().memo.findById(memoId.value);
       if (!memo) {

@@ -15,6 +15,7 @@ const preferences = usePreferencesStore();
 const ui = useUiStore();
 const listRef = ref<HTMLElement | null>(null);
 const completingId = ref<string | null>(null);
+const alarmBusyId = ref<string | null>(null);
 
 const visibleCategories = computed(() => {
   const all = memoStore.enabledCategories;
@@ -82,6 +83,15 @@ async function toggleComplete(id: string) {
     completingId.value = null;
   }
 }
+
+async function toggleAlarm(id: string) {
+  if (alarmBusyId.value) return;
+  alarmBusyId.value = id;
+  memoStore.error = null;
+  try { await memoStore.toggleMemoAlarm(id); }
+  catch (cause) { memoStore.error = cause instanceof Error ? cause.message : '切换闹钟失败。'; }
+  finally { alarmBusyId.value = null; }
+}
 onMounted(() => {
   void memoStore.initialize();
 });
@@ -89,7 +99,7 @@ onMounted(() => {
 
 <template>
   <section class="page memo-home">
-    <TopBar :model-value="memoStore.search" placeholder="搜索标题、正文或分类" @update:model-value="memoStore.setSearch" />
+    <TopBar compact :model-value="memoStore.search" placeholder="搜索标题、正文或分类" @update:model-value="memoStore.setSearch" />
 
     <CategoryNav :categories="visibleCategories" :selected="appStore.categoryFilter" @select="memoStore.setFilter" />
 
@@ -117,9 +127,11 @@ onMounted(() => {
         :key="memo.id"
         :memo="memo"
         :completing="completingId === memo.id"
+        :alarm-busy="alarmBusyId === memo.id"
         :class="{ dragging: draggingIndex === index }"
         @toggle-pin="memoStore.togglePin"
         @toggle-complete="toggleComplete"
+        @toggle-reminder="toggleAlarm"
         @restore="memoStore.restoreMemo"
         @delete="deleteMemo"
         @pointerdown="onPointerDown($event, index)"

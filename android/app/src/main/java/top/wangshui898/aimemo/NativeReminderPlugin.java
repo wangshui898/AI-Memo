@@ -38,7 +38,6 @@ import java.util.Set;
 )
 public class NativeReminderPlugin extends Plugin {
     private static final String PREFS = "ai_memo_reminders";
-    private static final String CHANNEL_ID = "ai_memo_reminders_channel";
 
     @PluginMethod
     public void schedule(PluginCall call) {
@@ -48,6 +47,14 @@ public class NativeReminderPlugin extends Plugin {
             String body = call.getString("body", "");
             long triggerAt = call.getLong("triggerAt", 0L);
             String repeatRule = call.getString("repeatRule", null);
+            Integer requestedRingCount = call.getInt("ringCount", 1);
+            int ringCount = Math.max(1, Math.min(3, requestedRingCount == null ? 1 : requestedRingCount));
+            Long requestedInterval = call.getLong("intervalMs", 300000L);
+            long intervalMs = Math.max(60000L, requestedInterval == null ? 300000L : requestedInterval);
+            Boolean requestedSound = call.getBoolean("soundEnabled", true);
+            boolean soundEnabled = requestedSound == null || requestedSound;
+            Boolean requestedVibrate = call.getBoolean("vibrateEnabled", true);
+            boolean vibrateEnabled = requestedVibrate == null || requestedVibrate;
             if (id == null || triggerAt <= 0) {
                 call.reject("缺少 id 或 triggerAt。");
                 return;
@@ -64,9 +71,9 @@ public class NativeReminderPlugin extends Plugin {
                 call.reject("精确闹钟权限未开启。");
                 return;
             }
-            ensureChannel();
-            storePending(id, title, body, triggerAt, repeatRule);
-            setAlarm(id, title, body, triggerAt, repeatRule);
+            ReminderChannels.ensure(getContext(), soundEnabled, vibrateEnabled);
+            storePending(id, title, body, triggerAt, repeatRule, ringCount, intervalMs, soundEnabled, vibrateEnabled, 0, triggerAt);
+            setAlarm(id, title, body, triggerAt, repeatRule, ringCount, intervalMs, soundEnabled, vibrateEnabled, 0, triggerAt);
             JSObject result = new JSObject();
             result.put("scheduled", true);
             result.put("notificationId", id.hashCode());
@@ -85,6 +92,8 @@ public class NativeReminderPlugin extends Plugin {
         }
         cancelAlarm(id);
         getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(id).apply();
+        NotificationManager notifications = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+        if (notifications != null) notifications.cancel(id.hashCode());
         call.resolve();
     }
 
@@ -226,18 +235,28 @@ public class NativeReminderPlugin extends Plugin {
         call.resolve();
     }
 
-    private void storePending(String id, String title, String body, long triggerAt, String repeatRule) {
+    private void storePending(String id, String title, String body, long triggerAt, String repeatRule,
+                              int ringCount, long intervalMs, boolean soundEnabled, boolean vibrateEnabled,
+                              int ringIndex, long originalTriggerAt) {
         try {
             JSONObject item = new JSONObject();
             item.put("title", title);
             item.put("body", body);
             item.put("triggerAt", triggerAt);
+            item.put("originalTriggerAt", originalTriggerAt);
             item.put("repeatRule", repeatRule == null ? JSONObject.NULL : repeatRule);
+            item.put("ringCount", ringCount);
+            item.put("intervalMs", intervalMs);
+            item.put("soundEnabled", soundEnabled);
+            item.put("vibrateEnabled", vibrateEnabled);
+            item.put("ringIndex", ringIndex);
             getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(id, item.toString()).apply();
         } catch (Exception ignored) {}
     }
 
-    private void setAlarm(String id, String title, String body, long triggerAt, String repeatRule) {
+    private void setAlarm(String id, String title, String body, long triggerAt, String repeatRule,
+                          int ringCount, long intervalMs, boolean soundEnabled, boolean vibrateEnabled,
+                          int ringIndex, long originalTriggerAt) {
         AlarmManager manager = (AlarmManager) getContext().getSystemService(Context.ALARM_SERVICE);
         Intent intent = new Intent(getContext(), ReminderReceiver.class);
         intent.setAction("top.wangshui898.aimemo.REMINDER");
@@ -245,7 +264,13 @@ public class NativeReminderPlugin extends Plugin {
         intent.putExtra("title", title);
         intent.putExtra("body", body);
         intent.putExtra("triggerAt", triggerAt);
+        intent.putExtra("originalTriggerAt", originalTriggerAt);
         intent.putExtra("repeatRule", repeatRule);
+        intent.putExtra("ringCount", ringCount);
+        intent.putExtra("intervalMs", intervalMs);
+        intent.putExtra("soundEnabled", soundEnabled);
+        intent.putExtra("vibrateEnabled", vibrateEnabled);
+        intent.putExtra("ringIndex", ringIndex);
         PendingIntent pending = PendingIntent.getBroadcast(getContext(), id.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         if (manager != null) {
             manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending);
@@ -279,15 +304,4 @@ public class NativeReminderPlugin extends Plugin {
         return manager != null && manager.areNotificationsEnabled();
     }
 
-    private void ensureChannel() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            return;
-        }
-        NotificationManager manager = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
-        NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "备忘录提醒", NotificationManager.IMPORTANCE_HIGH);
-        channel.setDescription("AI 备忘录的计划与定时提醒");
-        if (manager != null) {
-            manager.createNotificationChannel(channel);
-        }
-    }
 }

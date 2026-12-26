@@ -151,6 +151,20 @@ export const useMemoStore = defineStore('memo', {
       await this.refreshAll();
       return memo;
     },
+    async toggleMemoAlarm(id: string) {
+      const memo = this.memos.find((item) => item.id === id);
+      if (!memo || memo.deletedAt || memo.status !== 'active') throw new Error('当前备忘录无法设置闹钟。');
+      const reminder = getServiceRegistry().reminder;
+      const alarmOn = memo.reminderStatus === 'scheduled';
+      if (alarmOn) {
+        await reminder.cancelByMemoId(id);
+      } else {
+        if (!memo.scheduledAt || memo.scheduledAt <= Date.now()) throw new Error('请先为备忘录设置未来的计划时间。');
+        const existing = await reminder.findByMemoId(id);
+        await reminder.schedule(id, memo.scheduledAt, existing?.repeatRule ?? null);
+      }
+      await this.refreshAll();
+    },
     async reopenMemo(id: string): Promise<Memo | null> {
       const memo = await getServiceRegistry().memo.reopen(id);
       if (memo?.scheduledAt && memo.scheduledAt > Date.now()) {

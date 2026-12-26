@@ -265,4 +265,13 @@ describe('single memo assistant closed loop', () => {
     expect(store.conversationId).toBeNull();
     expect((await services.conversations.list()).some((item) => item.id === conversation.id)).toBe(true);
   });
+
+  it('respects the global default-off alarm setting for a newly created timed memo', async () => {
+    await services.alarmSettings.save({ defaultEnabled: false, notificationMode: 'sound_vibrate', ringMode: 'once', followUpMinutes: 5 });
+    replies.push(JSON.stringify({ action: 'create', title: '下午交报告', date_expr: 'today', time_expr: '15:00', schedule_requested: true }));
+    const reply = await new ChatService().send({ userMessage: '今天下午三点交报告' });
+    expect(reply.finalText).toContain('已按默认设置关闭闹钟');
+    expect(await services.memo.list()).toHaveLength(1);
+    expect(await services.reminder.list('scheduled')).toHaveLength(0);
+  });
 });

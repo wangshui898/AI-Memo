@@ -2,6 +2,7 @@ import type { SqliteDriver } from '@/database';
 import type { Reminder, ReminderStatus } from '@/types/models';
 import { createId } from '@/utils/id';
 import { reminderBridge } from '@/native/reminderBridge';
+import { DefaultAlarmSettingsService } from './alarmSettingsService';
 
 interface ReminderRow {
   id: string;
@@ -59,7 +60,11 @@ function localTimezone(): string {
 }
 
 export class DefaultReminderService {
-  constructor(private readonly driver: SqliteDriver) {}
+  private readonly alarmSettings: DefaultAlarmSettingsService;
+
+  constructor(private readonly driver: SqliteDriver, alarmSettings?: DefaultAlarmSettingsService) {
+    this.alarmSettings = alarmSettings ?? new DefaultAlarmSettingsService(driver);
+  }
 
   async schedule(memoId: string, remindAt: number, repeatRule?: string | null): Promise<ReminderListItem> {
     const memo = await this.driver.query<{ id: string; title: string; content: string }>('SELECT id, title, content FROM memo WHERE id = ? AND deleted_at IS NULL LIMIT 1', [memoId]);
@@ -69,9 +74,17 @@ export class DefaultReminderService {
     const id = existing[0]?.id ?? createId();
     const timezone = localTimezone();
     const now = Date.now();
+    const alarmSettings = await this.alarmSettings.get();
+    const ringCount = alarmSettings.ringMode === 'three' ? 3 : 1;
+    const intervalMs = alarmSettings.followUpMinutes * 60_000;
+    const soundEnabled = alarmSettings.notificationMode === 'sound_vibrate' || alarmSettings.notificationMode === 'sound';
+    const vibrateEnabled = alarmSettings.notificationMode === 'sound_vibrate' || alarmSettings.notificationMode === 'vibrate';
     let notificationId: number | null = null;
     try {
-      const result = await reminderBridge.schedule({ id, title: memo[0].title, body: memo[0].content || '', triggerAt: remindAt, repeatRule: repeatRule ?? null });
+      const result = await reminderBridge.schedule({
+        id, title: memo[0].title, body: memo[0].content || '', triggerAt: remindAt, repeatRule: repeatRule ?? null,
+        ringCount, intervalMs, soundEnabled, vibrateEnabled,
+      });
       if (!result.scheduled) throw new Error('系统未接受提醒注册。');
       notificationId = result.notificationId;
     } catch (error) {
@@ -143,6 +156,26 @@ export class DefaultReminderService {
       }
     }
     return { total: rows.length, synced, failed, message };
+  }
+
+  /** 保存全局闹钟设置后，把响铃次数/声音/震动重新写入现有未来闹钟。 */
+  async reconfigureScheduled(now = Date.now()): Promise<{ total: number; synced: number; failed: number }> {
+    const rows = await this.driver.query<{ memo_id: string; remind_at: number; repeat_rule: string | null }>(
+      `SELECT r.memo_id, r.remind_at, r.repeat_rule FROM reminder r JOIN memo m ON m.id = r.memo_id
+       WHERE m.deleted_at IS NULL AND m.status = 'active' AND r.status = 'scheduled' AND r.remind_at > ?`,
+      [now],
+    );
+    let synced = 0;
+    let failed = 0;
+    for (const row of rows) {
+      try {
+        await this.schedule(row.memo_id, Number(row.remind_at), row.repeat_rule);
+        synced += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    return { total: rows.length, synced, failed };
   }
 
   async syncTriggered(): Promise<void> {

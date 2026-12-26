@@ -27,15 +27,29 @@ public final class ReminderRescheduler {
                 JSONObject item = new JSONObject((String) entry.getValue());
                 long triggerAt = item.getLong("triggerAt");
                 String repeatRule = item.has("repeatRule") && !item.isNull("repeatRule") ? item.getString("repeatRule") : null;
+                long originalTriggerAt = item.optLong("originalTriggerAt", triggerAt);
+                int ringCount = Math.max(1, Math.min(3, item.optInt("ringCount", 1)));
+                long intervalMs = Math.max(60000L, item.optLong("intervalMs", 300000L));
+                boolean soundEnabled = item.optBoolean("soundEnabled", true);
+                boolean vibrateEnabled = item.optBoolean("vibrateEnabled", true);
+                int ringIndex = Math.max(0, item.optInt("ringIndex", 0));
                 if (triggerAt <= now && repeatRule != null && !repeatRule.isEmpty()) {
                     for (int guard = 0; triggerAt <= now && guard < 1000; guard += 1) {
                         long next = nextTriggerTime(triggerAt, repeatRule);
                         if (next <= triggerAt) break;
                         triggerAt = next;
                     }
+                    originalTriggerAt = triggerAt;
+                    ringIndex = 0;
                 }
                 if (triggerAt <= now) continue;
                 item.put("triggerAt", triggerAt);
+                item.put("originalTriggerAt", originalTriggerAt);
+                item.put("ringCount", ringCount);
+                item.put("intervalMs", intervalMs);
+                item.put("soundEnabled", soundEnabled);
+                item.put("vibrateEnabled", vibrateEnabled);
+                item.put("ringIndex", ringIndex);
                 prefs.edit().putString(id, item.toString()).apply();
 
                 String title = item.optString("title", "AI 备忘录提醒");
@@ -46,7 +60,13 @@ public final class ReminderRescheduler {
                 intent.putExtra("title", title);
                 intent.putExtra("body", body);
                 intent.putExtra("triggerAt", triggerAt);
+                intent.putExtra("originalTriggerAt", originalTriggerAt);
                 intent.putExtra("repeatRule", repeatRule);
+                intent.putExtra("ringCount", ringCount);
+                intent.putExtra("intervalMs", intervalMs);
+                intent.putExtra("soundEnabled", soundEnabled);
+                intent.putExtra("vibrateEnabled", vibrateEnabled);
+                intent.putExtra("ringIndex", ringIndex);
                 PendingIntent pending = PendingIntent.getBroadcast(context, id.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
                 schedule(manager, triggerAt, pending);
             } catch (Exception ignored) {}

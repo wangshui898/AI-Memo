@@ -6,6 +6,10 @@ export interface ReminderScheduleInput {
   body: string;
   triggerAt: number;
   repeatRule?: string | null;
+  ringCount?: 1 | 3;
+  intervalMs?: number;
+  soundEnabled?: boolean;
+  vibrateEnabled?: boolean;
 }
 
 interface NativeReminderPlugin {

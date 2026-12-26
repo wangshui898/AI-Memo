@@ -3,10 +3,11 @@ import { computed } from 'vue';
 import type { MemoListItem } from '@/services';
 import { formatCreatedAt, formatDateTime, priorityLabel } from '@/utils/format';
 
-const props = defineProps<{ memo: MemoListItem; completing?: boolean }>();
+const props = defineProps<{ memo: MemoListItem; completing?: boolean; alarmBusy?: boolean }>();
 const emit = defineEmits<{
   (event: 'toggle-pin', id: string): void;
   (event: 'toggle-complete', id: string): void;
+  (event: 'toggle-reminder', id: string): void;
   (event: 'delete', id: string): void;
   (event: 'restore', id: string): void;
 }>();
@@ -14,6 +15,7 @@ const emit = defineEmits<{
 const now = Date.now();
 const upcoming = computed(() => props.memo.status === 'active' && props.memo.scheduledAt !== null && props.memo.scheduledAt >= now && props.memo.scheduledAt <= now + 2 * 60 * 60 * 1000);
 const overdue = computed(() => props.memo.status === 'active' && props.memo.scheduledAt !== null && props.memo.scheduledAt < now);
+const alarmOn = computed(() => props.memo.reminderStatus === 'scheduled');
 
 const statusText = computed(() => {
   if (props.memo.deletedAt) return '已删除';
@@ -73,6 +75,20 @@ const statusText = computed(() => {
     >
       {{ props.completing ? (memo.status === 'completed' ? '重启中…' : '完成中…') : (memo.status === 'completed' ? '重启' : '完成') }}
     </button>
+    <button
+      v-if="!memo.deletedAt && memo.status === 'active'"
+      type="button"
+      class="alarm-button"
+      :class="{ active: alarmOn }"
+      :disabled="props.alarmBusy"
+      :aria-pressed="alarmOn"
+      :aria-label="alarmOn ? '关闭闹钟' : '开启闹钟'"
+      :title="alarmOn ? '关闭闹钟' : '开启闹钟'"
+      @pointerdown.stop
+      @click.prevent.stop="emit('toggle-reminder', memo.id)"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3l4-3.5v12l-4-3.5H4z" /><path v-if="alarmOn" d="M14.8 9.2a4.4 4.4 0 0 1 0 5.6M17.4 6.8a7.7 7.7 0 0 1 0 10.4" /><path v-else d="m15 9 5.2 6M20.2 9 15 15" /></svg>
+    </button>
     <button v-if="!memo.deletedAt" type="button" class="delete-button" aria-label="删除备忘录" @pointerdown.stop @click.prevent.stop="emit('delete', memo.id)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M7 7l.8 12.5h8.4L17 7M10 10.5v6M14 10.5v6" /></svg>
     </button>
@@ -81,10 +97,15 @@ const statusText = computed(() => {
 
 <style scoped>
 .memo-card { position: relative; display: block; padding: 15px 17px; color: inherit; text-decoration: none; border-radius: 22px; transition: box-shadow .25s ease, border-color .25s ease, transform .18s ease; touch-action: pan-y; user-select: none; }
-.complete-button { position: absolute; right: 48px; bottom: 11px; display: inline-flex; align-items: center; justify-content: center; min-width: 42px; height: 27px; padding: 0 9px; border: 1px solid rgba(16, 155, 128, .32); border-radius: 999px; background: rgba(16, 155, 128, .1); color: #0f9b82; font-size: 11px; font-weight: 650; line-height: 1; cursor: pointer; white-space: nowrap; transition: transform .15s ease, background .15s ease, color .15s ease, opacity .15s ease; }
+.complete-button { position: absolute; right: 80px; bottom: 12px; display: inline-flex; align-items: center; justify-content: center; min-width: 42px; height: 27px; padding: 0 9px; border: 1px solid rgba(16, 155, 128, .32); border-radius: 999px; background: rgba(16, 155, 128, .1); color: #0f9b82; font-size: 11px; font-weight: 650; line-height: 1; cursor: pointer; white-space: nowrap; transition: transform .15s ease, background .15s ease, color .15s ease, opacity .15s ease; }
 .complete-button.completed { border-color: #169b7f; background: #169b7f; color: #fff; box-shadow: 0 4px 10px rgba(16, 155, 128, .24); }
 .complete-button:active { transform: scale(.9); }
 .complete-button:disabled { opacity: .55; cursor: wait; }
+.alarm-button { position: absolute; right: 47px; bottom: 12px; display: grid; place-items: center; width: 27px; height: 27px; padding: 0; border: 1px solid transparent; border-radius: 999px; background: var(--control-bg); color: var(--color-muted); cursor: pointer; transition: transform .15s ease, background .15s ease, color .15s ease, opacity .15s ease; }
+.alarm-button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.alarm-button.active { border-color: rgba(217, 119, 6, .24); background: rgba(245, 158, 11, .14); color: #d97706; }
+.alarm-button:active { transform: scale(.9); }
+.alarm-button:disabled { opacity: .55; cursor: wait; }
 .delete-button { position: absolute; right: 12px; bottom: 11px; display: grid; place-items: center; width: 29px; height: 29px; border: 0; border-radius: 10px; background: var(--danger-surface); color: var(--danger); cursor: pointer; transition: transform .15s ease, filter .15s ease; }
 .delete-button:active { transform: scale(.9); }
 .delete-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -115,7 +136,7 @@ const statusText = computed(() => {
 .status-badge.hot { background: rgba(244,143,152,.18); color: #c96a73; }
 .status-badge.brown { background: rgba(180,138,96,.16); color: #9a7049; }
 .status-badge.deleted { background: rgba(229,107,111,.15); color: #d9534f; }
-.memo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-right: 96px; color: var(--color-muted); font-size: 12px; }
+.memo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-right: 130px; color: var(--color-muted); font-size: 12px; }
 .category-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.38); color: var(--color-ink); }
 .category-tag.muted { color: var(--color-muted); }
 .priority-text { color: #b45309; font-weight: 600; }
@@ -125,6 +146,7 @@ const statusText = computed(() => {
 [data-theme="dark"] .status-badge.deleted { background: rgba(238,107,115,.16); color: #ffabb0; }
 [data-theme="dark"] .complete-button { border-color: rgba(111, 216, 196, .42); background: rgba(16, 155, 128, .16); color: #6fd8c4; }
 [data-theme="dark"] .complete-button.completed { border-color: #1aa888; background: #1aa888; color: #fff; }
+[data-theme="dark"] .alarm-button.active { color: #fbbf24; background: rgba(245, 158, 11, .17); }
 [data-theme="dark"] .priority-text { color: #f0b66c; }
 @media (prefers-reduced-motion: reduce) { .memo-card.upcoming { animation: none; } }
 </style>

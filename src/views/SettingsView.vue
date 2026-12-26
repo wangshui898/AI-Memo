@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { usePreferencesStore } from '@/stores/preferences';
 import { setBackHandler } from '@/utils/backHandler';
 import AppearancePanel from '@/components/AppearancePanel.vue';
+import AlarmSettingsPanel from '@/components/AlarmSettingsPanel.vue';
 import AppIconPanel from '@/components/AppIconPanel.vue';
 import AssistantConfig from '@/components/AssistantConfig.vue';
 import AvatarDisplay from '@/components/AvatarDisplay.vue';
@@ -15,11 +16,11 @@ import StatisticsPanel from '@/components/StatisticsPanel.vue';
 import { appIconUrl } from '@/constants/appIcons';
 import { iconBridge, type IconStyle } from '@/native/iconBridge';
 
-type Section = 'avatar' | 'categories' | 'style' | 'icon' | 'webdav' | 'backup' | 'models' | 'assistant' | 'statistics' | 'permissions';
+type Section = 'avatar' | 'categories' | 'style' | 'alarm' | 'icon' | 'webdav' | 'backup' | 'models' | 'assistant' | 'statistics' | 'permissions';
 const router = useRouter();
 const route = useRoute();
 const preferences = usePreferencesStore();
-const sectionIds: Section[] = ['avatar', 'categories', 'style', 'icon', 'webdav', 'backup', 'models', 'assistant', 'statistics', 'permissions'];
+const sectionIds: Section[] = ['avatar', 'categories', 'style', 'alarm', 'icon', 'webdav', 'backup', 'models', 'assistant', 'statistics', 'permissions'];
 const requestedSection = typeof route.query.section === 'string' && sectionIds.includes(route.query.section as Section) ? route.query.section as Section : null;
 const activeSection = ref<Section | null>(requestedSection);
 const currentIconStyle = ref<IconStyle>(iconBridge.getStyle());
@@ -35,6 +36,7 @@ const rows: Array<{ id: Section; icon: string; title: string }> = [
   { id: 'avatar', icon: '👤', title: '用户头像' },
   { id: 'categories', icon: '🗂️', title: '分类管理' },
   { id: 'style', icon: '🎨', title: '外观与布局' },
+  { id: 'alarm', icon: '⏰', title: '闹钟设置' },
   { id: 'webdav', icon: '☁️', title: 'WebDAV 配置' },
   { id: 'backup', icon: '💾', title: '数据备份与恢复' },
   { id: 'models', icon: '🧠', title: '模型配置' },
@@ -75,6 +77,7 @@ function goBack() {
       <div class="section-content">
         <AvatarSettings v-if="activeSection === 'avatar'" />
         <CategoryManager v-else-if="activeSection === 'categories'" />
+        <AlarmSettingsPanel v-else-if="activeSection === 'alarm'" />
         <ModelManager v-else-if="activeSection === 'models'" />
         <AssistantConfig v-else-if="activeSection === 'assistant'" />
         <AppIconPanel v-else-if="activeSection === 'icon'" @changed="currentIconStyle = $event" />

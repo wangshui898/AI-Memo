@@ -234,7 +234,7 @@ onActivated(async () => {
         </aside>
       </Transition>
       <div class="assistant-main">
-    <TopBar v-model="searchQuery" placeholder="搜索对话">
+    <TopBar v-model="searchQuery" compact placeholder="搜索对话">
       <template #leading>
         <button type="button" class="history-toggle" :aria-expanded="historyOpen" aria-label="打开历史记录" @click="toggleHistory">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
@@ -360,11 +360,11 @@ onActivated(async () => {
   display: grid;
   place-items: center;
   flex: none;
-  width: 44px;
-  height: 44px;
+  width: 38px;
+  height: 38px;
   padding: 0;
   border: 1px solid var(--glass-border);
-  border-radius: 16px;
+  border-radius: 14px;
   background: var(--glass-bg);
   box-shadow: var(--glass-shadow);
   color: var(--color-ink);
@@ -374,7 +374,7 @@ onActivated(async () => {
   transition: transform .16s ease, background .16s ease;
 }
 .history-toggle:active { transform: scale(.94); }
-.history-toggle svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
+.history-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
 .model-switcher { position: relative; z-index: 50; flex: 1; min-width: 0; max-width: min(68vw, 300px); }
 .model-trigger {
   display: flex;

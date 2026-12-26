@@ -1,5 +1,6 @@
 import type { SqliteDriver } from '@/database';
 import { DefaultAgentService } from './agentService';
+import { DefaultAlarmSettingsService } from './alarmSettingsService';
 import { DefaultBackupService } from './backupService';
 import { DefaultCategoryService } from './categoryService';
 import { DefaultClassificationService } from './classificationService';
@@ -23,6 +24,7 @@ export interface ServiceRegistry {
   category: CategoryService;
   reminder: DefaultReminderService;
   settings: DefaultSettingsService;
+  alarmSettings: DefaultAlarmSettingsService;
   operations: DefaultOperationService;
   classification: DefaultClassificationService;
   backup: DefaultBackupService;
@@ -42,13 +44,15 @@ export function createServices(driver: SqliteDriver): ServiceRegistry {
   const operations = new DefaultOperationService(driver);
   const memo = new DefaultMemoService(driver, operations);
   const quickNotes = new DefaultQuickNoteService(driver);
-  const reminder = new DefaultReminderService(driver);
+  const alarmSettings = new DefaultAlarmSettingsService(driver);
+  const reminder = new DefaultReminderService(driver, alarmSettings);
   const classification = new DefaultClassificationService(driver);
   return {
     memo,
     category: new DefaultCategoryService(driver),
     reminder,
     settings: new DefaultSettingsService(driver),
+    alarmSettings,
     operations,
     classification,
     backup: new DefaultBackupService(driver),
@@ -61,11 +65,12 @@ export function createServices(driver: SqliteDriver): ServiceRegistry {
     conversations: new DefaultConversationService(driver),
     quickNotes,
     memoVoice: new MemoVoiceExtractionService(driver),
-    assistantOperations: new AssistantOperationService(driver, memo, quickNotes, reminder, classification),
+    assistantOperations: new AssistantOperationService(driver, memo, quickNotes, reminder, classification, alarmSettings),
   };
 }
 
 export { DefaultAgentService, type AgentInput } from './agentService';
+export { DefaultAlarmSettingsService, DEFAULT_ALARM_SETTINGS, type AlarmSettings, type AlarmNotificationMode, type AlarmRingMode, type AlarmFollowUpMinutes } from './alarmSettingsService';
 export { DefaultBackupService, type BackupDocument } from './backupService';
 export { DefaultCategoryService } from './categoryService';
 export { DefaultClassificationService, type ClassificationInput } from './classificationService';

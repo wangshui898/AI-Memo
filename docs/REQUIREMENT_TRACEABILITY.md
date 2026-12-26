@@ -16,10 +16,10 @@
 | 2 技术架构 | Vue3 + TS + Vite + Capacitor + SQLite，Service 唯一写入通道 | `src/services`、`src/database` | 已实现 |
 | 2.3 安全 | HTTPS、域名白名单、密钥隔离、零直连数据库 | `aiClient.ts`、`secretStore.ts`、`SecureStoragePlugin.java` | 已实现，HTTPS 与白名单待真机复核 |
 | 3 页面导航 | 四入口底部导航；备忘录 / AI 助手 / 闹钟 / 便签，头像进入设置；APP 图标设置位于统计前/倒数第三，列表行直接显示当前真实图标缩略图 | `BottomNav.vue`、`TopBar.vue`、`SettingsView.vue`、`AppIconPanel.vue`、`appIcons.ts`、`NotesView.vue` | 已按用户新版改版实现，真机桌面切换待复验 |
-| 3 / 6 体验细节 | 参照 NaviX 统一玻璃主题；全局关闭系统点击高亮、统一右下角 FAB；AI 历史与模型下拉使用完全不透明的页面同色系渐变且不纯白，模型下拉约280px宽/最大240px高；便签完成、闹钟已提醒可用毛玻璃；全部支持点击外部关闭且不改变主内容位置 | `styles/main.css`、`ConfirmDialog.vue`、`AssistantView.vue`、`NotesView.vue`、`AlarmView.vue`、`MemoCard.vue`、`BottomNav.vue` | 已实现，待真机复验不透明渐变、关闭/观感、点击反馈与手势 |
+| 3 / 6 体验细节 | 参照 NaviX 统一玻璃主题；四主页统一 38px 搜索框/头像/leading 图标；全局关闭系统点击高亮、统一右下角 FAB；AI 历史与模型下拉使用完全不透明的页面同色系渐变且不纯白，模型下拉约280px宽/最大240px高；便签完成、闹钟已提醒可用毛玻璃；全部支持点击外部关闭且不改变主内容位置 | `TopBar.vue`、`styles/main.css`、`ConfirmDialog.vue`、`AssistantView.vue`、`NotesView.vue`、`AlarmView.vue`、`MemoHomeView.vue`、`MemoCard.vue`、`BottomNav.vue` | 已实现，待真机复验顶栏高度/触屏热区、不透明渐变、关闭与手势 |
 | 3 / 6 助手页布局与状态 | 历史三横线位于搜索栏前；移除页内“AI 助手”标题；原位置显示品牌 SVG+配置名称的模型切换，选择持久化到唯一智能体；无模型、缺 API Key、运行时模型失败用红字提示 AI 不可用并告知仍可手动添加备忘录 | `TopBar.vue`、`AssistantView.vue`、`assistant.ts`、`assistantAvailability.ts`、`ModelBrandIcon.vue` | 已实现并通过模型切换/提示测试，布局与真机视觉效果待用户确认 |
 | 3 / 6 语音输入 | 语音识别不新增第二个智能体；系统识别文字后由唯一备忘录智能体整理。新建页实时显示部分转写、复用同一 JSON 协议回填可编辑表单且不自动保存；助手页回填输入框待用户确认发送。语音气泡按实际尺寸/可视视口/安全区约束，聆听中仍可全屏拖动，点按结束不会误触发拖动 | `SpeechRecognizerPlugin.java`、`speechBridge.ts`、`VoiceMemoBubble.vue`、`memoVoiceService.ts`、`voiceBubble.ts`、`AssistantView.vue`、`MemoEditorView.vue` | 已实现并通过纯函数/模拟模型测试；权限、厂商语音服务与触屏拖动待真机验收 |
-| 4 备忘录 | 统计、分类筛选、搜索、列表、详情、手动 CRUD；卡片删除按钮左侧显示文字“完成/重启”胶囊，完成后取消提醒并立即迁移到已完成统计/视图；已完成分类顶部原“置顶”位置也显示“重启” | `memoService.ts`、`memo.ts`、`MemoCard.vue`、`MemoHomeView.vue`、`MemoEditorView.vue` | 已实现并通过store集成测试，触屏位置与文字按钮待真机确认 |
+| 4 备忘录 | 统计、分类筛选、搜索、列表、详情、手动 CRUD；卡片文字完成/重启；待办卡片完成/删除之间新增喇叭，直接开启/关闭该备忘录原生闹钟并即时影响有效闹钟列表 | `memoService.ts`、`memo.ts`、`MemoCard.vue`、`MemoHomeView.vue`、`MemoEditorView.vue` | 已实现并通过 store/桥参数测试，触屏位置与闹钟实际触发待真机确认 |
 | 4.2 编辑 | 标题必填、分类、日期、优先级、备注，按 id 定位只改明确字段 | `memoService.ts` | 已实现 |
 | 4.3 TimeParser | 模型禁止返回最终时间戳；APP 按固定 `now` 与本地时区换算，缺日期/时间、时间模糊或过去时追问，补齐后才写入 | `timeParser.ts`、`assistantProtocol.ts`、`chatService.ts`、`tests/assistant.spec.ts` | 已实现，按新协议验证 |
 | 5 智能分类 | 三路加权、阈值可配、三按钮确认、持久化倒计时 | `classificationService.ts`、`ClassificationCard.vue` | 已实现；Q-003、Q-004 已解决 |
@@ -27,19 +27,19 @@
 | 6.3 模型配置 | 模型配置页打开后自动拉取已有 Key 的完整在线目录并保留手动刷新；AI 助手以 34px 小卡片显示当前具体模型，紧凑可滚动下拉列出来自各厂商的具体模型，支持自动首次刷新/手动刷新，选择后持久化 `model_name` 与会话快照 | `modelService.ts`、`ModelManager.vue`、`assistant.ts`、`AssistantView.vue`、`ModelBrandIcon.vue`、`modelPresets.ts`、`modelIcons.ts` | 已实现，模拟目录与 ChatService 请求测试通过；真实厂商 `/models` 响应待账号验证 |
 | 6.4 预设智能体 | 用户最新指示取代六智能体方案：只初始化 `builtin-general`“备忘录智能体”，设置里叫“智能体设置”，旧记录归档不参与运行；语音识别属于输入能力，不提供第二个可配置智能体 | `agentService.ts`、`SettingsView.vue`、`AssistantConfig.vue`、`speechBridge.ts` | 已实现单一智能体与职责/流程说明 |
 | 7 提示词 | “模型配置”独立入口保留；“智能体设置”集中管理本地兜底提示词、远程拉取开关/HTTPS地址/代理、成功版本与失败记录、只读最终预览。固定APP协议最高优先，远程仅替换个性段；后台失败静默保留上次成功/本地/默认 | `AssistantConfig.vue`、`assistantProtocol.ts`、`promptService.ts`、`promptRemoteService.ts`、`main.ts`、`prompts/memo-agent.json` | 已实现并通过模拟响应测试；真实GitHub/代理网络待真机验证 |
-| 8 原生提醒 | 1:1 提醒；严格权限、通知 ID、重试与重启恢复；主列表只显示未删除备忘录的有效 scheduled/failed 闹钟；v10 `reminder_fires` 仅保存原生真实回传，一次性/重复均可回看；搜索栏前闹钟图标打开“已提醒”浮层 | `reminderService.ts`、`reminderBridge.ts`、`NativeReminderPlugin.java`、`ReminderReceiver.java`、`ReminderRescheduler.java`、`migrations.ts`、`AlarmView.vue` | 服务与迁移测试通过；真实系统触发回传、删除/恢复和浮层待真机复验 |
+| 8 原生提醒与设置 | 1:1 有效闹钟、权限/通知 ID/真实回传/重启恢复；全局默认开关、四类通知方式、1/3次响铃、1/3/5/10分钟间隔并应用到现有未来闹钟；待办卡片喇叭切换，关闭取消后续及当前通知；真实触发历史与已提醒浮层保留 | `alarmSettingsService.ts`、`reminderService.ts`、`reminderBridge.ts`、`NativeReminderPlugin.java`、`ReminderReceiver.java`、`ReminderChannels.java`、`ReminderRescheduler.java`、`AlarmSettingsPanel.vue`、`MemoCard.vue`、`AlarmView.vue` | JS服务/桥参数测试通过；Java原生三次调度、四类渠道实际声音震动与真机权限待复验 |
 | 8.2 注册流程 | 先保存备忘录再注册，失败不丢事项 | `reminderService.ts`、`MemoEditorView.vue` | 已实现 |
 | 9 操作日志与撤销 | 手动操作撤销日志；AI 独立 `assistant_operations` 账本、UUID 幂等、写入/删除回读、内容去重 | `operationService.ts`、`assistantOperationService.ts` | 已实现并覆盖场景测试 |
 | 10 数据库 | 12 张核心表及便签/统计/助手账本/闹钟真实触发历史扩展，外键/唯一约束、版本化迁移 v1-v10 | `migrations.ts` | 已实现，v9 验证助手操作字段，v10 验证 `reminder_fires` 与历史去重 |
 | 11 备份/WebDAV | JSON 备份、版本与完整性校验、PBKDF2+AES-256-GCM 加密恢复、WebDAV 基础与冲突比较 | `backupService.ts`、`webdavService.ts` | 已实现，真实账号联调由用户完成 |
 | 12 CI/CD | Node24 / npm12 / JDK25 / SDK37，Gradle 9.8.2 / AGP 9.4.1 / Capacitor 9.2.1；Actions 升级到 Node24 兼容稳定版，Release 固定签名 | `.github/workflows/android-build.yml`、`.github/workflows/generate-keystore.yml`、`android/`、`package.json` | 已完成升级，前端检查通过；Android Runner 结果由用户确认 |
-| 13 验收 | 基础功能、备忘录完成、便签完成/重启浮层、闹钟删除过滤/真实历史、分类确认、单助手、具体模型目录/选择/刷新、远程提示词、图标、语音与构建 | `tests/` | 类型检查、13 个文件 60 个用例、Vite8 构建与 Capacitor 同步通过；真实模型目录、GitHub/代理、Android 真机与云端结果由用户确认 |
+| 13 验收 | 基础功能、备忘录完成/喇叭、便签完成浮层、闹钟默认/方式/次数/间隔配置、卡片开关、真实历史、单助手、具体模型、远程提示词、图标、语音与构建 | `tests/` | 类型检查、13 个文件 63 个用例、Vite8 构建与 Capacitor 同步通过；原生闹钟声音/重复调度、真实模型目录、GitHub/代理、Android真机与云端结果由用户确认 |
 
 ## 校验结论
 
 功能、视觉与单助手受控闭环代码已完成并通过本地自动化验证。尚未由当前开发会话完成的验证：
 
-- GitHub Actions 对最新便签完成流、闹钟真实历史、具体模型选择/刷新及前端改动的 npm12 安装、类型检查、60 个测试、Vite8 Web 构建和 Gradle9/AGP9 签名 Release 构建结果。
+- GitHub Actions 对最新闹钟配置/卡片开关、原生三次调度、便签与模型改动的 npm12 安装、类型检查、63 个测试、Vite8 Web 构建和 Gradle9/AGP9 签名 Release 构建结果。
 - 用户手动真机验收：通知、精确闹钟、开机恢复、系统语音服务/麦克风授权/实时转写、三套 APP 图标显示与切换/升级迁移、语音气泡触屏拖动与点按结束、AI 助手模型切换/红字提示/品牌图标显示、签名升级安装。
 - 用户使用真实 OpenAI 兼容模型验证“记得买牛奶进便签、有时间进备忘录、缺时间追问、取消饭局直接软删除、多候选选择、重复请求不重复写入”等实际对话；WebDAV 仍需真实账号联调。
 

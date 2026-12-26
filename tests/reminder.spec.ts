@@ -89,4 +89,16 @@ describe('native reminder scheduling chain', () => {
     expect(await services.reminder.triggeredHistory()).toHaveLength(1);
     expect((await services.reminder.triggeredHistory())[0]).toMatchObject({ title: '每日吃药', repeatRule: 'FREQ=DAILY' });
   });
+
+  it('passes configured notification mode and three-ring cadence to the native scheduler', async () => {
+    await services.alarmSettings.save({ defaultEnabled: false, notificationMode: 'vibrate', ringMode: 'three', followUpMinutes: 3 });
+    const remindAt = Date.now() + 3_600_000;
+    const memo = await services.memo.create({ title: '三次提醒', scheduledAt: remindAt });
+    const scheduleSpy = vi.spyOn(reminderBridge, 'schedule').mockResolvedValueOnce({ scheduled: true, notificationId: 13579 });
+    await services.reminder.schedule(memo.id, remindAt);
+    expect(scheduleSpy).toHaveBeenCalledWith(expect.objectContaining({
+      id: expect.any(String), title: '三次提醒', triggerAt: remindAt,
+      ringCount: 3, intervalMs: 180000, soundEnabled: false, vibrateEnabled: true,
+    }));
+  });
 });
