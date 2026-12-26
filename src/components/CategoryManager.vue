@@ -7,6 +7,12 @@ import type { Category } from '@/types/models';
 
 const memoStore = useMemoStore();
 
+const PRESET_ICONS = [
+  '📁', '💼', '💻', '📚', '📝', '✅', '📅', '⏰',
+  '🏠', '🛒', '💰', '📞', '✈️', '🚗', '🍽️', '☕',
+  '🏃', '💪', '🏥', '💊', '🎯', '💡', '🎉', '❤️',
+];
+
 const showForm = ref(false);
 const editingId = ref<string | null>(null);
 const formError = ref('');
@@ -156,7 +162,7 @@ onBeforeUnmount(() => disposeBack?.());
       <button type="button" class="button button-primary small" @click="openCreate">＋ 新增分类</button>
     </div>
 
-    <div v-if="memoStore.categories.length === 0" class="empty-card">
+    <div v-if="memoStore.categories.length === 0" class="empty-card glass-surface">
       还没有分类。创建后可以在备忘录里归类，也能按分类筛选。
     </div>
 
@@ -174,11 +180,11 @@ onBeforeUnmount(() => disposeBack?.());
             <span v-if="category.keywords" class="keywords">关键词：{{ category.keywords }}</span>
           </div>
         </div>
-        <div class="row-actions">
-          <button type="button" class="icon-button" :disabled="index === 0" aria-label="上移" @click="memoStore.moveCategory(category.id, 'up')">↑</button>
-          <button type="button" class="icon-button" :disabled="index === memoStore.categories.length - 1" aria-label="下移" @click="memoStore.moveCategory(category.id, 'down')">↓</button>
-          <button type="button" class="text-action" @click="openEdit(category)">编辑</button>
-          <button type="button" class="text-action danger" @click="openDelete(category)">删除</button>
+        <div class="category-actions">
+          <button type="button" class="category-action order" :disabled="index === 0" aria-label="上移" title="上移" @click="memoStore.moveCategory(category.id, 'up')">↑</button>
+          <button type="button" class="category-action order" :disabled="index === memoStore.categories.length - 1" aria-label="下移" title="下移" @click="memoStore.moveCategory(category.id, 'down')">↓</button>
+          <button type="button" class="category-action" @click="openEdit(category)">编辑</button>
+          <button type="button" class="category-action danger" @click="openDelete(category)">删除</button>
         </div>
       </article>
     </div>
@@ -187,19 +193,29 @@ onBeforeUnmount(() => disposeBack?.());
       <form class="modal-card" @submit.prevent="saveCategory">
         <h3>{{ editingId ? '编辑分类' : '新增分类' }}</h3>
         <div v-if="formError" class="modal-error">{{ formError }}</div>
+        <div class="category-preview">
+          <span :style="{ backgroundColor: `${form.color}20`, color: form.color, borderColor: `${form.color}35` }">{{ form.icon || '📁' }}</span>
+          <div><small>分类外观预览</small><strong>{{ form.name.trim() || '新分类' }}</strong></div>
+        </div>
         <label class="modal-field">
           <span>名称 <em>*</em></span>
           <input v-model="form.name" type="text" maxlength="30" placeholder="例如：工作、生活、学习" autofocus />
         </label>
         <div class="modal-grid">
           <label class="modal-field">
-            <span>图标</span>
+            <span>图标（可自定义）</span>
             <input v-model="form.icon" type="text" maxlength="8" placeholder="📁" />
           </label>
           <label class="modal-field">
             <span>颜色</span>
             <input v-model="form.color" type="color" class="color-input" />
           </label>
+        </div>
+        <div class="emoji-picker">
+          <span class="emoji-picker-label">常用图标</span>
+          <div class="emoji-grid" role="group" aria-label="常用分类图标">
+            <button v-for="emoji in PRESET_ICONS" :key="emoji" type="button" class="emoji-option" :class="{ active: form.icon === emoji }" :aria-label="`选择图标 ${emoji}`" :aria-pressed="form.icon === emoji" @click="form.icon = emoji">{{ emoji }}</button>
+          </div>
         </div>
         <label class="modal-field">
           <span>描述</span>
@@ -246,341 +262,4 @@ onBeforeUnmount(() => disposeBack?.());
   </section>
 </template>
 
-<style scoped>
-.section-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 13px;
-}
-
-.section-heading h2 {
-  margin: 0 0 3px;
-  color: var(--color-navy);
-  font-size: 18px;
-}
-
-.section-heading p {
-  margin: 0;
-  color: var(--color-muted);
-  font-size: 12px;
-  line-height: 1.55;
-}
-
-.button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  padding: 9px 15px;
-  cursor: pointer;
-}
-
-.button.small {
-  padding: 7px 11px;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.button:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-.button-primary {
-  background: var(--color-brand);
-  color: #fff;
-}
-
-.button-secondary {
-  border-color: var(--color-line);
-  background: #fff;
-  color: var(--color-ink);
-}
-
-.button-danger {
-  border-color: #f3c1bc;
-  background: #fff5f4;
-  color: #b42318;
-}
-
-.empty-card {
-  padding: 24px 16px;
-  border: 1px dashed var(--color-line);
-  border-radius: 12px;
-  color: var(--color-muted);
-  text-align: center;
-  font-size: 13px;
-}
-
-.category-list {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-}
-
-.category-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 12px;
-  border: 1px solid var(--color-line);
-  border-radius: 12px;
-  background: #fff;
-}
-
-.category-row.disabled {
-  opacity: 0.7;
-}
-
-.category-main {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  min-width: 0;
-}
-
-.category-icon {
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  font-size: 20px;
-}
-
-.category-text {
-  min-width: 0;
-}
-
-.category-name-line {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.category-text strong {
-  color: var(--color-navy);
-  font-size: 14px;
-}
-
-.state-tag {
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: #e9edf1;
-  color: var(--color-muted);
-  font-size: 10px;
-}
-
-.category-text p {
-  margin: 3px 0 0;
-  color: var(--color-muted);
-  font-size: 12px;
-  line-height: 1.45;
-}
-
-.category-text p.muted {
-  opacity: 0.75;
-}
-
-.keywords {
-  display: block;
-  margin-top: 4px;
-  overflow: hidden;
-  color: var(--color-brand);
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.row-actions {
-  display: flex;
-  align-items: center;
-  flex: 0 0 auto;
-  gap: 3px;
-}
-
-.icon-button {
-  width: 27px;
-  height: 27px;
-  border: 1px solid var(--color-line);
-  border-radius: 7px;
-  background: #fff;
-  color: var(--color-muted);
-  cursor: pointer;
-}
-
-.icon-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.35;
-}
-
-.text-action {
-  border: 0;
-  background: transparent;
-  padding: 4px 5px;
-  color: var(--color-brand);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.text-action.danger {
-  color: #b42318;
-}
-
-.modal-mask {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: grid;
-  place-items: center;
-  padding: 18px;
-  background: rgb(16 24 40 / 45%);
-  backdrop-filter: blur(2px);
-}
-
-.modal-card {
-  width: min(100%, 430px);
-  max-height: 88vh;
-  overflow-y: auto;
-  padding: 18px;
-  border-radius: 16px;
-  background: #fff;
-  box-shadow: 0 20px 50px rgb(16 24 40 / 25%);
-}
-
-.modal-card h3 {
-  margin: 0 0 13px;
-  color: var(--color-navy);
-  font-size: 18px;
-}
-
-.modal-desc {
-  margin: -3px 0 13px;
-  color: var(--color-muted);
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-.modal-error {
-  margin-bottom: 10px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: #fff3f2;
-  color: #b42318;
-  font-size: 12px;
-}
-
-.modal-field {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  margin-bottom: 11px;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.modal-field em {
-  color: #b42318;
-  font-style: normal;
-}
-
-.modal-field input,
-.modal-field textarea,
-.modal-field select,
-.transfer-select {
-  width: 100%;
-  border: 1px solid var(--color-line);
-  border-radius: 9px;
-  outline: 0;
-  background: #fff;
-  padding: 9px 10px;
-  color: var(--color-ink);
-  font: inherit;
-  font-weight: 400;
-}
-
-.modal-field input:focus,
-.modal-field textarea:focus,
-.transfer-select:focus {
-  border-color: var(--color-brand);
-}
-
-.modal-grid {
-  display: grid;
-  grid-template-columns: 1fr 0.6fr;
-  gap: 10px;
-}
-
-.color-input {
-  height: 39px;
-  padding: 3px !important;
-}
-
-.check-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 2px 0 15px;
-  color: var(--color-ink);
-  font-size: 13px;
-}
-
-.choice-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  margin-bottom: 8px;
-  padding: 10px;
-  border: 1px solid var(--color-line);
-  border-radius: 10px;
-  cursor: pointer;
-}
-
-.choice-row.selected {
-  border-color: var(--color-brand);
-  background: #f2faf8;
-}
-
-.choice-row span {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.choice-row strong {
-  font-size: 13px;
-}
-
-.choice-row small {
-  color: var(--color-muted);
-  font-size: 11px;
-  line-height: 1.45;
-}
-
-.transfer-select {
-  margin: 2px 0 6px;
-}
-
-.modal-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 9px;
-  margin-top: 14px;
-}
-
-@media (max-width: 520px) {
-  .category-row {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .row-actions {
-    justify-content: flex-end;
-  }
-}
-</style>
+<style scoped src="./category-manager.css"></style>
