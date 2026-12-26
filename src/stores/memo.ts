@@ -114,6 +114,14 @@ export const useMemoStore = defineStore('memo', {
       this.smartFilter = this.smartFilter === view ? 'pending' : view;
       await this.loadMemos();
     },
+    /** 回到备忘录页时恢复默认“全部”，不沿用上次点选的统计筛选。 */
+    async resetSmartFilter(reload = true) {
+      const changed = this.smartFilter !== 'pending';
+      this.smartFilter = 'pending';
+      if (reload && changed && this.initialized) {
+        await this.loadMemos();
+      }
+    },
     async togglePin(id: string) {
       const current = this.memos.find((item) => item.id === id);
       if (!current) return;

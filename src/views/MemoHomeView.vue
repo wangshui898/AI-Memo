@@ -42,8 +42,8 @@ const statCards = computed(() => [
 ]);
 
 const listTitle = computed(() => {
-  const labels: Record<string, string> = { pending: '全部待办', today: '今日待办', upcoming: '2 小时内即将提醒', overdue: '已过期', completed: '已完成' };
-  return labels[memoStore.smartFilter] ?? '全部待办';
+  const labels: Record<string, string> = { pending: '全部', today: '今日待办', upcoming: '2 小时内即将提醒', overdue: '已过期', completed: '已完成' };
+  return labels[memoStore.smartFilter] ?? '全部';
 });
 
 const emptyText = computed(() => {
@@ -115,8 +115,8 @@ function tickMemoClock() {
   }
 }
 onMounted(() => {
-  void memoStore.initialize();
   clockTimer = window.setInterval(tickMemoClock, 1000);
+  void memoStore.resetSmartFilter(false).then(() => memoStore.initialize());
 });
 onBeforeUnmount(() => {
   if (clockTimer !== null) window.clearInterval(clockTimer);

@@ -56,6 +56,27 @@ describe('memo card completion state', () => {
     await store.reopenMemo(pending.id);
     expect(store.stats).toMatchObject({ allPending: 1, completed: 1 });
     expect(store.memos.map((item) => item.id)).toEqual([alreadyDone.id]);
+
+    // 从“已完成”等统计筛选返回备忘录默认入口时，恢复全部待办而不是停在旧筛选。
+    await store.resetSmartFilter();
+    expect(store.smartFilter).toBe('pending');
+    expect(store.memos.map((item) => item.id)).toEqual([pending.id]);
+  });
+
+  it('updates a memo category from the detail path and supports clearing it back to uncategorized', async () => {
+    const category = await services.category.create({ name: '工作', icon: '💼' });
+    const memo = await services.memo.create({ title: '详情分类下拉', categoryId: category.id });
+    setActivePinia(createPinia());
+    const store = useMemoStore();
+    await store.initialize();
+
+    const cleared = await store.updateMemo(memo.id, { categoryId: null });
+    expect(cleared?.categoryId).toBeNull();
+    expect((await services.memo.findById(memo.id))?.categoryId).toBeNull();
+
+    const reassigned = await store.updateMemo(memo.id, { categoryId: category.id });
+    expect(reassigned?.categoryId).toBe(category.id);
+    expect(store.memos.find((item) => item.id === memo.id)?.categoryId).toBe(category.id);
   });
 
   it('toggles a memo alarm from the card action and removes it from the active alarm list when off', async () => {

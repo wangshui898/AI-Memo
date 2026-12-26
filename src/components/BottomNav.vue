@@ -2,8 +2,16 @@
 import { computed } from 'vue';
 import { navEntries } from '@/router';
 import { usePreferencesStore } from '@/stores/preferences';
+import { useMemoStore } from '@/stores/memo';
 
 const preferences = usePreferencesStore();
+const memoStore = useMemoStore();
+
+function onNavigate(path: string) {
+  if (path === '/memo') {
+    void memoStore.resetSmartFilter();
+  }
+}
 
 const items = computed(() =>
   preferences.navOrder
@@ -27,6 +35,7 @@ const icons: Record<string, string[]> = {
       :to="item.path"
       class="nav-item"
       active-class="nav-item-active"
+      @click="onNavigate(item.path)"
     >
       <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
         <path v-for="(d, index) in icons[item.icon]" :key="index" :d="d" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" />
