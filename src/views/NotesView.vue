@@ -141,7 +141,6 @@ onBeforeUnmount(() => disposeBack?.());
       <template #leading>
         <button type="button" class="completed-toggle" :class="{ active: completedOpen }" :aria-expanded="completedOpen" aria-label="查看已完成便签" @click="toggleCompletedView">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2" /><path d="m8.2 12.2 2.5 2.5 5.1-5.4" /></svg>
-          <span>完成</span>
         </button>
       </template>
     </TopBar>
@@ -229,9 +228,9 @@ onBeforeUnmount(() => disposeBack?.());
 </template>
 
 <style scoped>
-.notes-page { padding-top: calc(var(--safe-top) + 12px); padding-bottom: calc(var(--nav-clearance) + 24px); }
-.completed-toggle { display: inline-flex; align-items: center; justify-content: center; flex: none; gap: 4px; height: 38px; padding: 0 10px; border: 1px solid var(--glass-border); border-radius: 19px; background: var(--glass-bg); box-shadow: var(--glass-shadow); color: var(--color-muted); font-size: 12px; font-weight: 600; cursor: pointer; backdrop-filter: blur(var(--glass-blur)) saturate(140%); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%); }
-.completed-toggle svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.notes-page { padding-top: calc(var(--safe-top) + 14px); padding-bottom: calc(var(--nav-clearance) + 24px); }
+.completed-toggle { display: grid; place-items: center; flex: none; width: 38px; height: 38px; padding: 0; border: 1px solid var(--glass-border); border-radius: 14px; background: var(--glass-bg); box-shadow: var(--glass-shadow); color: var(--color-muted); cursor: pointer; backdrop-filter: blur(var(--glass-blur)) saturate(140%); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%); }
+.completed-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .completed-toggle.active { border-color: rgba(16, 155, 128, .28); background: rgba(16, 155, 128, .13) !important; color: #0f9b82; }
 .glass-empty { padding: 26px 16px; border-radius: 20px; color: var(--color-muted); text-align: center; font-size: 13px; }
 .note-list { display: flex; flex-direction: column; gap: 8px; }
