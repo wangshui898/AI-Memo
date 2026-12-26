@@ -53,7 +53,7 @@ Capacitor 桥接  Local Notifications / Exact Alarm / BootReceiver
 2. Agent 层提出操作，业务层决定是否允许、是否要确认以及如何落库。
 3. 原生提醒是独立可靠性边界。提醒注册失败不回滚已经保存的备忘录，但必须回写失败状态并提示权限或系统能力问题。
 4. 外部 AI 与 WebDAV 均为可选能力；不可用时，手动备忘录与本地数据仍可用。
-5. `main.css` 是主题令牌与四向安全区基线的维护入口；`--safe-top/right/bottom/left` 使用 `env(safe-area-inset-*)`，`BottomNav`、悬浮新增按钮、AI 输入栏、各页顶部与长列表留白必须引用同一组变量，禁止各自硬编码互相抵消的固定高度。
+5. `main.css` 是主题令牌与四向安全区基线的维护入口。Android 原生 `MainActivity` 通过 WindowInsets 给内容根设置 statusBars/displayCutout 顶部 padding，`SystemUi` 插件按主题设置黑色/白色系统栏图标；原生激活后 JS 把 `--safe-top` 置 0，防止与 CSS `env()` 双算。Web 端继续使用 `env(safe-area-inset-*)`。底部 `--safe-bottom` 与各页留白仍引用统一变量。
 6. AI 对话页使用视口内弹性布局：消息流独立滚动，输入栏处于正常文档流；新增浮层或底部栏时不得重新覆盖最后一条消息或待确认卡片。每条可见消息必须保留 `createdAt` 并显示日期时间；SQLite 历史会话是“新对话”后的持久记录，界面清空不得删除历史。历史面板与模型下拉从左侧直接覆盖弹出，`.assistant-main` 宽度与位置保持不变；两者统一使用完全不透明的页面同色系渐变（浅色蓝/紫/青、深色对应主题），不绘制整页蒙层、不使用半透明或纯白底，会话条目保持细长单行且列表自身可滚动。
 7. 触摸列表的卡片主体使用 `touch-action: pan-y` 保留原生滚动，自定义长按排序只允许从 `data-reorder-handle` 手柄接管；pointerdown 当次立即捕获并记录未变换的卡片中心，window 级监听负责跨卡片移动和松手落点，拖动不得缩小卡片或使用自身实时位移计算 drop index。页面重新挂载/激活后，对话滚动容器必须恢复到底部。
 8. 语音识别是输入能力，不是第二个智能体。Android `SpeechRecognizer` 只负责把麦克风语音转成文字；应用仍只配置一个“备忘录智能体”，原始音频不进入聊天模型或本地业务数据库。语音气泡的位置约束使用实际渲染尺寸与可视视口，拖动和点按是互不阻塞的独立手势。

@@ -18,6 +18,9 @@ const pinia = createPinia();
 app.use(pinia);
 app.use(router);
 usePreferencesStore(pinia).apply();
+window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
+  usePreferencesStore(pinia).apply();
+});
 
 function setupBackNavigation() {
   if (!Capacitor.isNativePlatform()) return;

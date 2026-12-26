@@ -4,6 +4,18 @@
 
 ## [未发布] - 2026-12-26
 
+### Android 顶部状态栏工作区预留与深浅色图标
+
+- 在 `MainActivity` 的 edge-to-edge 布局上给原生 `android.R.id.content` 增加 WindowInsets 顶部 padding：取 statusBars 与 displayCutout 的较大值作为不可滚动工作区，WebView 从状态栏下方开始，备忘录/便签长列表滚动到顶部也不会绘制到系统时间、电量图标下面。
+- 状态栏预留区使用与页面顶部一致的纯色：浅色 `#EEF4FF`、深色 `#0F172A`；通过 `WindowInsetsControllerCompat` 在浅色主题设置黑色状态栏/导航栏图标（`APPEARANCE_LIGHT_* = true`），深色主题切回白色图标。
+- 新增 Capacitor `SystemUi` 原生插件；`preferences.apply()` 解析 light/dark/system 主题后调用 `setTheme`，系统主题变化监听同步重新应用。原生已经预留顶部后，JS 将 CSS `--safe-top` 置 0，避免原生 padding 与 `env(safe-area-inset-top)` 叠加产生双倍空白；Web/浏览器不进原生分支，仍使用 CSS env。
+- 该原生 inset 只调整 WebView 顶部；底部导航现有 `--safe-bottom`/`--nav-clearance` 逻辑保持不变。
+
+### 状态栏验证
+
+- `npm run typecheck` 通过；Vitest 5 共 13 个测试文件、63 个用例全部通过；Vite 8.4.6 生产构建通过；Capacitor 9.2.1 `cap sync android` 成功。
+- 当前无本地 Android SDK/JDK，未编译 Java；WindowInsets padding、刘海/挖孔高度、Android 15 edge-to-edge 真机状态栏底色与深浅色图标需由 GitHub Runner 构建后真机复验。
+
 ### 未分类卡片下拉与长按拖动排序修复
 
 - 未删除且未分类的备忘录卡片把“未分类”标签改成可点击按钮，带下拉箭头；点击弹出该备忘录分类菜单，只列出当前启用的分类（显示图标、颜色和名称），分类较多时菜单自身滚动，点击外部关闭。有分类的卡片仍显示原分类标签。

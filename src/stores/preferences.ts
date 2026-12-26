@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia';
+import { systemUiBridge } from '@/native/systemUiBridge';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type CardHeightMode = 'compact' | 'standard' | 'comfortable';
@@ -73,7 +74,9 @@ export const usePreferencesStore = defineStore('preferences', {
       if (typeof document === 'undefined') return;
       const root = document.documentElement;
       const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
-      root.dataset.theme = this.theme === 'dark' || (this.theme === 'system' && prefersDark) ? 'dark' : 'light';
+      const resolvedTheme = this.theme === 'dark' || (this.theme === 'system' && prefersDark) ? 'dark' : 'light';
+      root.dataset.theme = resolvedTheme;
+      void systemUiBridge.setTheme(resolvedTheme).catch(() => undefined);
       root.style.setProperty('--accent', this.accent);
       root.style.setProperty('--color-brand', this.accent);
       root.style.setProperty('--card-padding-y', `${CARD_PADDING[this.cardHeight]}px`);
