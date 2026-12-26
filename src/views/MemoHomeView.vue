@@ -16,6 +16,7 @@ const ui = useUiStore();
 const listRef = ref<HTMLElement | null>(null);
 const completingId = ref<string | null>(null);
 const alarmBusyId = ref<string | null>(null);
+const categoryBusyId = ref<string | null>(null);
 
 const visibleCategories = computed(() => {
   const all = memoStore.enabledCategories;
@@ -49,7 +50,7 @@ const emptyText = computed(() => {
 });
 
 
-const { draggingIndex, onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onClickCapture } = useLongPressReorder(
+const { draggingIndex, dropIndex, dragOffsetY, onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onClickCapture } = useLongPressReorder(
   listRef,
   '.memo-card',
   async (from, to) => {
@@ -92,6 +93,15 @@ async function toggleAlarm(id: string) {
   catch (cause) { memoStore.error = cause instanceof Error ? cause.message : '切换闹钟失败。'; }
   finally { alarmBusyId.value = null; }
 }
+
+async function setCategory(id: string, categoryId: string) {
+  if (categoryBusyId.value) return;
+  categoryBusyId.value = id;
+  memoStore.error = null;
+  try { await memoStore.updateMemo(id, { categoryId }); }
+  catch (cause) { memoStore.error = cause instanceof Error ? cause.message : '修改分类失败。'; }
+  finally { categoryBusyId.value = null; }
+}
 onMounted(() => {
   void memoStore.initialize();
 });
@@ -126,12 +136,16 @@ onMounted(() => {
         v-for="(memo, index) in memoStore.memos"
         :key="memo.id"
         :memo="memo"
+        :categories="memoStore.enabledCategories"
         :completing="completingId === memo.id"
         :alarm-busy="alarmBusyId === memo.id"
-        :class="{ dragging: draggingIndex === index }"
+        :category-busy="categoryBusyId === memo.id"
+        :class="{ dragging: draggingIndex === index, 'drop-target': dropIndex === index && draggingIndex !== null && dropIndex !== draggingIndex }"
+        :style="draggingIndex === index ? { transform: `translateY(${dragOffsetY}px) scale(1.015)` } : undefined"
         @toggle-pin="memoStore.togglePin"
         @toggle-complete="toggleComplete"
         @toggle-reminder="toggleAlarm"
+        @set-category="setCategory"
         @restore="memoStore.restoreMemo"
         @delete="deleteMemo"
         @pointerdown="onPointerDown($event, index)"

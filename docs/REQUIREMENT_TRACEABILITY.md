@@ -19,7 +19,7 @@
 | 3 / 6 体验细节 | 参照 NaviX 统一玻璃主题；四主页统一 38px 搜索框/头像/leading 图标；全局关闭系统点击高亮、统一右下角 FAB；AI 历史与模型下拉使用完全不透明的页面同色系渐变且不纯白，模型下拉约280px宽/最大240px高；便签完成、闹钟已提醒可用毛玻璃；全部支持点击外部关闭且不改变主内容位置 | `TopBar.vue`、`styles/main.css`、`ConfirmDialog.vue`、`AssistantView.vue`、`NotesView.vue`、`AlarmView.vue`、`MemoHomeView.vue`、`MemoCard.vue`、`BottomNav.vue` | 已实现，待真机复验顶栏高度/触屏热区、不透明渐变、关闭与手势 |
 | 3 / 6 助手页布局与状态 | 历史三横线位于搜索栏前；移除页内“AI 助手”标题；原位置显示品牌 SVG+配置名称的模型切换，选择持久化到唯一智能体；无模型、缺 API Key、运行时模型失败用红字提示 AI 不可用并告知仍可手动添加备忘录 | `TopBar.vue`、`AssistantView.vue`、`assistant.ts`、`assistantAvailability.ts`、`ModelBrandIcon.vue` | 已实现并通过模型切换/提示测试，布局与真机视觉效果待用户确认 |
 | 3 / 6 语音输入 | 语音识别不新增第二个智能体；系统识别文字后由唯一备忘录智能体整理。新建页实时显示部分转写、复用同一 JSON 协议回填可编辑表单且不自动保存；助手页回填输入框待用户确认发送。语音气泡按实际尺寸/可视视口/安全区约束，聆听中仍可全屏拖动，点按结束不会误触发拖动 | `SpeechRecognizerPlugin.java`、`speechBridge.ts`、`VoiceMemoBubble.vue`、`memoVoiceService.ts`、`voiceBubble.ts`、`AssistantView.vue`、`MemoEditorView.vue` | 已实现并通过纯函数/模拟模型测试；权限、厂商语音服务与触屏拖动待真机验收 |
-| 4 备忘录 | 统计、分类筛选、搜索、列表、详情、手动 CRUD；卡片文字完成/重启；待办卡片完成/删除之间新增喇叭，直接开启/关闭该备忘录原生闹钟并即时影响有效闹钟列表 | `memoService.ts`、`memo.ts`、`MemoCard.vue`、`MemoHomeView.vue`、`MemoEditorView.vue` | 已实现并通过 store/桥参数测试，触屏位置与闹钟实际触发待真机确认 |
+| 4 备忘录 | 统计、分类筛选、搜索、列表、详情、CRUD；未分类卡片可下拉选启用分类；文字完成/重启、闹钟喇叭；长按排序 immediate capture/window 事件/固定落点坐标且不缩小 | `memoService.ts`、`memo.ts`、`MemoCard.vue`、`MemoHomeView.vue`、`useLongPressReorder.ts` | 分类更新与 store 测试通过；菜单定位、0.6 秒长按排序、喇叭触屏待真机确认 |
 | 4.2 编辑 | 标题必填、分类、日期、优先级、备注，按 id 定位只改明确字段 | `memoService.ts` | 已实现 |
 | 4.3 TimeParser | 模型禁止返回最终时间戳；APP 按固定 `now` 与本地时区换算，缺日期/时间、时间模糊或过去时追问，补齐后才写入 | `timeParser.ts`、`assistantProtocol.ts`、`chatService.ts`、`tests/assistant.spec.ts` | 已实现，按新协议验证 |
 | 5 智能分类 | 三路加权、阈值可配、三按钮确认、持久化倒计时 | `classificationService.ts`、`ClassificationCard.vue` | 已实现；Q-003、Q-004 已解决 |

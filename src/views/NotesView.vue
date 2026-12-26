@@ -94,7 +94,7 @@ async function removeSelected() {
   await load();
 }
 
-const { draggingIndex, onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onClickCapture } = useLongPressReorder(
+const { draggingIndex, dropIndex, dragOffsetY, onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onClickCapture } = useLongPressReorder(
   listRef,
   '.note-row',
   async (from, to) => {
@@ -153,7 +153,8 @@ onBeforeUnmount(() => disposeBack?.());
         v-for="(note, index) in visibleNotes"
         :key="note.id"
         class="note-row glass-surface"
-        :class="{ dragging: draggingIndex === index, pinned: note.pinnedAt !== null }"
+        :class="{ dragging: draggingIndex === index, 'drop-target': dropIndex === index && draggingIndex !== null && dropIndex !== draggingIndex, pinned: note.pinnedAt !== null }"
+        :style="draggingIndex === index ? { transform: `translateY(${dragOffsetY}px) scale(1.015)` } : undefined"
         role="button"
         tabindex="0"
         @click="openEdit(note)"
@@ -163,7 +164,7 @@ onBeforeUnmount(() => disposeBack?.());
         @pointerup="onPointerUp"
         @pointercancel="onPointerCancel"
       >
-        <span class="reorder-handle" data-reorder-handle aria-hidden="true" title="长按拖动排序">
+        <span class="reorder-handle" data-reorder-handle draggable="false" aria-hidden="true" title="长按拖动排序" @dragstart.prevent @contextmenu.prevent>
           <svg viewBox="0 0 24 24"><circle cx="9" cy="7" r="1.5" /><circle cx="15" cy="7" r="1.5" /><circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="12" r="1.5" /><circle cx="9" cy="17" r="1.5" /><circle cx="15" cy="17" r="1.5" /></svg>
         </span>
         <div class="note-main"><div class="note-head"><h2>{{ note.title }}</h2><time class="note-time" :datetime="new Date(note.updatedAt).toISOString()">{{ formatCreatedAt(note.updatedAt) }}</time></div><p>{{ note.content || '没有正文内容' }}</p></div>
@@ -235,7 +236,8 @@ onBeforeUnmount(() => disposeBack?.());
 .glass-empty { padding: 26px 16px; border-radius: 20px; color: var(--color-muted); text-align: center; font-size: 13px; }
 .note-list { display: flex; flex-direction: column; gap: 8px; }
 .note-row { display: flex; align-items: center; gap: 7px; padding: 10px 11px 10px 9px !important; border-radius: 18px !important; cursor: pointer; transition: transform .16s ease, opacity .16s ease, border-color .16s ease; touch-action: pan-y; user-select: none; }
-.note-row.dragging { opacity: .55; transform: scale(.985); box-shadow: 0 12px 30px rgba(79,140,255,.24); }
+.note-row.dragging { z-index: 38; opacity: .94; box-shadow: 0 16px 36px rgba(79,140,255,.28); transition: none; will-change: transform; }
+.note-row.drop-target:not(.dragging) { border-color: rgba(79, 110, 247, .48) !important; box-shadow: 0 0 0 2px rgba(79, 110, 247, .12), var(--glass-shadow); }
 .note-row.pinned { border-color: rgba(79,140,255,.32) !important; }
 .note-row:active { transform: scale(.99); }
 .note-main { flex: 1; min-width: 0; }

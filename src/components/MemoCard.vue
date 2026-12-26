@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import type { MemoListItem } from '@/services';
+import type { Category } from '@/types/models';
 import { formatCreatedAt, formatDateTime, priorityLabel } from '@/utils/format';
 
-const props = defineProps<{ memo: MemoListItem; completing?: boolean; alarmBusy?: boolean }>();
+const props = defineProps<{ memo: MemoListItem; categories: Category[]; completing?: boolean; alarmBusy?: boolean; categoryBusy?: boolean }>();
 const emit = defineEmits<{
   (event: 'toggle-pin', id: string): void;
   (event: 'toggle-complete', id: string): void;
   (event: 'toggle-reminder', id: string): void;
+  (event: 'set-category', id: string, categoryId: string): void;
   (event: 'delete', id: string): void;
   (event: 'restore', id: string): void;
 }>();
@@ -16,6 +18,12 @@ const now = Date.now();
 const upcoming = computed(() => props.memo.status === 'active' && props.memo.scheduledAt !== null && props.memo.scheduledAt >= now && props.memo.scheduledAt <= now + 2 * 60 * 60 * 1000);
 const overdue = computed(() => props.memo.status === 'active' && props.memo.scheduledAt !== null && props.memo.scheduledAt < now);
 const alarmOn = computed(() => props.memo.reminderStatus === 'scheduled');
+const categoryMenuOpen = ref(false);
+
+function chooseCategory(categoryId: string) {
+  categoryMenuOpen.value = false;
+  emit('set-category', props.memo.id, categoryId);
+}
 
 const statusText = computed(() => {
   if (props.memo.deletedAt) return '已删除';
@@ -33,13 +41,15 @@ const statusText = computed(() => {
 <template>
   <RouterLink
     :to="{ name: 'memo-detail', params: { id: memo.id } }"
+    draggable="false"
     class="memo-card"
-    :class="{ completed: memo.status === 'completed', deleted: memo.deletedAt !== null, upcoming, overdue, pinned: memo.pinnedAt !== null }"
+    :class="{ completed: memo.status === 'completed', deleted: memo.deletedAt !== null, upcoming, overdue, pinned: memo.pinnedAt !== null, 'category-open': categoryMenuOpen }"
+    @dragstart.prevent
   >
     <div class="memo-card-top">
       <h3 class="memo-title">{{ memo.title }}</h3>
       <div class="card-tools">
-        <span class="reorder-handle" data-reorder-handle aria-hidden="true" title="长按拖动排序" @click.prevent.stop>
+        <span class="reorder-handle" data-reorder-handle draggable="false" aria-hidden="true" title="长按拖动排序" @dragstart.prevent @contextmenu.prevent @click.prevent.stop>
           <svg viewBox="0 0 24 24"><circle cx="9" cy="7" r="1.5" /><circle cx="15" cy="7" r="1.5" /><circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="12" r="1.5" /><circle cx="9" cy="17" r="1.5" /><circle cx="15" cy="17" r="1.5" /></svg>
         </span>
         <button v-if="memo.deletedAt" type="button" class="pin-button restore" aria-label="恢复备忘录" @click.prevent.stop="emit('restore', memo.id)">恢复</button>
@@ -55,7 +65,23 @@ const statusText = computed(() => {
 
     <div class="memo-meta">
       <span v-if="memo.categoryName" class="category-tag"><span :style="{ color: memo.categoryColor || undefined }">{{ memo.categoryIcon }}</span>{{ memo.categoryName }}</span>
-      <span v-else class="category-tag muted">未分类</span>
+      <div v-else class="category-picker">
+        <button type="button" class="category-tag muted category-trigger" :disabled="props.categoryBusy" :aria-expanded="categoryMenuOpen" aria-haspopup="listbox" aria-label="选择备忘录分类" @pointerdown.stop @click.prevent.stop="categoryMenuOpen = !categoryMenuOpen">
+          <span>{{ props.categoryBusy ? '保存中…' : '未分类' }}</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
+        </button>
+        <div v-if="categoryMenuOpen" class="category-dismiss" @pointerdown.stop="categoryMenuOpen = false" @click.prevent.stop></div>
+        <Transition name="category-pop">
+          <div v-if="categoryMenuOpen" class="category-menu" role="listbox" aria-label="选择分类" @pointerdown.stop @click.stop>
+            <strong>选择分类</strong>
+            <button v-for="category in props.categories" :key="category.id" type="button" class="category-option" role="option" @click.prevent.stop="chooseCategory(category.id)">
+              <span class="category-option-icon" :style="{ color: category.color }">{{ category.icon }}</span>
+              <span>{{ category.name }}</span>
+            </button>
+            <span v-if="props.categories.length === 0" class="category-empty">暂无可用分类</span>
+          </div>
+        </Transition>
+      </div>
       <span v-if="memo.scheduledAt" class="meta-item">计划 {{ formatDateTime(memo.scheduledAt) }}</span>
       <span class="meta-item">创建 {{ formatCreatedAt(memo.createdAt) }}</span>
       <span v-if="memo.priority !== 'normal'" class="meta-item priority-text">{{ priorityLabel(memo.priority) }}</span>
@@ -96,7 +122,8 @@ const statusText = computed(() => {
 </template>
 
 <style scoped>
-.memo-card { position: relative; display: block; padding: 15px 17px; color: inherit; text-decoration: none; border-radius: 22px; transition: box-shadow .25s ease, border-color .25s ease, transform .18s ease; touch-action: pan-y; user-select: none; }
+.memo-card { position: relative; display: block; padding: 15px 17px; color: inherit; text-decoration: none; border-radius: 22px; transition: box-shadow .25s ease, border-color .25s ease, transform .12s ease; touch-action: pan-y; user-select: none; -webkit-user-drag: none; }
+.memo-card.category-open { z-index: 45; }
 .complete-button { position: absolute; right: 80px; bottom: 12px; display: inline-flex; align-items: center; justify-content: center; min-width: 42px; height: 27px; padding: 0 9px; border: 1px solid rgba(16, 155, 128, .32); border-radius: 999px; background: rgba(16, 155, 128, .1); color: #0f9b82; font-size: 11px; font-weight: 650; line-height: 1; cursor: pointer; white-space: nowrap; transition: transform .15s ease, background .15s ease, color .15s ease, opacity .15s ease; }
 .complete-button.completed { border-color: #169b7f; background: #169b7f; color: #fff; box-shadow: 0 4px 10px rgba(16, 155, 128, .24); }
 .complete-button:active { transform: scale(.9); }
@@ -109,7 +136,8 @@ const statusText = computed(() => {
 .delete-button { position: absolute; right: 12px; bottom: 11px; display: grid; place-items: center; width: 29px; height: 29px; border: 0; border-radius: 10px; background: var(--danger-surface); color: var(--danger); cursor: pointer; transition: transform .15s ease, filter .15s ease; }
 .delete-button:active { transform: scale(.9); }
 .delete-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.memo-card.dragging { opacity: .55; transform: scale(.985); box-shadow: 0 12px 30px rgba(79,140,255,.24); }
+.memo-card.dragging { z-index: 38; opacity: .94; box-shadow: 0 16px 36px rgba(79,140,255,.28); transition: none; will-change: transform; }
+.memo-card.drop-target:not(.dragging) { border-color: rgba(79, 110, 247, .48) !important; box-shadow: 0 0 0 2px rgba(79, 110, 247, .12), var(--glass-shadow); }
 .memo-card.completed { opacity: .72; }
 .memo-card.pinned { border-color: rgba(79,140,255,.35) !important; }
 .memo-card.upcoming { background: rgba(255, 232, 235, .68) !important; border-color: rgba(244, 143, 152, .42) !important; animation: upcomingPulse 2s ease-in-out infinite; }
@@ -139,6 +167,21 @@ const statusText = computed(() => {
 .memo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-right: 130px; color: var(--color-muted); font-size: 12px; }
 .category-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.38); color: var(--color-ink); }
 .category-tag.muted { color: var(--color-muted); }
+.category-picker { position: relative; display: inline-flex; }
+.category-trigger { border: 1px solid rgba(79, 110, 247, .18); font: inherit; cursor: pointer; }
+.category-trigger:disabled { opacity: .58; cursor: wait; }
+.category-trigger svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s ease; }
+.category-trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
+.category-dismiss { position: fixed; inset: 0; z-index: 1; background: transparent; }
+.category-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 3; display: flex; flex-direction: column; gap: 2px; width: max-content; min-width: 148px; max-width: min(70vw, 240px); max-height: 188px; padding: 6px; overflow-y: auto; border: 1px solid var(--glass-border); border-radius: 14px; background: linear-gradient(145deg, #eef4ff 0%, #f6f2ff 52%, #eaf8f7 100%); box-shadow: 0 12px 28px rgba(38, 52, 96, .2); }
+[data-theme="dark"] .category-menu { background: linear-gradient(145deg, #0f172a 0%, #151c32 52%, #112124 100%); }
+.category-menu > strong { padding: 3px 6px 4px; color: var(--color-muted); font-size: 10px; font-weight: 600; }
+.category-option { display: flex; align-items: center; gap: 7px; min-height: 32px; padding: 5px 7px; border: 0; border-radius: 9px; background: transparent; color: var(--color-ink); font-size: 12px; text-align: left; cursor: pointer; }
+.category-option:hover { background: rgba(79, 110, 247, .1); }
+.category-option-icon { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 6px; background: var(--control-bg); font-size: 13px; }
+.category-empty { padding: 10px 7px; color: var(--color-muted); font-size: 11px; white-space: nowrap; }
+.category-pop-enter-active, .category-pop-leave-active { transition: opacity .12s ease, transform .14s ease; transform-origin: top left; }
+.category-pop-enter-from, .category-pop-leave-to { opacity: 0; transform: translateY(-4px) scale(.97); }
 .priority-text { color: #b45309; font-weight: 600; }
 [data-theme="dark"] .status-badge.done { background: rgba(148,163,184,.18); color: #c2ccda; }
 [data-theme="dark"] .status-badge.hot { background: rgba(240,135,144,.16); color: #ffb3b9; }

@@ -4,6 +4,21 @@
 
 ## [未发布] - 2026-12-26
 
+### 未分类卡片下拉与长按拖动排序修复
+
+- 未删除且未分类的备忘录卡片把“未分类”标签改成可点击按钮，带下拉箭头；点击弹出该备忘录分类菜单，只列出当前启用的分类（显示图标、颜色和名称），分类较多时菜单自身滚动，点击外部关闭。有分类的卡片仍显示原分类标签。
+- 选中分类后调用 `memoStore.updateMemo(id, { categoryId })`，沿用现有分类校验与刷新；保存中标签显示“保存中…”防重复，成功后卡片更新分类，在“未分类”筛选下自然移出，在对应分类筛选下出现。
+- 分类按钮、菜单项和关闭层全部 `pointerdown.stop/click.stop`，不会进入详情页或触发长按排序；菜单在卡片之上使用不透明主题渐变并提高打开卡片层级。
+- 修复长按 0.6 秒后卡片变小、无法拖动排序：原实现把原生 `PointerEvent` 存进 600ms 定时器，回调时 `currentTarget` 已失效，导致 pointer capture 未建立，手指移出卡片即丢失移动/抬起事件。
+- 现在 pointerdown 当次立即记录当前卡片并 `setPointerCapture`，同时在 window 上挂载 `pointermove/pointerup/pointercancel`，移出原卡片后仍持续拖动且可正确落点。
+- 拖动开始前记录每张卡片未变换时的垂直中心作为固定落点坐标，拖动卡片的跟随位移不再干扰 drop index；同时给备忘录 RouterLink 和拖动手柄设置 `draggable=false`、`dragstart.prevent`、`contextmenu.prevent`，禁用桌面/长按原生链接拖拽与菜单。
+- 移除 `.memo-card.dragging` 的 `scale(.985)` 与低透明度缩小态，改为保持原尺寸、轻微上浮 `translateY + scale(1.015)`、抬高层级和阴影；落点卡片显示高亮边框。便签列表共用同一 composable，同步获得同样修复并取消缩小的 dragging 态。
+
+### 分类下拉与拖动验证
+
+- `npm run typecheck` 通过；Vitest 5 共 13 个测试文件、63 个用例全部通过；Vite 8.4.6 生产构建通过；Capacitor 9.2.1 `cap sync android` 成功。
+- 分类更新复用已有 memo update 分类校验测试；长按排序涉及真实触屏 pointer capture、600ms 长按、跨卡片移动、松手落点和滚动抑制，需在 Android 真机复验。
+
 ### 备忘录卡片闹钟开关与全局闹钟配置
 
 #### 卡片闹钟
