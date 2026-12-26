@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createServices, ChatService, type ServiceRegistry } from '@/services';
 import { setServiceRegistry } from '@/services/runtime';
+import { createPinia, setActivePinia } from 'pinia';
+import { useAssistantStore } from '@/stores/assistant';
 import { createTestDatabase, type SqlJsDriver } from './helpers/sqlJsTestDb';
 import type { DatabaseManager } from '@/database';
 
@@ -148,6 +150,38 @@ describe('single memo assistant closed loop', () => {
     expect((await services.memo.findById(second.id))?.deletedAt).toBeNull();
   });
 
+  it('gives the model real titles for semantic cancellation and narrows candidates by afternoon period', async () => {
+    const afternoon = await services.memo.create({ title: '去吃饭', scheduledAt: new Date(2026, 11, 25, 16, 0, 0, 0).getTime() });
+    const evening = await services.memo.create({ title: '去吃饭', scheduledAt: new Date(2026, 11, 25, 20, 0, 0, 0).getTime() });
+    replies.push(JSON.stringify({ action: 'delete', target: { query: '下午饭局', terms: ['去吃饭', '吃饭', '饭局'], period: 'afternoon', kind: 'auto' } }));
+    const reply = await new ChatService().send({ userMessage: '下午饭局取消' });
+    const request = JSON.parse(String((fetchMock.mock.calls[0]?.[1] as RequestInit).body)) as { messages: Array<{ content: string }> };
+    expect(request.messages[0]?.content).toContain('现有事项');
+    expect(request.messages[0]?.content).toContain('去吃饭');
+    expect(reply.finalText).toContain('已取消备忘录');
+    expect((await services.memo.findById(afternoon.id))?.deletedAt).not.toBeNull();
+    expect((await services.memo.findById(evening.id))?.deletedAt).toBeNull();
+  });
+
+  it('lets the user cancel all persisted candidates in one confirmation even if the model tries to refuse', async () => {
+    const first = await services.memo.create({ title: '去吃饭', scheduledAt: new Date(2026, 11, 25, 16, 0, 0, 0).getTime() });
+    const second = await services.memo.create({ title: '去吃饭', scheduledAt: new Date(2026, 11, 25, 20, 0, 0, 0).getTime() });
+    replies.push(JSON.stringify({ action: 'delete', target: { query: '去吃饭', terms: ['去吃饭'], kind: 'auto' } }));
+    const ambiguous = await new ChatService().send({ userMessage: '吃饭取消' });
+    expect(ambiguous.finalText).toContain('找到多条匹配');
+    expect(ambiguous.finalText).toContain('1. [备忘录] 去吃饭');
+
+    replies.push(JSON.stringify({ action: 'chat', reply: '目前一次只能取消一条，请告诉我要序号。' }));
+    const cancelled = await new ChatService().send({
+      userMessage: '都取消了',
+      history: [{ role: 'user', content: '吃饭取消' }, { role: 'assistant', content: ambiguous.finalText }],
+    });
+    expect(cancelled.finalText).toContain('已全部处理 2 条');
+    expect((await services.memo.findById(first.id))?.deletedAt).not.toBeNull();
+    expect((await services.memo.findById(second.id))?.deletedAt).not.toBeNull();
+    expect(await services.memo.list()).toHaveLength(0);
+  });
+
   it('deletes a matching quick note and confirms it is no longer visible', async () => {
     const note = await services.quickNotes.create('买牛奶', '');
     replies.push(JSON.stringify({ action: 'delete', target: { query: '买牛奶', kind: 'auto' } }));
@@ -211,5 +245,24 @@ describe('single memo assistant closed loop', () => {
     expect(reply.finalText).not.toContain('购物清单');
     expect(await services.memo.list()).toHaveLength(1);
     expect(await services.quickNotes.list()).toHaveLength(1);
+  });
+
+  it('keeps previous conversations in history, restores message timestamps, and starts a clean new chat', async () => {
+    setActivePinia(createPinia());
+    const conversation = await services.conversations.create({
+      title: '下午饭局取消', agentId: 'builtin-general', agentName: '备忘录助手', modelId: null, modelName: null, promptVersionId: null,
+    });
+    await services.conversations.append(conversation.id, { role: 'user', content: '下午饭局取消' });
+    await services.conversations.append(conversation.id, { role: 'assistant', content: '没有找到匹配事项。' });
+    const store = useAssistantStore();
+    await store.openConversation(conversation.id);
+    expect(store.messages).toHaveLength(2);
+    expect(store.messages.every((message) => Number.isFinite(message.createdAt) && message.createdAt > 0)).toBe(true);
+    expect(store.messages.map((message) => message.content)).toEqual(['下午饭局取消', '没有找到匹配事项。']);
+
+    store.clearConversation();
+    expect(store.messages).toHaveLength(0);
+    expect(store.conversationId).toBeNull();
+    expect((await services.conversations.list()).some((item) => item.id === conversation.id)).toBe(true);
   });
 });

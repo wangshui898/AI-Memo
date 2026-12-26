@@ -4,6 +4,8 @@ import TopBar from '@/components/TopBar.vue';
 import { computed, nextTick, onActivated, onMounted, ref, watch } from 'vue';
 import { useAssistantStore } from '@/stores/assistant';
 import { speechBridge } from '@/native/speechBridge';
+import { getServiceRegistry } from '@/services/runtime';
+import type { AiConversation } from '@/types/models';
 
 const store = useAssistantStore();
 const draft = ref('');
@@ -17,7 +19,53 @@ const visibleMessages = computed(() => {
 });
 const inputMode = ref<'voice' | 'keyboard'>('voice');
 const chatStream = ref<HTMLElement | null>(null);
+const historyOpen = ref(false);
+const historyLoading = ref(false);
+const historyConversations = ref<AiConversation[]>([]);
 const canSend = computed(() => draft.value.trim().length > 0 && !store.streaming);
+const messageTimeFormatter = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+const historyTimeFormatter = new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+
+function formatMessageTime(timestamp: number): string {
+  return messageTimeFormatter.format(new Date(timestamp)).replace(/\//g, '-');
+}
+
+function formatHistoryTime(timestamp: number): string {
+  return historyTimeFormatter.format(new Date(timestamp)).replace(/\//g, '-');
+}
+
+async function refreshHistory() {
+  historyLoading.value = true;
+  try {
+    historyConversations.value = await getServiceRegistry().conversations.list();
+  } catch (cause) {
+    store.error = cause instanceof Error ? cause.message : '加载历史记录失败。';
+  } finally {
+    historyLoading.value = false;
+  }
+}
+
+async function toggleHistory() {
+  historyOpen.value = !historyOpen.value;
+  if (historyOpen.value) await refreshHistory();
+}
+
+function startNewConversation() {
+  if (store.streaming) return;
+  historyOpen.value = false;
+  draft.value = '';
+  store.clearConversation();
+}
+
+async function selectConversation(id: string) {
+  if (store.streaming) return;
+  historyOpen.value = false;
+  try {
+    await store.openConversation(id);
+  } catch (cause) {
+    store.error = cause instanceof Error ? cause.message : '打开历史会话失败。';
+  }
+}
 
 async function send() {
   if (!canSend.value) return;
@@ -58,7 +106,7 @@ async function restoreLatestPosition() {
 }
 
 watch(
-  () => [store.messages.length, store.messages.at(-1)?.content ?? '', store.pendingSuggestions.length],
+  () => [store.conversationId, store.messages.length, store.messages.at(-1)?.content ?? '', store.pendingSuggestions.length],
   async () => {
     await nextTick();
     scrollToLatest('smooth');
@@ -78,11 +126,40 @@ onActivated(() => {
     <TopBar v-model="searchQuery" placeholder="搜索对话" />
     <header class="assistant-header">
       <div class="assistant-title-row">
-        <h1 class="page-title">AI 助手</h1>
-        <button type="button" class="new-chat" @click="store.clearConversation">新对话</button>
+        <div class="assistant-heading">
+          <button type="button" class="history-toggle" :aria-expanded="historyOpen" aria-label="打开历史记录" @click="toggleHistory">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+          </button>
+          <h1 class="page-title">AI 助手</h1>
+        </div>
+        <button type="button" class="new-chat" :disabled="store.streaming" @click="startNewConversation">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          <span>新对话</span>
+        </button>
       </div>
 
     </header>
+
+    <Transition name="history-drop">
+      <div v-if="historyOpen" class="history-layer" @click.self="historyOpen = false">
+        <aside class="history-panel glass-surface" aria-label="历史记录">
+          <div class="history-head">
+            <div><strong>历史记录</strong><span>{{ historyConversations.length }} 条对话</span></div>
+            <button type="button" aria-label="关闭历史记录" @click="historyOpen = false">×</button>
+          </div>
+          <div class="history-list">
+            <div v-if="historyLoading" class="history-empty">正在加载历史记录…</div>
+            <div v-else-if="historyConversations.length === 0" class="history-empty">还没有历史对话</div>
+            <template v-else>
+              <button v-for="item in historyConversations" :key="item.id" type="button" class="history-item" :class="{ active: item.id === store.conversationId }" @click="selectConversation(item.id)">
+                <span class="history-copy"><strong>{{ item.title }}</strong><time :datetime="new Date(item.createdAt).toISOString()">{{ formatHistoryTime(item.createdAt) }}</time></span>
+                <span class="history-chevron">›</span>
+              </button>
+            </template>
+          </div>
+        </aside>
+      </div>
+    </Transition>
 
     <div v-if="store.error" class="error-banner glass-surface">{{ store.error }}</div>
 
@@ -94,11 +171,14 @@ onActivated(() => {
           </div>
           <p>像微信聊天一样，直接说或输入你想记录的事。</p>
         </div>
-        <div v-for="message in visibleMessages" :key="message.id" class="message-line" :class="message.role">
-          <div v-if="message.role === 'assistant'" class="mini-avatar" aria-hidden="true">AI</div>
-          <div class="bubble">
-            <div class="message-content">{{ message.content || '…' }}</div>
-            <span v-if="message.streaming" class="streaming-dot">正在理解并校验参数…</span>
+        <div v-for="message in visibleMessages" :key="message.id" class="message-entry" :class="message.role">
+          <time class="message-time" :datetime="new Date(message.createdAt).toISOString()">{{ formatMessageTime(message.createdAt) }}</time>
+          <div class="message-line" :class="message.role">
+            <div v-if="message.role === 'assistant'" class="mini-avatar" aria-hidden="true">AI</div>
+            <div class="bubble">
+              <div class="message-content">{{ message.content || '…' }}</div>
+              <span v-if="message.streaming" class="streaming-dot">正在理解并校验参数…</span>
+            </div>
           </div>
         </div>
       </div>
@@ -131,6 +211,7 @@ onActivated(() => {
 
 <style scoped>
 .assistant-page {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -142,7 +223,27 @@ onActivated(() => {
 }
 .assistant-header { flex: none; margin-bottom: 10px; }
 .assistant-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.assistant-heading { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .assistant-title-row .page-title { margin: 0; font-size: 23px; line-height: 1.25; }
+.history-toggle {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  background: var(--glass-bg);
+  box-shadow: var(--glass-shadow);
+  color: var(--color-ink);
+  cursor: pointer;
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  transition: transform .16s ease, background .16s ease;
+}
+.history-toggle:active { transform: scale(.94); }
+.history-toggle svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
 .new-chat {
   display: inline-flex;
   align-items: center;
@@ -161,7 +262,42 @@ onActivated(() => {
   -webkit-backdrop-filter: blur(18px) saturate(140%);
   transition: transform .16s ease, background .16s ease;
 }
+.new-chat svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.new-chat:disabled { opacity: .5; cursor: not-allowed; }
 .new-chat:active { transform: scale(.96); }
+.history-layer { position: fixed; inset: 0; z-index: 55; background: rgba(15, 23, 42, .08); }
+.history-panel {
+  position: fixed;
+  top: calc(var(--safe-top) + 68px);
+  left: max(16px, calc((100vw - 760px) / 2 + 16px));
+  display: flex;
+  flex-direction: column;
+  width: min(82vw, 320px);
+  max-height: min(60vh, 460px);
+  max-height: min(60dvh, 460px);
+  overflow: hidden;
+  border-radius: 22px !important;
+  background: var(--glass-bg-strong) !important;
+  box-shadow: var(--glass-shadow-float), var(--glass-shadow);
+}
+.history-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 14px 10px 16px; border-bottom: 1px solid var(--separator); }
+.history-head > div { display: flex; flex-direction: column; gap: 1px; }
+.history-head strong { color: var(--color-ink); font-size: 14.5px; }
+.history-head span { color: var(--color-muted); font-size: 10.5px; }
+.history-head button { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 10px; background: var(--control-bg); color: var(--color-muted); font-size: 22px; line-height: 1; cursor: pointer; }
+.history-list { display: flex; flex: 1; flex-direction: column; gap: 6px; min-height: 0; padding: 8px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.history-item { display: flex; flex: none; align-items: center; gap: 8px; width: 100%; padding: 10px 10px 10px 12px; border: 1px solid transparent; border-radius: 14px; background: transparent; color: var(--color-ink); text-align: left; cursor: pointer; transition: background .15s ease, border-color .15s ease; }
+.history-item:hover { background: var(--surface-tint); }
+.history-item.active { border-color: rgba(79, 110, 247, .22); background: rgba(79, 110, 247, .1); }
+.history-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 3px; }
+.history-copy strong { overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.history-copy time { color: var(--color-muted); font-size: 10.5px; }
+.history-chevron { flex: none; color: var(--color-muted); font-size: 20px; line-height: 1; }
+.history-empty { padding: 28px 12px; color: var(--color-muted); font-size: 12px; text-align: center; }
+.history-drop-enter-active, .history-drop-leave-active { transition: opacity .16s ease; }
+.history-drop-enter-active .history-panel, .history-drop-leave-active .history-panel { transition: transform .18s cubic-bezier(.2, .8, .2, 1); }
+.history-drop-enter-from, .history-drop-leave-to { opacity: 0; }
+.history-drop-enter-from .history-panel, .history-drop-leave-to .history-panel { transform: translateY(-8px) scale(.98); }
 .route-state {
   display: inline-flex;
   align-items: center;
@@ -216,7 +352,11 @@ onActivated(() => {
 .empty-icon { width: 48px; height: 48px; margin-bottom: 12px; color: var(--accent); opacity: .9; }
 .empty-icon svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 .empty-chat p { margin: 0; font-size: 13.5px; line-height: 1.65; }
-.message-line { display: flex; align-items: flex-end; gap: 8px; }
+.message-entry { display: flex; flex-direction: column; gap: 4px; }
+.message-entry.user { align-items: flex-end; }
+.message-entry.assistant { align-items: flex-start; }
+.message-time { padding: 0 4px; color: var(--color-muted); font-size: 10.5px; line-height: 1.3; opacity: .82; }
+.message-line { display: flex; align-items: flex-end; gap: 8px; width: 100%; }
 .message-line.user { justify-content: flex-end; }
 .message-line.assistant { justify-content: flex-start; }
 .mini-avatar {

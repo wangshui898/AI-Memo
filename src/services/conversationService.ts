@@ -78,12 +78,12 @@ export class DefaultConversationService {
   }
 
   async list(): Promise<AiConversation[]> {
-    const rows = await this.driver.query<ConversationRow>('SELECT * FROM ai_conversations ORDER BY created_at DESC LIMIT 100');
+    const rows = await this.driver.query<ConversationRow>('SELECT * FROM ai_conversations ORDER BY created_at DESC, rowid DESC LIMIT 100');
     return rows.map(mapConversation);
   }
 
   async messages(conversationId: string): Promise<AiMessage[]> {
-    const rows = await this.driver.query<MessageRow>('SELECT * FROM ai_messages WHERE conversation_id = ? ORDER BY created_at ASC, id ASC', [conversationId]);
+    const rows = await this.driver.query<MessageRow>('SELECT * FROM ai_messages WHERE conversation_id = ? ORDER BY created_at ASC, rowid ASC', [conversationId]);
     return rows.map(mapMessage);
   }
 

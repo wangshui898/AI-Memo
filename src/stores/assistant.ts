@@ -7,6 +7,7 @@ export interface UiChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+  createdAt: number;
   streaming?: boolean;
 }
 
@@ -48,7 +49,7 @@ export const useAssistantStore = defineStore('assistant', {
             this.conversationId = latest.id;
             this.agentId = latest.agentId;
             this.routedAgentName = latest.agentNameSnapshot;
-            this.messages = visible.map((message, index) => ({ id: `${latest.id}-${index}`, role: message.role as 'user' | 'assistant', content: message.content }));
+            this.messages = visible.map((message) => ({ id: message.id, role: message.role as 'user' | 'assistant', content: message.content, createdAt: Number(message.createdAt) }));
           }
         }
       }
@@ -61,9 +62,10 @@ export const useAssistantStore = defineStore('assistant', {
       this.lastHistory = this.messages
         .filter((message) => !message.streaming)
         .map((message) => ({ role: message.role, content: message.content }));
-      this.messages.push({ id: `u-${++this.messageSeq}`, role: 'user', content });
+      const createdAt = Date.now();
+      this.messages.push({ id: `u-${++this.messageSeq}`, role: 'user', content, createdAt });
       const assistantId = `a-${++this.messageSeq}`;
-      this.messages.push({ id: assistantId, role: 'assistant', content: '', streaming: true });
+      this.messages.push({ id: assistantId, role: 'assistant', content: '', createdAt, streaming: true });
       this.streaming = true;
       this.abortController = new AbortController();
       const service = new ChatService();
@@ -97,6 +99,21 @@ export const useAssistantStore = defineStore('assistant', {
     },
     stop() {
       this.abortController?.abort();
+    },
+    async openConversation(id: string) {
+      if (this.streaming) return;
+      const services = getServiceRegistry();
+      const conversation = await services.conversations.findById(id);
+      if (!conversation) throw new Error('历史会话不存在。');
+      const stored = await services.conversations.messages(id);
+      const visible = stored.filter((message) => message.role === 'user' || message.role === 'assistant');
+      this.conversationId = id;
+      this.agentId = conversation.agentId;
+      this.routedAgentName = conversation.agentNameSnapshot;
+      this.messages = visible.map((message) => ({ id: message.id, role: message.role as 'user' | 'assistant', content: message.content, createdAt: Number(message.createdAt) }));
+      this.error = null;
+      this.historyLoaded = true;
+      await this.loadPendingSuggestions();
     },
     clearConversation() {
       void getServiceRegistry().assistantOperations.cancelLatestAwaiting(this.conversationId).catch(() => undefined);

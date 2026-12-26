@@ -16,12 +16,12 @@
 | 2 技术架构 | Vue3 + TS + Vite + Capacitor + SQLite，Service 唯一写入通道 | `src/services`、`src/database` | 已实现 |
 | 2.3 安全 | HTTPS、域名白名单、密钥隔离、零直连数据库 | `aiClient.ts`、`secretStore.ts`、`SecureStoragePlugin.java` | 已实现，HTTPS 与白名单待真机复核 |
 | 3 页面导航 | 四入口底部导航；备忘录 / AI 助手 / 闹钟 / 便签，头像进入设置 | `BottomNav.vue`、`TopBar.vue`、`SettingsView.vue`、`NotesView.vue` | 已按用户新版改版实现 |
-| 3 / 6 体验细节 | 参照 NaviX 统一玻璃主题、紧凑手动删除确认、AI 对话独立滚动/切回末条定位、四向安全区、卡片原生竖向滚动与拖拽手柄 | `styles/main.css`、`ConfirmDialog.vue`、`AssistantView.vue`、`MemoCard.vue`、`NotesView.vue`、`useLongPressReorder.ts` | 已实现，待真机复验状态栏与手势 |
+| 3 / 6 体验细节 | 参照 NaviX 统一玻璃主题、消息日期时间、左侧可滚动历史会话、加号新对话、便签左归档右新建、对话独立滚动、四向安全区、卡片原生竖向滚动与拖拽手柄 | `styles/main.css`、`ConfirmDialog.vue`、`AssistantView.vue`、`assistant.ts`、`MemoCard.vue`、`NotesView.vue`、`useLongPressReorder.ts` | 已实现，待真机复验滚动与手势 |
 | 4 备忘录 | 统计、分类筛选、搜索、列表、详情、手动 CRUD | `memoService.ts`、`MemoHomeView.vue`、`MemoEditorView.vue` | 已实现 |
 | 4.2 编辑 | 标题必填、分类、日期、优先级、备注，按 id 定位只改明确字段 | `memoService.ts` | 已实现 |
 | 4.3 TimeParser | 模型禁止返回最终时间戳；APP 按固定 `now` 与本地时区换算，缺日期/时间、时间模糊或过去时追问，补齐后才写入 | `timeParser.ts`、`assistantProtocol.ts`、`chatService.ts`、`tests/assistant.spec.ts` | 已实现，按新协议验证 |
 | 5 智能分类 | 三路加权、阈值可配、三按钮确认、持久化倒计时 | `classificationService.ts`、`ClassificationCard.vue` | 已实现；Q-003、Q-004 已解决 |
-| 6 助手与对话 | 单一助手、单次非流式参数理解、固定 JSON 协议、最多一次无副作用格式重试、缺参追问、多候选持久化、APP 真实结果回复 | `assistantProtocol.ts`、`chatService.ts`、`assistantOperationService.ts`、`AssistantView.vue` | 已按用户最新指示重构；旧路由与自由工具循环已移除 |
+| 6 助手与对话 | 单一助手、单次非流式参数理解、固定 JSON 协议、缺参追问、取消时参考真实标题做语义匹配、时段收敛、多候选单选/全部取消、APP 真实结果回复 | `assistantProtocol.ts`、`chatService.ts`、`assistantOperationService.ts`、`AssistantView.vue` | 已按用户最新指示重构并优化取消语义 |
 | 6.3 模型管理 | 多模型、连接测试、参数优先级、默认模型、删除清理密钥 | `modelService.ts`、`ModelManager.vue` | 已实现 |
 | 6.4 预设智能体 | 用户最新指示取代六智能体方案：只初始化 `builtin-general`“备忘录助手”，旧记录归档不参与运行 | `agentService.ts`、`SettingsView.vue` | 已实现单助手 |
 | 7 提示词 | “大模型配置”保留；唯一“备忘录助手”配置集成模型、提示词、高级参数和与实际请求一致的只读预览 | `AssistantConfig.vue`、`assistantProtocol.ts`、`promptService.ts` | 已实现；独立提示词/智能体入口已移除 |
@@ -31,13 +31,13 @@
 | 10 数据库 | 12 张核心表及便签/统计/助手账本扩展，外键/唯一约束、版本化迁移 v1-v9 | `migrations.ts` | 已实现，v9 验证软删除与助手操作字段 |
 | 11 备份/WebDAV | JSON 备份、版本与完整性校验、PBKDF2+AES-256-GCM 加密恢复、WebDAV 基础与冲突比较 | `backupService.ts`、`webdavService.ts` | 已实现，真实账号联调由用户完成 |
 | 12 CI/CD | Node24 / npm12 / JDK25 / SDK37，Gradle 9.8.2 / AGP 9.4.1 / Capacitor 9.2.1；Actions 升级到 Node24 兼容稳定版，Release 固定签名 | `.github/workflows/android-build.yml`、`.github/workflows/generate-keystore.yml`、`android/`、`package.json` | 已完成升级，前端检查通过；Android Runner 结果由用户确认 |
-| 13 验收 | 基础功能、分类确认、单助手增删查闭环、闹钟全链路、构建 | `tests/` | 类型检查、9 个文件 42 个用例、Vite8 构建与 Capacitor 同步通过；真实模型、Android 真机与云端结果由用户确认 |
+| 13 验收 | 基础功能、分类确认、单助手语义取消/批量选择、历史会话时间、便签工具栏、闹钟全链路、构建 | `tests/` | 类型检查、9 个文件 45 个用例、Vite8 构建与 Capacitor 同步通过；真实模型、Android 真机与云端结果由用户确认 |
 
 ## 校验结论
 
 功能、视觉与单助手受控闭环代码已完成并通过本地自动化验证。尚未由当前开发会话完成的验证：
 
-- GitHub Actions 对最新助手与闹钟修复提交的 npm12 安装、类型检查、42 个测试、Vite8 Web 构建和 Gradle9/AGP9 签名 Release 构建结果。
+- GitHub Actions 对最新对话历史/便签工具栏优化提交的 npm12 安装、类型检查、45 个测试、Vite8 Web 构建和 Gradle9/AGP9 签名 Release 构建结果。
 - 用户手动真机验收：通知、精确闹钟、开机恢复、语音、动态图标、签名升级安装。
 - 用户使用真实 OpenAI 兼容模型验证“记得买牛奶进便签、有时间进备忘录、缺时间追问、取消饭局直接软删除、多候选选择、重复请求不重复写入”等实际对话；WebDAV 仍需真实账号联调。
 

@@ -18,6 +18,10 @@ describe('phase 3 assistant language protocol', () => {
     expect(plan.scheduleRequested).toBe(true);
     expect(parseAssistantPlan('{"action":"delete","target":{"query":"饭局","kind":"auto"}}').target?.query).toBe('饭局');
     expect(parseAssistantPlan('{"action":"delete","candidate_index":"2"}').candidateIndex).toBe(2);
+    const multi = parseAssistantPlan('{"action":"delete","candidate_indexes":[1,"2",2]}');
+    expect(multi.candidateIndexes).toEqual([1, 2]);
+    const semantic = parseAssistantPlan('{"action":"delete","target":{"query":"饭局","terms":["去吃饭","聚餐"],"period":"下午","kind":"auto"}}');
+    expect(semantic.target).toMatchObject({ query: '饭局', terms: ['去吃饭', '聚餐', '饭局'], period: 'afternoon' });
     expect(() => parseAssistantPlan('{"action":"not-a-real-action"}')).toThrow('未定义');
     expect(() => parseAssistantPlan('{"action":"create","title":"买牛奶","timestamp":1798297200000}')).toThrow('不得直接返回最终时间戳');
   });
@@ -33,7 +37,8 @@ describe('phase 3 assistant language protocol', () => {
     expect(prompt).toContain('回答简短，先给结论。');
     expect(prompt).toContain('可用分类：工作、生活');
     expect(prompt).toContain('待补充操作');
-    expect(prompt).toContain('不能编造序号');
+    expect(prompt).toContain('不能编造');
+    expect(prompt).toContain('candidate_indexes');
     expect(buildAssistantSystemPrompt()).toContain(DEFAULT_ASSISTANT_PROMPT);
   });
 

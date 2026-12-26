@@ -128,8 +128,14 @@ onBeforeUnmount(() => disposeBack?.());
     <TopBar v-model="search" placeholder="搜索便签" />
 
     <div class="notes-toolbar">
-      <button type="button" class="add-note glass-surface" @click="showForm = true"><span class="plus">＋</span><span>写一条便签</span></button>
-      <button type="button" class="archive-toggle glass-surface" :class="{ active: archivedView }" @click="toggleArchiveView">{{ archivedView ? '返回便签' : '归档' }}</button>
+      <button type="button" class="archive-toggle glass-surface" :class="{ active: archivedView }" @click="toggleArchiveView">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v13H4zM3 4h18v3H3zM9 11h6" /></svg>
+        <span>{{ archivedView ? '返回' : '归档' }}</span>
+      </button>
+      <button type="button" class="add-note glass-surface" @click="showForm = true">
+        <span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13" /></svg></span>
+        <span>新建便签</span>
+      </button>
     </div>
 
     <div v-if="archivedView" class="archive-caption">已归档便签</div>
@@ -191,9 +197,11 @@ onBeforeUnmount(() => disposeBack?.());
 <style scoped>
 .notes-page { padding-top: calc(var(--safe-top) + 14px); padding-bottom: calc(var(--nav-clearance) + 24px); }
 .notes-toolbar { display: flex; gap: 10px; margin-bottom: 15px; }
-.add-note { display: flex; align-items: center; flex: 1; gap: 10px; min-height: 54px; padding: 11px 15px; border-radius: 20px; color: var(--color-ink); font-size: 15px; font-weight: 550; text-align: left; cursor: pointer; }
-.plus { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--accent); box-shadow: 0 5px 13px rgba(79,110,247,.22); color: white; font-size: 21px; line-height: 1; }
-.archive-toggle { min-height: 54px; border: 1px solid var(--glass-border); border-radius: 20px; padding: 0 15px; background: var(--glass-bg); box-shadow: var(--glass-shadow); color: var(--color-muted); cursor: pointer; backdrop-filter: blur(var(--glass-blur)) saturate(140%); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%); }
+.add-note { display: flex; align-items: center; justify-content: center; flex: 1; gap: 10px; min-height: 54px; padding: 11px 15px; border-radius: 20px; color: var(--accent); font-size: 15px; font-weight: 650; cursor: pointer; }
+.plus { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--accent); box-shadow: 0 5px 13px rgba(79,110,247,.22); color: white; }
+.plus svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.archive-toggle { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; gap: 6px; min-height: 54px; border: 1px solid var(--glass-border); border-radius: 20px; padding: 0 14px; background: var(--glass-bg); box-shadow: var(--glass-shadow); color: var(--color-muted); font-size: 13px; font-weight: 550; cursor: pointer; backdrop-filter: blur(var(--glass-blur)) saturate(140%); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%); }
+.archive-toggle svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .archive-toggle.active { color: var(--accent); font-weight: 650; }
 .archive-caption { margin: 0 2px 9px; color: var(--color-muted); font-size: 12px; }
 .glass-empty { padding: 34px 18px; border-radius: 24px; color: var(--color-muted); text-align: center; }

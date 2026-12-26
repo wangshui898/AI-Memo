@@ -172,6 +172,23 @@ function parseClock(expr: string | null): [number, number] | null {
   return [hour, Number(chinese[3] ?? 0)];
 }
 
+const MATCH_SYNONYMS: string[][] = [
+  ['饭局', '吃饭', '聚餐', '约饭', '用餐'],
+  ['开会', '会议', '例会'],
+  ['买东西', '购物', '采购'],
+  ['取快递', '拿快递', '快递'],
+  ['看病', '就医', '挂号', '复诊'],
+];
+
+function inPeriod(timestamp: number, period: AssistantTarget['period']): boolean {
+  const hour = new Date(timestamp).getHours();
+  if (period === 'morning') return hour >= 5 && hour < 12;
+  if (period === 'noon') return hour >= 11 && hour < 15;
+  if (period === 'afternoon') return hour >= 12 && hour < 18;
+  if (period === 'evening') return hour >= 18 && hour < 24;
+  return true;
+}
+
 export class AssistantOperationService {
   constructor(
     private readonly driver: SqliteDriver,
@@ -367,6 +384,35 @@ export class AssistantOperationService {
   }
 
   async deleteCandidate(operationId: string, candidate: OperationCandidate): Promise<AssistantOperationResult> {
+    const result = await this.deleteCandidateCore(candidate);
+    await this.markSucceeded(operationId, result);
+    return result;
+  }
+
+  async deleteCandidates(operationId: string, candidates: OperationCandidate[]): Promise<AssistantOperationResult> {
+    const unique = [...new Map(candidates.map((candidate) => [`${candidate.type}:${candidate.id}`, candidate])).values()];
+    if (unique.length === 1) return this.deleteCandidate(operationId, unique[0] as OperationCandidate);
+    const completed: AssistantOperationResult[] = [];
+    const failures: string[] = [];
+    for (const candidate of unique) {
+      try {
+        completed.push(await this.deleteCandidateCore(candidate));
+      } catch (error) {
+        failures.push(`${candidate.title}：${error instanceof Error ? error.message : '删除失败'}`);
+      }
+    }
+    if (!completed.length) throw new Error(failures[0] ?? '没有删除任何记录。');
+    const full = failures.length === 0;
+    const result: AssistantOperationResult = {
+      summary: `已${full ? '全部' : '部分'}处理 ${completed.length} 条：${completed.map((item) => item.summary).join(' ')}${failures.length ? ` 未完成：${failures.join('；')}` : ''}`,
+      targetType: null,
+      targetId: null,
+    };
+    await this.markSucceeded(operationId, result);
+    return result;
+  }
+
+  private async deleteCandidateCore(candidate: OperationCandidate): Promise<AssistantOperationResult> {
     if (candidate.type === 'memo') {
       const memo = await this.memos.findById(candidate.id);
       if (!memo) throw new Error('要删除的备忘录不存在。');
@@ -377,9 +423,7 @@ export class AssistantOperationService {
       }
       const verified = await this.memos.findById(candidate.id);
       if (!verified || verified.deletedAt === null) throw new Error('删除后的回读校验未通过。');
-      const result: AssistantOperationResult = { summary: `已取消备忘录「${verified.title}」并移入回收站。`, targetType: 'memo', targetId: verified.id };
-      await this.markSucceeded(operationId, result);
-      return result;
+      return { summary: `已取消备忘录「${verified.title}」并移入回收站。`, targetType: 'memo', targetId: verified.id };
     }
     const note = await this.notes.findById(candidate.id);
     if (!note) throw new Error('要删除的便签不存在。');
@@ -389,17 +433,28 @@ export class AssistantOperationService {
     }
     const verified = await this.notes.findById(candidate.id);
     if (!verified || verified.deletedAt === null) throw new Error('删除便签后的回读校验未通过。');
-    const result: AssistantOperationResult = { summary: `已删除便签「${verified.title}」。`, targetType: 'note', targetId: verified.id };
-    await this.markSucceeded(operationId, result);
-    return result;
+    return { summary: `已删除便签「${verified.title}」。`, targetType: 'note', targetId: verified.id };
   }
 
   async resolveCandidates(target: AssistantTarget | null, now = Date.now()): Promise<OperationCandidate[]> {
     const kind = target?.kind ?? 'auto';
-    const query = normalizeText(target?.query ?? '');
+    const stopWords = new Set(['取消', '删除', '删掉', '去掉', '撤销', '备忘录', '便签', '一下', '那个', '这个']);
+    const primaryTerms = [target?.query ?? '', ...(target?.terms ?? [])]
+      .map(normalizeText)
+      .filter((item) => item.length > 0 && !stopWords.has(item));
+    const matchTerms = new Set<string>();
+    for (const term of primaryTerms) {
+      matchTerms.add(term);
+      for (const group of MATCH_SYNONYMS) {
+        if (group.some((word) => term.includes(word) || word.includes(term))) {
+          for (const word of group) matchTerms.add(normalizeText(word));
+        }
+      }
+    }
+    const terms = [...matchTerms];
     const range = dateRange(target?.dateExpr ?? null, now);
     const clock = parseClock(target?.timeExpr ?? null);
-    const hasTimeFilter = Boolean(range || clock);
+    const hasTimeFilter = Boolean(range || clock || target?.period);
     const memos: OperationCandidate[] = [];
     if (kind !== 'note') {
       for (const memo of await this.memos.list({ smartView: 'pending' })) {
@@ -407,9 +462,10 @@ export class AssistantOperationService {
           if (memo.scheduledAt === null) continue;
           if (range && (memo.scheduledAt < range[0] || memo.scheduledAt >= range[1])) continue;
           if (clock && (localClock(memo.scheduledAt)[0] !== clock[0] || localClock(memo.scheduledAt)[1] !== clock[1])) continue;
+          if (target?.period && !inPeriod(memo.scheduledAt, target.period)) continue;
         }
         const haystack = normalizeText(`${memo.title} ${memo.content} ${memo.categoryName ?? ''}`);
-        if (query && !haystack.includes(query)) continue;
+        if (terms.length && !terms.some((term) => haystack.includes(term))) continue;
         memos.push({ type: 'memo', id: memo.id, title: memo.title, scheduledAt: memo.scheduledAt });
       }
     }
@@ -417,13 +473,12 @@ export class AssistantOperationService {
     if (kind !== 'memo' && !hasTimeFilter) {
       for (const note of await this.notes.list(false)) {
         const haystack = normalizeText(`${note.title} ${note.content}`);
-        if (query && !haystack.includes(query)) continue;
+        if (terms.length && !terms.some((term) => haystack.includes(term))) continue;
         notes.push({ type: 'note', id: note.id, title: note.title, scheduledAt: null });
       }
     }
-    const exactQuery = target?.query ? normalizeText(target.query) : '';
     const all = [...memos, ...notes];
-    const exact = exactQuery ? all.filter((item) => normalizeText(item.title) === exactQuery) : [];
+    const exact = terms.length ? all.filter((item) => terms.includes(normalizeText(item.title))) : [];
     const chosen = exact.length ? exact : all;
     return chosen.sort((a, b) => (a.scheduledAt ?? Number.MAX_SAFE_INTEGER) - (b.scheduledAt ?? Number.MAX_SAFE_INTEGER) || a.title.localeCompare(b.title, 'zh-CN') || a.type.localeCompare(b.type));
   }

@@ -96,9 +96,10 @@ async function persistVoiceConversation(memoIdValue: string, memoTitle: string, 
   const summary = `已根据语音整理并保存备忘录「${memoTitle}」。\n标题：${draft.title}\n内容：${draft.content || '无'}\n分类：${memoStore.categories.find((item) => item.id === draft.categoryId)?.name ?? '未分类'}\n计划时间：${draft.scheduledAt ? toDateTimeLocal(draft.scheduledAt).replace('T', ' ') : '未设置'}\n优先级：${draft.priority}\n提醒：${form.reminderEnabled ? '开启' : '关闭'}`;
   await services.conversations.append(conversation.id, { role: 'assistant', content: summary });
   const assistant = useAssistantStore();
+  const voiceMessageAt = Date.now();
   assistant.messages = [
-    { id: `voice-u-${Date.now()}`, role: 'user', content: draft.transcript },
-    { id: `voice-a-${Date.now() + 1}`, role: 'assistant', content: summary },
+    { id: `voice-u-${voiceMessageAt}`, role: 'user', content: draft.transcript, createdAt: voiceMessageAt },
+    { id: `voice-a-${voiceMessageAt + 1}`, role: 'assistant', content: summary, createdAt: voiceMessageAt },
   ];
   assistant.conversationId = conversation.id;
   assistant.agentId = agent.id;

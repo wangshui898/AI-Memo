@@ -11,6 +11,7 @@ export {
   type AssistantPlanAction,
   type AssistantRuntimeContext,
   type AssistantTarget,
+  type AssistantTimePeriod,
 } from './assistantProtocol';
 export type {
   AgentRunInput,

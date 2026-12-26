@@ -10,6 +10,7 @@ import {
   type AiChatClient,
   type AssistantPlan,
   type AssistantTarget,
+  type AssistantTimePeriod,
   type ChatMessage,
 } from '@/ai';
 import { getSecret } from '@/security';
@@ -94,6 +95,14 @@ function pendingContext(pending: AssistantOperation | null): { id: string; actio
   return { id: pending.id, action: pending.action, payload: pending.payload };
 }
 
+function inferTimePeriod(text: string): AssistantTimePeriod | null {
+  if (/(早上|早晨|上午|一早)/.test(text)) return 'morning';
+  if (/中午|午间/.test(text)) return 'noon';
+  if (/下午|午后/.test(text)) return 'afternoon';
+  if (/(晚上|晚间|傍晚|夜里|今晚)/.test(text)) return 'evening';
+  return null;
+}
+
 export class ChatService {
   async send(input: SendMessageInput): Promise<ChatReply> {
     const services = getServiceRegistry();
@@ -111,11 +120,22 @@ export class ChatService {
     const categories = await services.category.listEnabled();
     const pending = await services.assistantOperations.findLatestAwaiting(input.conversationId);
     const now = Date.now();
+    const needsKnownItems = pending?.action === 'delete'
+      || /(取消|删|不去了|不开了|不吃|不去|不参加|不需要|不要了|撤销|去掉|查询|查一下|有哪些|有什么)/.test(input.userMessage);
+    let knownItems: Array<{ type: 'memo' | 'note'; title: string; scheduledAt?: number | null }> | undefined;
+    if (needsKnownItems) {
+      const [memos, notes] = await Promise.all([services.memo.list({ smartView: 'pending' }), services.quickNotes.list(false)]);
+      knownItems = [
+        ...memos.map((memo) => ({ type: 'memo' as const, title: memo.title, scheduledAt: memo.scheduledAt })),
+        ...notes.map((note) => ({ type: 'note' as const, title: note.title, scheduledAt: null })),
+      ].slice(0, 60);
+    }
     const systemPrompt = buildAssistantSystemPrompt({
       editablePrompt: prompt?.customPrompt?.trim() || prompt?.defaultPrompt?.trim() || DEFAULT_ASSISTANT_PROMPT,
       now,
       categories: categories.map((category) => category.name),
       pending: pendingContext(pending),
+      knownItems,
     });
     const history = (input.history ?? [])
       .filter((message) => (message.role === 'user' || message.role === 'assistant') && message.content.trim())
@@ -179,6 +199,12 @@ export class ChatService {
       return this.reply(pending ? '好的，已取消刚才未完成的操作。' : (plan.reply || '好的。'), pending?.id);
     }
 
+    const waitingCandidates = pending?.action === 'delete' ? candidateList(pending.payload.candidates) : [];
+    const confirmsAllCandidates = /(都|全部|全都|所有|统统|一起).{0,4}(取消|删|不要|不处理|去掉)|全都|都取消|都删|都去掉/.test(input.userMessage);
+    if (waitingCandidates.length > 1 && confirmsAllCandidates) {
+      plan = { ...plan, action: 'delete', target: null, candidateIndex: null, candidateIndexes: waitingCandidates.map((_, index) => index + 1), reply: null };
+    }
+
     if (plan.action === 'chat') {
       if (pending) await operations.cancel(pending.id);
       const raw = plan.reply || '我在，你想记点什么？';
@@ -193,7 +219,7 @@ export class ChatService {
 
     let current = pending;
     const continuingCreate = pending?.action === 'create' && plan.action === 'create';
-    const continuingDelete = pending?.action === 'delete' && plan.action === 'delete' && (plan.candidateIndex !== null || Boolean(plan.target));
+    const continuingDelete = pending?.action === 'delete' && plan.action === 'delete' && (plan.candidateIndexes.length > 0 || plan.candidateIndex !== null || Boolean(plan.target));
     if (pending && !continuingCreate && !continuingDelete) {
       await operations.cancel(pending.id);
       current = null;
@@ -289,16 +315,21 @@ export class ChatService {
     const operationId = pending?.id ?? createId();
     if (pending) {
       const candidates = candidateList(pending.payload.candidates);
-      if (plan.candidateIndex !== null) {
-        const selected = candidates[plan.candidateIndex - 1];
-        if (!selected) {
+      const requested = plan.candidateIndexes.length ? plan.candidateIndexes : plan.candidateIndex !== null ? [plan.candidateIndex] : [];
+      if (requested.length) {
+        const selected = requested.map((index) => candidates[index - 1]).filter((item): item is OperationCandidate => Boolean(item));
+        if (selected.length !== requested.length || !selected.length) {
           const question = `请回复 1 到 ${candidates.length} 之间的序号。`;
           await operations.awaitInput(operationId, 'delete', pending.payload, question, input.userMessage);
           return this.reply(question, operationId);
         }
-        await operations.updatePlanned(operationId, 'delete', { ...pending.payload, selected }, selected.type, selected.id);
+        const targetType = selected.length === 1 ? selected[0]?.type ?? null : null;
+        const targetId = selected.length === 1 ? selected[0]?.id ?? null : null;
+        await operations.updatePlanned(operationId, 'delete', { ...pending.payload, selected: selected.length === 1 ? selected[0] : selected }, targetType, targetId);
         try {
-          const result = await operations.deleteCandidate(operationId, selected);
+          const result = selected.length === 1
+            ? await operations.deleteCandidate(operationId, selected[0] as OperationCandidate)
+            : await operations.deleteCandidates(operationId, selected);
           return this.reply(result.summary, operationId);
         } catch (error) {
           return this.fail(operations, operationId, error);
@@ -308,7 +339,12 @@ export class ChatService {
     }
 
     const freshId = pending ? createId() : operationId;
-    const target: AssistantTarget = plan.target ?? { query: plan.title, dateExpr: plan.dateExpr, timeExpr: plan.timeExpr, kind: 'auto' };
+    const rawTarget: AssistantTarget = plan.target ?? { query: plan.title, terms: plan.title ? [plan.title] : [], dateExpr: plan.dateExpr, timeExpr: plan.timeExpr, period: null, kind: 'auto' };
+    const target: AssistantTarget = {
+      ...rawTarget,
+      terms: rawTarget.terms.length ? rawTarget.terms : rawTarget.query ? [rawTarget.query] : [],
+      period: rawTarget.period ?? inferTimePeriod(input.userMessage),
+    };
     const candidates = await operations.resolveCandidates(target);
     if (!candidates.length) {
       if (!pending) await operations.create({ id: freshId, conversationId: input.conversationId ?? null, userMessage: input.userMessage, action: 'delete', payload: { target } });
@@ -318,7 +354,7 @@ export class ChatService {
     }
     if (candidates.length > 1) {
       const shown = candidates.slice(0, 10);
-      const question = `找到多条匹配，请告诉我要取消或删除哪一条：\n${shown.map(formatCandidate).join('\n')}`;
+      const question = `找到多条匹配，请告诉我要取消哪一条，或直接回复“都取消”：\n${shown.map(formatCandidate).join('\n')}`;
       if (!pending) await operations.create({ id: freshId, conversationId: input.conversationId ?? null, userMessage: input.userMessage, action: 'delete', payload: { target, candidates: shown } });
       await operations.awaitInput(freshId, 'delete', { target, candidates: shown }, question, input.userMessage);
       return this.reply(question, freshId);
@@ -344,7 +380,12 @@ export class ChatService {
     const operationId = pending?.id ?? createId();
     if (pending) await operations.cancel(operationId);
     const id = pending ? createId() : operationId;
-    const target = plan.target ?? { query: plan.title, dateExpr: plan.dateExpr, timeExpr: plan.timeExpr, kind: 'auto' as const };
+    const rawTarget: AssistantTarget = plan.target ?? { query: plan.title, terms: plan.title ? [plan.title] : [], dateExpr: plan.dateExpr, timeExpr: plan.timeExpr, period: null, kind: 'auto' };
+    const target: AssistantTarget = {
+      ...rawTarget,
+      terms: rawTarget.terms.length ? rawTarget.terms : rawTarget.query ? [rawTarget.query] : [],
+      period: rawTarget.period ?? inferTimePeriod(input.userMessage),
+    };
     const candidates = await operations.resolveCandidates(target);
     const summary = candidates.length
       ? `找到 ${candidates.length} 条记录：\n${candidates.slice(0, 10).map(formatCandidate).join('\n')}`
