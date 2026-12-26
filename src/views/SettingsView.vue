@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { usePreferencesStore } from '@/stores/preferences';
 import { setBackHandler } from '@/utils/backHandler';
 import AppearancePanel from '@/components/AppearancePanel.vue';
+import AppIconPanel from '@/components/AppIconPanel.vue';
 import AssistantConfig from '@/components/AssistantConfig.vue';
 import AvatarDisplay from '@/components/AvatarDisplay.vue';
 import AvatarSettings from '@/components/AvatarSettings.vue';
@@ -11,6 +12,8 @@ import CategoryManager from '@/components/CategoryManager.vue';
 import ModelManager from '@/components/ModelManager.vue';
 import PermissionSettings from '@/components/PermissionSettings.vue';
 import StatisticsPanel from '@/components/StatisticsPanel.vue';
+import { appIconUrl } from '@/constants/appIcons';
+import { iconBridge, type IconStyle } from '@/native/iconBridge';
 
 type Section = 'avatar' | 'categories' | 'style' | 'icon' | 'webdav' | 'backup' | 'models' | 'assistant' | 'statistics' | 'permissions';
 const router = useRouter();
@@ -19,6 +22,7 @@ const preferences = usePreferencesStore();
 const sectionIds: Section[] = ['avatar', 'categories', 'style', 'icon', 'webdav', 'backup', 'models', 'assistant', 'statistics', 'permissions'];
 const requestedSection = typeof route.query.section === 'string' && sectionIds.includes(route.query.section as Section) ? route.query.section as Section : null;
 const activeSection = ref<Section | null>(requestedSection);
+const currentIconStyle = ref<IconStyle>(iconBridge.getStyle());
 
 let disposeBack: (() => void) | null = null;
 watch(activeSection, (value) => {
@@ -31,11 +35,11 @@ const rows: Array<{ id: Section; icon: string; title: string }> = [
   { id: 'avatar', icon: '👤', title: '用户头像' },
   { id: 'categories', icon: '🗂️', title: '分类管理' },
   { id: 'style', icon: '🎨', title: '外观与布局' },
-  { id: 'icon', icon: '✨', title: 'APP 图标设置' },
   { id: 'webdav', icon: '☁️', title: 'WebDAV 配置' },
   { id: 'backup', icon: '💾', title: '数据备份与恢复' },
   { id: 'models', icon: '🧠', title: '模型配置' },
   { id: 'assistant', icon: '🤖', title: '智能体设置' },
+  { id: 'icon', icon: '✨', title: 'APP 图标设置' },
   { id: 'statistics', icon: '📊', title: '统计功能' },
   { id: 'permissions', icon: '🛡️', title: '权限检查' },
 ];
@@ -59,6 +63,7 @@ function goBack() {
       <div class="settings-list">
         <button v-for="row in rows" :key="row.id" type="button" class="setting-row glass-surface" @click="activeSection = row.id">
           <span v-if="row.id === 'avatar'" class="row-avatar"><AvatarDisplay :avatar="preferences.avatar" :size="32" /></span>
+          <span v-else-if="row.id === 'icon'" class="row-icon app-icon-preview"><img :src="appIconUrl(currentIconStyle)" alt="" /></span>
           <span v-else class="row-icon">{{ row.icon }}</span>
           <span class="row-text"><strong>{{ row.title }}</strong></span>
           <span class="chevron">›</span>
@@ -72,6 +77,7 @@ function goBack() {
         <CategoryManager v-else-if="activeSection === 'categories'" />
         <ModelManager v-else-if="activeSection === 'models'" />
         <AssistantConfig v-else-if="activeSection === 'assistant'" />
+        <AppIconPanel v-else-if="activeSection === 'icon'" @changed="currentIconStyle = $event" />
         <StatisticsPanel v-else-if="activeSection === 'statistics'" />
         <PermissionSettings v-else-if="activeSection === 'permissions'" />
         <AppearancePanel v-else :section="activeSection" />
@@ -90,6 +96,8 @@ function goBack() {
 .setting-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 62px !important; padding: 11px 17px !important; border-radius: 21px !important; color: inherit; text-align: left; cursor: pointer; }
 .row-avatar { display: grid; place-items: center; flex: 0 0 auto; margin-right: 4px; }
 .row-icon { display: grid; place-items: center; flex: 0 0 auto; width: 32px; height: 32px; border-radius: 11px; background: rgba(79,140,255,.1); font-size: 17px; }
+.row-icon.app-icon-preview { padding: 2px; overflow: hidden; background: rgba(255,255,255,.7); }
+.row-icon.app-icon-preview img { display: block; width: 100%; height: 100%; border-radius: 9px; object-fit: cover; }
 .row-text { display: flex; flex: 1; min-width: 0; align-items: center; }
 .row-text strong { color: var(--color-ink); font-size: 15px; font-weight: 500; }
 .chevron { color: #39465a; font-size: 23px; font-weight: 300; line-height: 1; }

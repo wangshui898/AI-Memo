@@ -71,8 +71,7 @@ const statusText = computed(() => {
       @pointerdown.stop
       @click.prevent.stop="emit('toggle-complete', memo.id)"
     >
-      <span v-if="props.completing" class="complete-spinner" aria-hidden="true"></span>
-      <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 12.5 3.5 3.5 7.5-8" /></svg>
+      {{ props.completing ? (memo.status === 'completed' ? '重启中…' : '完成中…') : (memo.status === 'completed' ? '重启' : '完成') }}
     </button>
     <button v-if="!memo.deletedAt" type="button" class="delete-button" aria-label="删除备忘录" @pointerdown.stop @click.prevent.stop="emit('delete', memo.id)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M7 7l.8 12.5h8.4L17 7M10 10.5v6M14 10.5v6" /></svg>
@@ -82,12 +81,10 @@ const statusText = computed(() => {
 
 <style scoped>
 .memo-card { position: relative; display: block; padding: 15px 17px; color: inherit; text-decoration: none; border-radius: 22px; transition: box-shadow .25s ease, border-color .25s ease, transform .18s ease; touch-action: pan-y; user-select: none; }
-.complete-button { position: absolute; right: 49px; bottom: 11px; display: grid; place-items: center; width: 29px; height: 29px; padding: 0; border: 1.5px solid rgba(16, 155, 128, .4); border-radius: 10px; background: rgba(16, 155, 128, .09); color: #0f9b82; cursor: pointer; transition: transform .15s ease, background .15s ease, color .15s ease, opacity .15s ease; }
-.complete-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.15; stroke-linecap: round; stroke-linejoin: round; }
+.complete-button { position: absolute; right: 48px; bottom: 11px; display: inline-flex; align-items: center; justify-content: center; min-width: 42px; height: 27px; padding: 0 9px; border: 1px solid rgba(16, 155, 128, .32); border-radius: 999px; background: rgba(16, 155, 128, .1); color: #0f9b82; font-size: 11px; font-weight: 650; line-height: 1; cursor: pointer; white-space: nowrap; transition: transform .15s ease, background .15s ease, color .15s ease, opacity .15s ease; }
 .complete-button.completed { border-color: #169b7f; background: #169b7f; color: #fff; box-shadow: 0 4px 10px rgba(16, 155, 128, .24); }
 .complete-button:active { transform: scale(.9); }
 .complete-button:disabled { opacity: .55; cursor: wait; }
-.complete-spinner { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: completeSpin .7s linear infinite; }
 .delete-button { position: absolute; right: 12px; bottom: 11px; display: grid; place-items: center; width: 29px; height: 29px; border: 0; border-radius: 10px; background: var(--danger-surface); color: var(--danger); cursor: pointer; transition: transform .15s ease, filter .15s ease; }
 .delete-button:active { transform: scale(.9); }
 .delete-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -118,7 +115,7 @@ const statusText = computed(() => {
 .status-badge.hot { background: rgba(244,143,152,.18); color: #c96a73; }
 .status-badge.brown { background: rgba(180,138,96,.16); color: #9a7049; }
 .status-badge.deleted { background: rgba(229,107,111,.15); color: #d9534f; }
-.memo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-right: 70px; color: var(--color-muted); font-size: 12px; }
+.memo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-right: 96px; color: var(--color-muted); font-size: 12px; }
 .category-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.38); color: var(--color-ink); }
 .category-tag.muted { color: var(--color-muted); }
 .priority-text { color: #b45309; font-weight: 600; }
@@ -129,6 +126,5 @@ const statusText = computed(() => {
 [data-theme="dark"] .complete-button { border-color: rgba(111, 216, 196, .42); background: rgba(16, 155, 128, .16); color: #6fd8c4; }
 [data-theme="dark"] .complete-button.completed { border-color: #1aa888; background: #1aa888; color: #fff; }
 [data-theme="dark"] .priority-text { color: #f0b66c; }
-@keyframes completeSpin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .memo-card.upcoming, .complete-spinner { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .memo-card.upcoming { animation: none; } }
 </style>
