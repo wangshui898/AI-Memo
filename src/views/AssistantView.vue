@@ -189,6 +189,27 @@ onActivated(async () => {
 
 <template>
   <section class="page assistant-page">
+    <div class="assistant-workspace">
+      <Transition name="history-squeeze">
+        <aside v-if="historyOpen" class="history-drawer" aria-label="最近会话">
+          <div class="history-head">
+            <div><strong>最近会话</strong><span>{{ historyConversations.length }}</span></div>
+            <button type="button" aria-label="关闭历史记录" @click="historyOpen = false">×</button>
+          </div>
+          <div class="history-list">
+            <div v-if="historyLoading" class="history-empty">正在加载…</div>
+            <div v-else-if="historyConversations.length === 0" class="history-empty">还没有历史对话</div>
+            <template v-else>
+              <button v-for="item in historyConversations" :key="item.id" type="button" class="history-item" :class="{ active: item.id === store.conversationId }" @click="selectConversation(item.id)">
+                <span class="history-dot" aria-hidden="true"></span>
+                <strong class="history-title">{{ item.title }}</strong>
+                <time class="history-time" :datetime="new Date(item.createdAt).toISOString()">{{ formatHistoryTime(item.createdAt) }}</time>
+              </button>
+            </template>
+          </div>
+        </aside>
+      </Transition>
+      <div class="assistant-main">
     <TopBar v-model="searchQuery" placeholder="搜索对话">
       <template #leading>
         <button type="button" class="history-toggle" :aria-expanded="historyOpen" aria-label="打开历史记录" @click="toggleHistory">
@@ -239,27 +260,6 @@ onActivated(async () => {
 
     </header>
 
-    <Transition name="history-drop">
-      <div v-if="historyOpen" class="history-layer" @click.self="historyOpen = false">
-        <aside class="history-panel glass-surface" aria-label="历史记录">
-          <div class="history-head">
-            <div><strong>历史记录</strong><span>{{ historyConversations.length }} 条对话</span></div>
-            <button type="button" aria-label="关闭历史记录" @click="historyOpen = false">×</button>
-          </div>
-          <div class="history-list">
-            <div v-if="historyLoading" class="history-empty">正在加载历史记录…</div>
-            <div v-else-if="historyConversations.length === 0" class="history-empty">还没有历史对话</div>
-            <template v-else>
-              <button v-for="item in historyConversations" :key="item.id" type="button" class="history-item" :class="{ active: item.id === store.conversationId }" @click="selectConversation(item.id)">
-                <span class="history-copy"><strong>{{ item.title }}</strong><time :datetime="new Date(item.createdAt).toISOString()">{{ formatHistoryTime(item.createdAt) }}</time></span>
-                <span class="history-chevron">›</span>
-              </button>
-            </template>
-          </div>
-        </aside>
-      </div>
-    </Transition>
-
     <div v-if="assistantAlert" class="model-alert glass-surface" role="alert">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.8 19.5A1.3 1.3 0 0 0 4 21h16a1.3 1.3 0 0 0 1.1-1.5L12 3Z" /><path d="M12 9v5M12 17.5h.01" /></svg>
       <span>{{ assistantAlert }}</span>
@@ -309,6 +309,8 @@ onActivated(async () => {
         {{ store.streaming ? '停止' : '发送' }}
       </button>
     </div>
+      </div>
+    </div>
   </section>
 </template>
 
@@ -324,6 +326,8 @@ onActivated(async () => {
   padding-bottom: var(--nav-clearance);
   overflow: hidden;
 }
+.assistant-workspace { display: flex; flex: 1 1 auto; width: 100%; min-width: 0; min-height: 0; }
+.assistant-main { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
 .assistant-header { position: relative; z-index: 44; flex: none; margin-bottom: 10px; }
 .assistant-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .history-toggle {
@@ -414,39 +418,39 @@ onActivated(async () => {
 .new-chat svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .new-chat:disabled { opacity: .5; cursor: not-allowed; }
 .new-chat:active { transform: scale(.96); }
-.history-layer { position: fixed; inset: 0; z-index: 55; background: rgba(15, 23, 42, .08); }
-.history-panel {
-  position: fixed;
-  top: calc(var(--safe-top) + 68px);
-  left: max(16px, calc((100vw - 760px) / 2 + 16px));
+.history-drawer {
   display: flex;
+  flex: none;
   flex-direction: column;
-  width: min(82vw, 320px);
-  max-height: min(60vh, 460px);
-  max-height: min(60dvh, 460px);
+  width: min(62%, 320px);
+  min-width: 0;
+  height: 100%;
   overflow: hidden;
-  border-radius: 22px !important;
-  background: var(--glass-bg-strong) !important;
-  box-shadow: var(--glass-shadow-float), var(--glass-shadow);
+  border-right: 1px solid var(--glass-border);
+  border-radius: 0 20px 20px 0;
+  background: rgba(247, 249, 255, .94);
+  box-shadow: 12px 0 32px rgba(38, 52, 96, .12);
+  backdrop-filter: blur(28px) saturate(145%);
+  -webkit-backdrop-filter: blur(28px) saturate(145%);
 }
-.history-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 14px 10px 16px; border-bottom: 1px solid var(--separator); }
-.history-head > div { display: flex; flex-direction: column; gap: 1px; }
-.history-head strong { color: var(--color-ink); font-size: 14.5px; }
-.history-head span { color: var(--color-muted); font-size: 10.5px; }
-.history-head button { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 10px; background: var(--control-bg); color: var(--color-muted); font-size: 22px; line-height: 1; cursor: pointer; }
-.history-list { display: flex; flex: 1; flex-direction: column; gap: 6px; min-height: 0; padding: 8px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
-.history-item { display: flex; flex: none; align-items: center; gap: 8px; width: 100%; padding: 10px 10px 10px 12px; border: 1px solid transparent; border-radius: 14px; background: transparent; color: var(--color-ink); text-align: left; cursor: pointer; transition: background .15s ease, border-color .15s ease; }
+[data-theme="dark"] .history-drawer { background: rgba(15, 23, 42, .94); box-shadow: 12px 0 32px rgba(0, 0, 0, .3); }
+.history-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; min-height: 46px; padding: 7px 8px 6px 12px; border-bottom: 1px solid var(--separator); }
+.history-head > div { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.history-head strong { color: var(--color-ink); font-size: 13px; font-weight: 650; white-space: nowrap; }
+.history-head span { color: var(--color-muted); font-size: 12px; }
+.history-head button { display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--color-muted); font-size: 20px; line-height: 1; cursor: pointer; }
+.history-head button:active { background: var(--control-bg); }
+.history-list { display: flex; flex: 1; flex-direction: column; gap: 1px; min-height: 0; padding: 5px 6px 8px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.history-item { display: flex; flex: none; align-items: center; gap: 7px; width: 100%; min-height: 38px; padding: 7px 7px; border: 0; border-radius: 10px; background: transparent; color: var(--color-ink); text-align: left; cursor: pointer; transition: background .15s ease; }
 .history-item:hover { background: var(--surface-tint); }
-.history-item.active { border-color: rgba(79, 110, 247, .22); background: rgba(79, 110, 247, .1); }
-.history-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 3px; }
-.history-copy strong { overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.history-copy time { color: var(--color-muted); font-size: 10.5px; }
-.history-chevron { flex: none; color: var(--color-muted); font-size: 20px; line-height: 1; }
-.history-empty { padding: 28px 12px; color: var(--color-muted); font-size: 12px; text-align: center; }
-.history-drop-enter-active, .history-drop-leave-active { transition: opacity .16s ease; }
-.history-drop-enter-active .history-panel, .history-drop-leave-active .history-panel { transition: transform .18s cubic-bezier(.2, .8, .2, 1); }
-.history-drop-enter-from, .history-drop-leave-to { opacity: 0; }
-.history-drop-enter-from .history-panel, .history-drop-leave-to .history-panel { transform: translateY(-8px) scale(.98); }
+.history-item.active { background: rgba(79, 110, 247, .11); }
+.history-dot { flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--color-line); }
+.history-item.active .history-dot { background: var(--accent); box-shadow: 0 0 0 3px rgba(79, 110, 247, .12); }
+.history-title { flex: 1; min-width: 0; overflow: hidden; font-size: 12px; font-weight: 550; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.history-time { flex: none; color: var(--color-muted); font-size: 9.5px; line-height: 1.2; white-space: nowrap; }
+.history-empty { padding: 26px 8px; color: var(--color-muted); font-size: 11.5px; text-align: center; }
+.history-squeeze-enter-active, .history-squeeze-leave-active { overflow: hidden; transition: width .24s cubic-bezier(.2, .8, .2, 1), opacity .18s ease; }
+.history-squeeze-enter-from, .history-squeeze-leave-to { width: 0; opacity: 0; }
 .route-state {
   display: inline-flex;
   align-items: center;
@@ -665,6 +669,6 @@ onActivated(async () => {
 @keyframes assistantPulse { 0%, 100% { opacity: .35; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.15); } }
 @media (prefers-reduced-motion: reduce) {
   .streaming-dot::before { animation: none; }
-  .new-chat, .wechat-composer, .mode-toggle, .voice-pad, .send-button, .model-trigger, .model-menu-pop-enter-active, .model-menu-pop-leave-active { transition: none; }
+  .new-chat, .wechat-composer, .mode-toggle, .voice-pad, .send-button, .model-trigger, .model-menu-pop-enter-active, .model-menu-pop-leave-active, .history-squeeze-enter-active, .history-squeeze-leave-active { transition: none; }
 }
 </style>

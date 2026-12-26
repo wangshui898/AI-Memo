@@ -87,10 +87,10 @@ export class MemoVoiceExtractionService {
 
     try {
       const categories = await this.categories.listEnabled();
-      const prompt = general ? await this.prompts.getByAgent(general.id) : null;
+      const effectivePrompt = general ? await this.prompts.getEffective(general.id) : null;
       // 与聊天共用同一套备忘录智能体协议；上传的只有系统识别后的文字，没有音频。
       const systemPrompt = buildAssistantSystemPrompt({
-        editablePrompt: prompt?.customPrompt?.trim() || prompt?.defaultPrompt?.trim() || null,
+        editablePrompt: effectivePrompt?.content || null,
         now: Date.now(),
         categories: categories.map((item) => item.name),
       });

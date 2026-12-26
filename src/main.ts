@@ -53,6 +53,13 @@ async function bootstrap(): Promise<void> {
     await services.agents.ensureBuiltinAgents();
     setServiceRegistry(services);
     appStore.setDatabaseReady(true);
+    // 远程提示词在后台静默同步；失败只记录状态，始终保留本地/上次成功版本兜底。
+    void services.promptRemote.syncOnOpen();
+    if (Capacitor.isNativePlatform()) {
+      void CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+        if (isActive) void services.promptRemote.syncOnOpen();
+      });
+    }
   } catch (error) {
     console.error('数据库初始化失败', error);
     appStore.setDatabaseError(error instanceof Error ? error.message : '数据库初始化失败');

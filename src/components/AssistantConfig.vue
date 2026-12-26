@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { DEFAULT_ASSISTANT_PROMPT, SINGLE_ASSISTANT_ID, buildAssistantSystemPrompt } from '@/ai';
+import type { EffectivePrompt, RemotePromptCache, RemotePromptConfig, RemotePromptStatus } from '@/services';
 import { getServiceRegistry } from '@/services/runtime';
 import type { AiAgent, AiModel, AiPrompt } from '@/types/models';
 
@@ -14,11 +15,28 @@ const prompt = ref<AiPrompt | null>(null);
 const categories = ref<string[]>([]);
 const editablePrompt = ref(DEFAULT_ASSISTANT_PROMPT);
 const advanced = reactive({ modelId: '', temperature: null as number | null, maxTokens: null as number | null, timeout: null as number | null });
+const remoteConfig = reactive<RemotePromptConfig>({ enabled: false, url: '', proxyPrefix: '' });
+const savedRemoteConfig = ref<RemotePromptConfig>({ enabled: false, url: '', proxyPrefix: '' });
+const remoteStatus = ref<RemotePromptStatus>({ lastAttemptAt: null, lastAttemptStatus: 'idle', lastSuccessAt: null, lastVersion: null, lastError: null });
+const remoteCache = ref<RemotePromptCache | null>(null);
+const effectivePrompt = ref<EffectivePrompt | null>(null);
+const remoteSaving = ref(false);
+const remoteSyncing = ref(false);
+const remoteNotice = ref('');
 
 const finalPrompt = computed(() => buildAssistantSystemPrompt({
-  editablePrompt: editablePrompt.value.trim() || DEFAULT_ASSISTANT_PROMPT,
+  editablePrompt: effectivePrompt.value?.source === 'remote' && effectivePrompt.value.content
+    ? effectivePrompt.value.content
+    : editablePrompt.value.trim() || DEFAULT_ASSISTANT_PROMPT,
   categories: categories.value,
 }));
+const remoteDirty = computed(() => remoteConfig.enabled !== savedRemoteConfig.value.enabled
+  || remoteConfig.url.trim() !== savedRemoteConfig.value.url
+  || remoteConfig.proxyPrefix.trim() !== savedRemoteConfig.value.proxyPrefix);
+const remoteActive = computed(() => effectivePrompt.value?.source === 'remote' && Boolean(effectivePrompt.value.content));
+const finalPromptSource = computed(() => remoteActive.value
+  ? `当前使用远程提示词${remoteCache.value?.version ? `（${remoteCache.value.version}）` : ''}；下面的本地草稿只在关闭远程或首次离线兜底时生效。`
+  : '当前使用本地可编辑提示词；远程未启用或尚未成功拉取时，它就是兜底内容。');
 const dirty = computed(() => {
   if (!agent.value || !prompt.value) return false;
   const savedPrompt = prompt.value.customPrompt?.trim() || prompt.value.defaultPrompt.trim();
@@ -28,6 +46,28 @@ const dirty = computed(() => {
     || advanced.maxTokens !== agent.value.maxTokens
     || advanced.timeout !== agent.value.timeout;
 });
+
+function formatRecordTime(timestamp: number | null): string {
+  if (!timestamp) return '暂无记录';
+  return new Intl.DateTimeFormat('zh-CN', {
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+  }).format(new Date(timestamp)).replace(/\//g, '-');
+}
+
+async function refreshRemoteState() {
+  const services = getServiceRegistry();
+  const [config, status, cache, effective] = await Promise.all([
+    services.promptRemote.getConfig(),
+    services.promptRemote.getStatus(),
+    services.promptRemote.getCache(),
+    services.prompts.getEffective(SINGLE_ASSISTANT_ID),
+  ]);
+  Object.assign(remoteConfig, config);
+  savedRemoteConfig.value = { ...config };
+  remoteStatus.value = status;
+  remoteCache.value = cache;
+  effectivePrompt.value = effective;
+}
 
 async function load() {
   loading.value = true;
@@ -53,6 +93,7 @@ async function load() {
       maxTokens: loadedAgent.maxTokens,
       timeout: loadedAgent.timeout,
     });
+    await refreshRemoteState();
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '加载智能体设置失败。';
   } finally {
@@ -84,7 +125,9 @@ async function save() {
     });
     if (content === prompt.value.defaultPrompt.trim()) await services.prompts.restoreDefault(agent.value.id);
     else await services.prompts.saveCustom(agent.value.id, content, '智能体提示词');
-    notice.value = '智能体设置已保存，新消息立即生效。';
+    notice.value = remoteActive.value
+      ? '本地兜底提示词已保存；当前仍优先使用远程提示词。'
+      : '智能体设置已保存，新消息立即生效。';
     await load();
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '保存失败。';
@@ -93,14 +136,71 @@ async function save() {
   }
 }
 
+async function pullRemotePrompt(): Promise<boolean> {
+  const result = await getServiceRegistry().promptRemote.syncNow();
+  await refreshRemoteState();
+  remoteNotice.value = result.ok
+    ? `同步完成：${result.status.lastVersion ?? '远程版本'}。`
+    : '本次拉取失败，已记录结果并继续使用本地或上次成功版本。';
+  return result.ok;
+}
+
+async function saveRemoteSettings() {
+  if (remoteSaving.value) return;
+  remoteSaving.value = true;
+  remoteNotice.value = '';
+  try {
+    const saved = await getServiceRegistry().promptRemote.saveConfig({ ...remoteConfig });
+    savedRemoteConfig.value = { ...saved };
+    Object.assign(remoteConfig, saved);
+    await refreshRemoteState();
+    if (saved.enabled) {
+      remoteSyncing.value = true;
+      try { await pullRemotePrompt(); } finally { remoteSyncing.value = false; }
+    } else {
+      remoteNotice.value = '远程拉取已关闭，当前使用本地提示词。';
+    }
+  } catch (cause) {
+    remoteNotice.value = cause instanceof Error ? cause.message : '保存远程提示词设置失败。';
+  } finally {
+    remoteSaving.value = false;
+  }
+}
+
+async function syncRemoteNow() {
+  if (remoteSyncing.value || remoteSaving.value) return;
+  remoteSyncing.value = true;
+  remoteNotice.value = '';
+  try {
+    if (remoteDirty.value) {
+      const saved = await getServiceRegistry().promptRemote.saveConfig({ ...remoteConfig });
+      savedRemoteConfig.value = { ...saved };
+      Object.assign(remoteConfig, saved);
+      await refreshRemoteState();
+    }
+    if (!savedRemoteConfig.value.enabled) {
+      remoteNotice.value = '请先启用远程提示词拉取。';
+      return;
+    }
+    await pullRemotePrompt();
+  } catch (cause) {
+    remoteNotice.value = cause instanceof Error ? cause.message : '拉取远程提示词失败。';
+  } finally {
+    remoteSyncing.value = false;
+  }
+}
+
 async function restoreDefault() {
   if (!agent.value) return;
   error.value = '';
   notice.value = '';
   saving.value = true;
+  remoteNotice.value = '';
   try {
     await getServiceRegistry().prompts.restoreDefault(agent.value.id);
-    notice.value = '已恢复默认提示词。';
+    notice.value = remoteActive.value
+      ? '本地兜底已恢复为默认提示词；当前仍优先使用远程提示词。'
+      : '已恢复默认提示词。';
     await load();
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '恢复失败。';
@@ -132,13 +232,53 @@ onMounted(load);
           <option value="">跟随全局默认模型</option>
           <option v-for="model in models" :key="model.id" :value="model.id" :disabled="model.isEnabled !== 1">{{ model.name }} · {{ model.modelName }}</option>
         </select>
-        <small>这里只选择理解自然语言的模型；API 地址和密钥仍在“大模型配置”里管理。</small>
+        <small>这里只选择理解自然语言的模型；API 地址和密钥仍在“模型配置”里管理。</small>
       </label>
 
       <label class="setting-field"><span>智能体提示词</span>
         <textarea v-model="editablePrompt" rows="7" maxlength="4000" placeholder="描述智能体的角色、语气和补充偏好"></textarea>
-        <small>这是唯一可编辑的提示词。不要写 JSON 格式或数据库规则，系统的操作协议会自动附加且优先级更高。</small>
+        <small>本地可编辑提示词，也是远程未启用或首次拉取失败时的兜底。不要写 JSON 格式或数据库规则，系统的固定操作协议会自动附加且优先级更高。</small>
       </label>
+
+      <section class="remote-prompt-card">
+        <div class="remote-head">
+          <div>
+            <strong>远程提示词拉取</strong>
+            <p>把提示词放在 GitHub Raw 文件，APP 每次启动在后台检查更新；远程不可用时继续使用本地或上次成功版本。</p>
+          </div>
+          <label class="remote-switch" aria-label="启用远程提示词拉取">
+            <input v-model="remoteConfig.enabled" type="checkbox" />
+            <span>{{ remoteConfig.enabled ? '已启用' : '未启用' }}</span>
+          </label>
+        </div>
+        <label class="setting-field"><span>GitHub Raw / HTTPS 文件地址</span>
+          <input v-model="remoteConfig.url" type="url" inputmode="url" placeholder="https://raw.githubusercontent.com/用户名/仓库/main/prompts/memo-agent.json" />
+        </label>
+        <label class="setting-field"><span>代理前缀（可选）</span>
+          <input v-model="remoteConfig.proxyPrefix" type="url" inputmode="url" placeholder="https://gh-proxy.com/" />
+          <small>可填以 <code>{url}</code> 为占位符的代理模板；也可直接把已代理地址填入上方，并将这里留空。应用只接受 HTTPS。</small>
+        </label>
+        <div class="remote-record">
+          <div>
+            <span>当前生效</span>
+            <strong>{{ effectivePrompt?.source === 'remote' ? `远程 ${remoteCache?.version ?? ''}` : '本地兜底提示词' }}</strong>
+            <small v-if="effectivePrompt?.source === 'remote'">拉取于 {{ formatRecordTime(remoteCache?.fetchedAt ?? null) }}<template v-if="remoteCache?.updatedAt"> · 文件更新时间 {{ formatRecordTime(remoteCache.updatedAt) }}</template></small>
+            <small v-else-if="savedRemoteConfig.enabled">远程已启用但尚未成功缓存，继续使用本地提示词。</small>
+            <small v-else>关闭远程拉取时使用本地提示词。</small>
+          </div>
+          <div>
+            <span>最近一次拉取</span>
+            <strong :class="`remote-${remoteStatus.lastAttemptStatus}`">{{ remoteStatus.lastAttemptStatus === 'succeeded' ? `成功${remoteStatus.lastVersion ? ` · ${remoteStatus.lastVersion}` : ''}` : remoteStatus.lastAttemptStatus === 'failed' ? '失败' : '暂无记录' }}</strong>
+            <small v-if="remoteStatus.lastAttemptAt">{{ formatRecordTime(remoteStatus.lastAttemptAt) }}<template v-if="remoteStatus.lastAttemptStatus === 'failed' && remoteStatus.lastError"> · {{ remoteStatus.lastError }}</template></small>
+            <small v-if="remoteStatus.lastAttemptStatus === 'failed' && remoteStatus.lastSuccessAt">仍保留 {{ formatRecordTime(remoteStatus.lastSuccessAt) }} 的成功版本。</small>
+          </div>
+        </div>
+        <div class="remote-actions">
+          <button type="button" class="button button-secondary" :disabled="remoteSyncing || remoteSaving" @click="syncRemoteNow">{{ remoteSyncing ? '拉取中…' : '立即拉取' }}</button>
+          <button type="button" class="button button-primary" :disabled="remoteSaving || !remoteDirty" @click="saveRemoteSettings">{{ remoteSaving ? '保存中…' : '保存远程设置' }}</button>
+        </div>
+        <p v-if="remoteNotice" class="remote-inline">{{ remoteNotice }}</p>
+      </section>
 
       <details class="advanced-settings">
         <summary>高级模型参数</summary>
@@ -151,7 +291,7 @@ onMounted(load);
 
       <details class="final-prompt">
         <summary>查看实际发送给模型的最终提示词（只读）</summary>
-        <p>下面根据当前草稿实时组装：APP 固定协议 + 你的智能体提示词 + 当前时间、分类等运行时信息。模型实际遵守的就是这份内容。</p>
+        <p>{{ finalPromptSource }} 下面实时组装 APP 固定协议 + 当前生效的智能体提示词 + 当前时间、分类等运行时信息。</p>
         <pre>{{ finalPrompt }}</pre>
       </details>
 
@@ -177,6 +317,23 @@ onMounted(load);
 .setting-field select, .setting-field textarea, .setting-field input { width: 100%; border: 1px solid var(--glass-border); border-radius: 14px; padding: 10px 12px; background: var(--field-bg); color: var(--color-ink); font: inherit; font-weight: 400; outline: 0; }
 .setting-field textarea { line-height: 1.65; resize: vertical; }
 .setting-field small { color: var(--color-muted); font-size: 11px; font-weight: 400; line-height: 1.55; }
+.remote-prompt-card { display: flex; flex-direction: column; gap: 11px; padding: 13px; border: 1px solid var(--glass-border); border-radius: 18px; background: var(--surface-tint); }
+.remote-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.remote-head > div { flex: 1; min-width: 0; }
+.remote-head strong { color: var(--color-ink); font-size: 13.5px; }
+.remote-head p { margin: 4px 0 0; color: var(--color-muted); font-size: 11px; line-height: 1.55; }
+.remote-switch { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid var(--glass-border); border-radius: 999px; background: var(--control-bg); color: var(--color-muted); font-size: 10.5px; font-weight: 600; cursor: pointer; }
+.remote-switch input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); }
+.remote-record { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.remote-record > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 9px 10px; border: 1px solid var(--separator); border-radius: 13px; background: var(--field-bg); }
+.remote-record span { color: var(--color-muted); font-size: 10px; }
+.remote-record strong { overflow: hidden; color: var(--color-ink); font-size: 12px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.remote-record strong.remote-succeeded { color: #0f8a75; }
+.remote-record strong.remote-failed { color: var(--danger-ink); }
+.remote-record small { color: var(--color-muted); font-size: 9.5px; line-height: 1.45; word-break: break-word; }
+.remote-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.remote-inline { margin: 0; color: var(--color-muted); font-size: 10.5px; line-height: 1.5; }
+.remote-prompt-card code { padding: 1px 4px; border-radius: 5px; background: var(--control-bg); font-size: 10px; }
 .advanced-settings, .final-prompt { padding: 11px 13px; border: 1px solid var(--glass-border); border-radius: 16px; background: var(--surface-tint); }
 .advanced-settings summary, .final-prompt summary { color: var(--color-ink); font-size: 13px; font-weight: 600; cursor: pointer; }
 .advanced-grid { display: grid; gap: 10px; margin-top: 12px; }
@@ -192,4 +349,5 @@ onMounted(load);
 .notice.success { background: rgba(16,155,128,.12); color: #0f766e; }
 .empty-card { padding: 24px 16px; border: 1px dashed var(--glass-border); border-radius: 16px; color: var(--color-muted); text-align: center; font-size: 13px; }
 [data-theme="dark"] .notice.success { color: #72d7c3; }
+@media (max-width: 390px) { .remote-record { grid-template-columns: 1fr; } }
 </style>

@@ -116,7 +116,7 @@ export class ChatService {
     if (!apiKey) {
       throw new Error(`模型「${model.name}」尚未配置 API Key。`);
     }
-    const prompt = await services.prompts.getByAgent(agent.id);
+    const effectivePrompt = await services.prompts.getEffective(agent.id);
     const categories = await services.category.listEnabled();
     const pending = await services.assistantOperations.findLatestAwaiting(input.conversationId);
     const now = Date.now();
@@ -131,7 +131,7 @@ export class ChatService {
       ].slice(0, 60);
     }
     const systemPrompt = buildAssistantSystemPrompt({
-      editablePrompt: prompt?.customPrompt?.trim() || prompt?.defaultPrompt?.trim() || DEFAULT_ASSISTANT_PROMPT,
+      editablePrompt: effectivePrompt.content || DEFAULT_ASSISTANT_PROMPT,
       now,
       categories: categories.map((category) => category.name),
       pending: pendingContext(pending),

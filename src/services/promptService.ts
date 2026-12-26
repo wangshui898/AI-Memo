@@ -2,6 +2,19 @@ import { buildAssistantSystemPrompt } from '@/ai';
 import type { AiPrompt, AiPromptVersion, PromptVersionSource } from '@/types/models';
 import type { SqliteDriver } from '@/database';
 import { createId } from '@/utils/id';
+import {
+  REMOTE_PROMPT_CACHE_KEY,
+  REMOTE_PROMPT_CONFIG_KEY,
+  parseRemotePromptCache,
+  parseRemotePromptConfig,
+} from './promptRemoteService';
+
+export interface EffectivePrompt {
+  content: string;
+  source: 'remote' | 'custom' | 'default';
+  versionId: string | null;
+  remoteVersion: string | null;
+}
 
 interface PromptRow {
   id: string;
@@ -57,6 +70,30 @@ export class DefaultPromptService {
   async getByAgent(agentId: string): Promise<AiPrompt | null> {
     const rows = await this.driver.query<PromptRow>('SELECT * FROM ai_prompts WHERE agent_id = ? LIMIT 1', [agentId]);
     return rows[0] ? mapPrompt(rows[0]) : null;
+  }
+
+  async getEffective(agentId: string): Promise<EffectivePrompt> {
+    const prompt = await this.getByAgent(agentId);
+    if (!prompt) {
+      return { content: '', source: 'default', versionId: null, remoteVersion: null };
+    }
+    const rows = await this.driver.query<{ key: string; value: string }>(
+      'SELECT key, value FROM app_settings WHERE key IN (?, ?)',
+      [REMOTE_PROMPT_CONFIG_KEY, REMOTE_PROMPT_CACHE_KEY],
+    );
+    const values = new Map(rows.map((row) => [row.key, row.value]));
+    const config = parseRemotePromptConfig(values.get(REMOTE_PROMPT_CONFIG_KEY));
+    const cache = parseRemotePromptCache(values.get(REMOTE_PROMPT_CACHE_KEY));
+    if (config.enabled && cache?.prompt) {
+      return { content: cache.prompt, source: 'remote', versionId: null, remoteVersion: cache.version };
+    }
+    const custom = prompt.customPrompt?.trim();
+    return {
+      content: custom || prompt.defaultPrompt.trim(),
+      source: custom ? 'custom' : 'default',
+      versionId: prompt.activeVersionId,
+      remoteVersion: null,
+    };
   }
 
   async saveCustom(agentId: string, content: string, remark?: string): Promise<AiPrompt> {
@@ -127,12 +164,12 @@ export class DefaultPromptService {
   }
 
   async preview(agentId: string, _agentName: string, categories: Array<{ id: string; name: string }>): Promise<string> {
-    const prompt = await this.getByAgent(agentId);
-    if (!prompt) {
+    const effective = await this.getEffective(agentId);
+    if (!effective.content) {
       return '';
     }
     return buildAssistantSystemPrompt({
-      editablePrompt: prompt.customPrompt || prompt.defaultPrompt,
+      editablePrompt: effective.content,
       categories: categories.map((category) => category.name),
     });
   }

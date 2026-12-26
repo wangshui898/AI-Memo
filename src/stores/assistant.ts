@@ -154,15 +154,15 @@ export const useAssistantStore = defineStore('assistant', {
       try {
         const services = getServiceRegistry();
         if (!this.conversationId) {
-          const prompt = await services.prompts.getByAgent(agent.id);
+          const effectivePrompt = await services.prompts.getEffective(agent.id);
           const conversation = await services.conversations.create({
             title: this.lastUserMessage.slice(0, 24) || '新对话',
             agentId: agent.id,
             agentName: agent.name,
             modelId: model.id,
             modelName: model.modelName,
-            promptVersionId: prompt?.activeVersionId ?? null,
-            promptVersionSnapshot: prompt?.customPrompt ?? prompt?.defaultPrompt ?? null,
+            promptVersionId: effectivePrompt.versionId,
+            promptVersionSnapshot: effectivePrompt.content || null,
           });
           this.conversationId = conversation.id;
         }

@@ -9,6 +9,7 @@ import { MemoVoiceExtractionService } from './memoVoiceService';
 import { DefaultModelService } from './modelService';
 import { DefaultOperationService } from './operationService';
 import { DefaultPromptService } from './promptService';
+import { DefaultPromptRemoteService } from './promptRemoteService';
 import { DefaultQuickNoteService } from './quickNoteService';
 import { DefaultReminderService } from './reminderService';
 import { DefaultSettingsService } from './settingsService';
@@ -30,6 +31,7 @@ export interface ServiceRegistry {
   models: DefaultModelService;
   agents: DefaultAgentService;
   prompts: DefaultPromptService;
+  promptRemote: DefaultPromptRemoteService;
   conversations: DefaultConversationService;
   quickNotes: DefaultQuickNoteService;
   memoVoice: MemoVoiceExtractionService;
@@ -55,6 +57,7 @@ export function createServices(driver: SqliteDriver): ServiceRegistry {
     models: new DefaultModelService(driver),
     agents: new DefaultAgentService(driver),
     prompts: new DefaultPromptService(driver),
+    promptRemote: new DefaultPromptRemoteService(driver),
     conversations: new DefaultConversationService(driver),
     quickNotes,
     memoVoice: new MemoVoiceExtractionService(driver),
@@ -71,7 +74,18 @@ export { DefaultMemoService } from './memoService';
 export { MemoVoiceExtractionService, type VoiceMemoDraft } from './memoVoiceService';
 export { DefaultModelService, type ConnectionTestResult, type ModelInput } from './modelService';
 export { DefaultOperationService, type OperationRecordInput, type OperationSnapshot } from './operationService';
-export { DefaultPromptService } from './promptService';
+export { DefaultPromptService, type EffectivePrompt } from './promptService';
+export {
+  DefaultPromptRemoteService,
+  MAX_REMOTE_PROMPT_LENGTH,
+  parseRemotePromptPayload,
+  resolveRemotePromptRequestUrl,
+  validateRemotePromptConfig,
+  type RemotePromptCache,
+  type RemotePromptConfig,
+  type RemotePromptStatus,
+  type RemotePromptSyncResult,
+} from './promptRemoteService';
 export { DefaultQuickNoteService, type QuickNote } from './quickNoteService';
 export { DefaultReminderService, type ReminderListItem } from './reminderService';
 export { DefaultSettingsService } from './settingsService';
