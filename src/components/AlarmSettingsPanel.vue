@@ -83,6 +83,7 @@ onMounted(load);
         </label>
       </div>
 
+      <p class="platform-note">Android 不允许第三方 APP 静默向系统“时钟”写入条目。这里的备忘录闹钟由系统 AlarmManager 准点唤醒，并通过通知与全屏响铃页提醒；设置后会显示在 APP 内的闹钟栏。</p>
       <div class="actions"><button type="button" class="button button-primary" :disabled="saving" @click="save">{{ saving ? '保存中…' : '保存并应用' }}</button></div>
     </template>
   </section>
@@ -103,6 +104,7 @@ onMounted(load);
 .mode-card small { color: var(--color-muted); font-size: 9.5px; line-height: 1.4; }
 .mode-card.active { border-color: rgba(79, 110, 247, .4); background: rgba(79, 110, 247, .11); }
 .hint { margin: 8px 0 0; color: var(--color-muted); font-size: 10.5px; line-height: 1.55; }
+.platform-note { margin: 0; padding: 10px 12px; border: 1px solid var(--glass-border); border-radius: 14px; background: var(--field-bg); color: var(--color-muted); font-size: 10.5px; line-height: 1.6; }
 .interval-field { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; color: var(--color-ink); font-size: 12px; }
 .interval-field select { border: 1px solid var(--glass-border); border-radius: 11px; padding: 6px 9px; background: var(--field-bg); color: var(--color-ink); }
 .actions { display: flex; justify-content: flex-end; }

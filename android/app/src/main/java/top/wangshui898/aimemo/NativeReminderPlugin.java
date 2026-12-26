@@ -157,6 +157,31 @@ public class NativeReminderPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void hasFullScreenIntentPermission(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("value", canUseFullScreenIntent());
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void requestFullScreenIntentPermission(PluginCall call) {
+        if (canUseFullScreenIntent()) {
+            call.resolve();
+            return;
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                Intent intent = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + getContext().getPackageName()));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(intent);
+            }
+            call.resolve();
+        } catch (Exception error) {
+            call.reject("无法打开全屏通知权限设置。", error);
+        }
+    }
+
+    @PluginMethod
     public void requestNotificationPermission(PluginCall call) {
         if (hasNotificationAccess()) {
             call.resolve();
@@ -302,6 +327,12 @@ public class NativeReminderPlugin extends Plugin {
         }
         NotificationManager manager = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
         return manager != null && manager.areNotificationsEnabled();
+    }
+
+    private boolean canUseFullScreenIntent() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return true;
+        NotificationManager manager = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+        return manager != null && manager.canUseFullScreenIntent();
     }
 
 }

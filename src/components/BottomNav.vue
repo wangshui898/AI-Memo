@@ -51,11 +51,12 @@ const icons: Record<string, string[]> = {
   padding: 6px 8px;
   border: 1px solid var(--glass-border);
   border-radius: 24px;
-  background: var(--glass-bg-strong);
+  background: linear-gradient(145deg, #eef4ff 0%, #f6f2ff 52%, #eaf8f7 100%);
   box-shadow: var(--glass-shadow-float);
-  backdrop-filter: blur(var(--glass-blur)) saturate(150%);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
+[data-theme="dark"] .bottom-nav { background: linear-gradient(145deg, #0f172a 0%, #151c32 52%, #112124 100%); }
 .nav-item {
   display: flex;
   flex-direction: column;

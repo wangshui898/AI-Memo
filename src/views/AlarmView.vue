@@ -7,7 +7,7 @@ import type { ReminderFireItem, ReminderListItem } from '@/services';
 import type { ReminderStatus } from '@/types/models';
 import { formatDateTime } from '@/utils/format';
 
-type PermissionKey = 'notification' | 'exactAlarm' | 'batteryOptimization';
+type PermissionKey = 'notification' | 'exactAlarm' | 'fullScreenIntent' | 'batteryOptimization';
 
 const reminders = ref<ReminderListItem[]>([]);
 const triggeredHistory = ref<ReminderFireItem[]>([]);
@@ -22,12 +22,13 @@ const visibleReminders = computed(() => {
 const loading = ref(true);
 const error = ref('');
 const reconcileMessage = ref('');
-const permission = ref({ notification: true, exactAlarm: true, batteryOptimization: true });
+const permission = ref({ notification: true, exactAlarm: true, fullScreenIntent: true, batteryOptimization: true });
 
 const requiredPermissions = computed(() => {
   const missing: Array<{ key: PermissionKey; title: string; desc: string }> = [];
   if (!permission.value.notification) missing.push({ key: 'notification', title: '通知权限未开启', desc: '没有通知权限，到点也无法显示提醒' });
   if (!permission.value.exactAlarm) missing.push({ key: 'exactAlarm', title: '精确闹钟权限未开启', desc: '开启后系统才能尽量准时触发提醒' });
+  if (!permission.value.fullScreenIntent) missing.push({ key: 'fullScreenIntent', title: '全屏闹钟权限未开启', desc: '允许锁屏和后台时显示响铃页面' });
   return missing;
 });
 
@@ -68,6 +69,7 @@ async function openPermission(key: PermissionKey) {
   try {
     if (key === 'notification') await reminderBridge.requestNotificationPermission();
     else if (key === 'exactAlarm') await reminderBridge.requestExactAlarmPermission();
+    else if (key === 'fullScreenIntent') await reminderBridge.requestFullScreenIntentPermission();
     else await reminderBridge.requestIgnoreBatteryOptimizations();
     // Runtime permission dialog returns immediately; system-settings returns trigger visibilitychange below.
     window.setTimeout(() => { void load(); }, 350);

@@ -33,6 +33,7 @@ export const useMemoStore = defineStore('memo', {
     initialized: false,
     error: null as string | null,
     listToken: 0,
+    timeWatchlist: [] as number[],
   }),
   actions: {
     async initialize() {
@@ -46,6 +47,7 @@ export const useMemoStore = defineStore('memo', {
         await this.loadCategories();
         await this.loadStats();
         await this.loadMemos();
+        await this.loadTimeWatchlist();
         this.initialized = true;
       } catch (error) {
         this.error = error instanceof Error ? error.message : '加载备忘录失败。';
@@ -60,6 +62,7 @@ export const useMemoStore = defineStore('memo', {
         await this.loadCategories();
         await this.loadStats();
         await this.loadMemos();
+        await this.loadTimeWatchlist();
       } catch (error) {
         this.error = error instanceof Error ? error.message : '刷新数据失败。';
       } finally {
@@ -73,10 +76,14 @@ export const useMemoStore = defineStore('memo', {
       this.enabledCategories = enabled;
       useAppStore().reconcileCategoryFilter(enabled);
     },
-    async loadStats() {
-      this.stats = await getServiceRegistry().memo.getStats();
+    async loadStats(referenceTime = Date.now()) {
+      this.stats = await getServiceRegistry().memo.getStats(referenceTime);
     },
-    async loadMemos() {
+    async loadTimeWatchlist() {
+      const rows = await getServiceRegistry().memo.list({ smartView: 'pending' });
+      this.timeWatchlist = rows.map((item) => item.scheduledAt).filter((value): value is number => value !== null);
+    },
+    async loadMemos(referenceTime = Date.now()) {
       const appStore = useAppStore();
       const token = ++this.listToken;
       let categoryId: string | null | undefined;
@@ -87,9 +94,16 @@ export const useMemoStore = defineStore('memo', {
       } else {
         categoryId = appStore.categoryFilter;
       }
-      const rows = await getServiceRegistry().memo.list({ categoryId, search: this.search, smartView: this.smartFilter, referenceTime: Date.now() });
+      const rows = await getServiceRegistry().memo.list({ categoryId, search: this.search, smartView: this.smartFilter, referenceTime });
       if (token === this.listToken) {
         this.memos = rows;
+      }
+    },
+    async refreshTimeState(referenceTime = Date.now()) {
+      try {
+        await Promise.all([this.loadStats(referenceTime), this.loadMemos(referenceTime), this.loadTimeWatchlist()]);
+      } catch (error) {
+        this.error = error instanceof Error ? error.message : '刷新时间状态失败。';
       }
     },
     async setFilter(filter: CategoryFilter) {

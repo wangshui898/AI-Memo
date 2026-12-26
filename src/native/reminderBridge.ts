@@ -19,6 +19,8 @@ interface NativeReminderPlugin {
   requestExactAlarmPermission(): Promise<void>;
   hasNotificationPermission(): Promise<{ value: boolean }>;
   requestNotificationPermission(): Promise<void>;
+  hasFullScreenIntentPermission(): Promise<{ value: boolean }>;
+  requestFullScreenIntentPermission(): Promise<void>;
   isIgnoringBatteryOptimizations(): Promise<{ value: boolean }>;
   requestIgnoreBatteryOptimizations(): Promise<void>;
   hasMicrophonePermission(): Promise<{ value: boolean }>;
@@ -58,6 +60,12 @@ export const reminderBridge = {
     if (this.isNative) {
       await native.requestNotificationPermission();
     }
+  },
+  async hasFullScreenIntentPermission(): Promise<boolean> {
+    return this.isNative ? (await native.hasFullScreenIntentPermission()).value : true;
+  },
+  async requestFullScreenIntentPermission(): Promise<void> {
+    if (this.isNative) await native.requestFullScreenIntentPermission();
   },
   async isIgnoringBatteryOptimizations(): Promise<boolean> {
     return this.isNative ? (await native.isIgnoringBatteryOptimizations()).value : true;

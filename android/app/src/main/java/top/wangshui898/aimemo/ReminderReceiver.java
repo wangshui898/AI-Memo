@@ -35,7 +35,7 @@ public class ReminderReceiver extends BroadcastReceiver {
         boolean vibrateEnabled = intent.getBooleanExtra("vibrateEnabled", true);
         long triggerAt = intent.getLongExtra("triggerAt", System.currentTimeMillis());
         long originalTriggerAt = intent.getLongExtra("originalTriggerAt", triggerAt);
-        showNotification(context, id, title, body, soundEnabled, vibrateEnabled);
+        showNotification(context, id, title, body, soundEnabled, vibrateEnabled, originalTriggerAt);
 
         if (ringIndex + 1 < ringCount) {
             int nextIndex = ringIndex + 1;
@@ -63,20 +63,30 @@ public class ReminderReceiver extends BroadcastReceiver {
         prefs.edit().remove(id).apply();
     }
 
-    private void showNotification(Context context, String id, String title, String body, boolean soundEnabled, boolean vibrateEnabled) {
+    private void showNotification(Context context, String id, String title, String body, boolean soundEnabled, boolean vibrateEnabled, long triggerAt) {
         NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null) return;
         String channelId = ReminderChannels.ensure(context, soundEnabled, vibrateEnabled);
-        Intent open = new Intent(context, MainActivity.class);
+        Intent open = new Intent(context, ReminderAlarmActivity.class);
+        open.setAction("top.wangshui898.aimemo.ALARM_SCREEN");
+        open.putExtra("id", id);
+        open.putExtra("title", title);
+        open.putExtra("body", body == null ? "" : body);
+        open.putExtra("triggerAt", triggerAt);
+        open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent content = PendingIntent.getActivity(context, id.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(title)
             .setContentText(body == null ? "" : body)
-            .setPriority(soundEnabled || vibrateEnabled ? NotificationCompat.PRIORITY_HIGH : NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOnlyAlertOnce(false)
-            .setAutoCancel(true)
-            .setContentIntent(content);
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setContentIntent(content)
+            .setFullScreenIntent(content, true);
         manager.notify(id.hashCode(), builder.build());
     }
 

@@ -193,6 +193,7 @@ export class DefaultMemoService implements MemoService {
     const where: string[] = [];
     const params: (string | number | null)[] = [];
     const now = options.referenceTime ?? Date.now();
+    const overdueCutoff = now - 60_000;
     const smartView = options.smartView ?? 'pending';
     if (options.categoryId !== undefined) {
       if (options.categoryId === null) {
@@ -223,11 +224,11 @@ export class DefaultMemoService implements MemoService {
       where.push('m.scheduled_at >= ? AND m.scheduled_at < ?');
       params.push(start.getTime(), end.getTime());
     } else if (smartView === 'upcoming') {
-      where.push('m.scheduled_at >= ? AND m.scheduled_at <= ?');
-      params.push(now, now + 2 * 60 * 60 * 1000);
+      where.push('m.scheduled_at > ? AND m.scheduled_at <= ?');
+      params.push(overdueCutoff, now + 2 * 60 * 60 * 1000);
     } else if (smartView === 'overdue') {
-      where.push('m.scheduled_at IS NOT NULL AND m.scheduled_at < ?');
-      params.push(now);
+      where.push('m.scheduled_at IS NOT NULL AND m.scheduled_at <= ?');
+      params.push(overdueCutoff);
     }
     if (options.search?.trim()) {
       where.push("(m.title LIKE ? ESCAPE '\\' OR m.content LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\')");
@@ -344,6 +345,7 @@ export class DefaultMemoService implements MemoService {
     const end = new Date(start);
     end.setDate(end.getDate() + 1);
     const upcomingEnd = referenceTime + 2 * 60 * 60 * 1000;
+    const overdueCutoff = referenceTime - 60_000;
     const [allPending, todayPending, upcomingReminders, overdue, completed, deleted] = await Promise.all([
       this.driver.query<{ count: number }>("SELECT COUNT(*) AS count FROM memo WHERE deleted_at IS NULL AND status = 'active'"),
       this.driver.query<{ count: number }>(
@@ -351,12 +353,12 @@ export class DefaultMemoService implements MemoService {
         [start.getTime(), end.getTime()],
       ),
       this.driver.query<{ count: number }>(
-        "SELECT COUNT(*) AS count FROM memo WHERE deleted_at IS NULL AND status = 'active' AND scheduled_at IS NOT NULL AND scheduled_at >= ? AND scheduled_at <= ?",
-        [referenceTime, upcomingEnd],
+        "SELECT COUNT(*) AS count FROM memo WHERE deleted_at IS NULL AND status = 'active' AND scheduled_at IS NOT NULL AND scheduled_at > ? AND scheduled_at <= ?",
+        [overdueCutoff, upcomingEnd],
       ),
       this.driver.query<{ count: number }>(
-        "SELECT COUNT(*) AS count FROM memo WHERE deleted_at IS NULL AND status = 'active' AND scheduled_at IS NOT NULL AND scheduled_at < ?",
-        [referenceTime],
+        "SELECT COUNT(*) AS count FROM memo WHERE deleted_at IS NULL AND status = 'active' AND scheduled_at IS NOT NULL AND scheduled_at <= ?",
+        [overdueCutoff],
       ),
       this.driver.query<{ count: number }>("SELECT COUNT(*) AS count FROM memo WHERE deleted_at IS NULL AND status = 'completed'"),
       this.driver.query<{ count: number }>('SELECT COUNT(*) AS count FROM memo WHERE deleted_at IS NOT NULL'),

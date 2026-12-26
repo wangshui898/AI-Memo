@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useLongPressReorder } from '@/composables/useLongPressReorder';
 import CategoryNav from '@/components/CategoryNav.vue';
 import MemoCard from '@/components/MemoCard.vue';
@@ -8,6 +8,7 @@ import { useAppStore } from '@/stores/app';
 import { useMemoStore } from '@/stores/memo';
 import { usePreferencesStore } from '@/stores/preferences';
 import { useUiStore } from '@/stores/ui';
+import { crossedMemoTimeBoundary } from '@/utils/memoTimeState';
 
 const appStore = useAppStore();
 const memoStore = useMemoStore();
@@ -17,6 +18,8 @@ const listRef = ref<HTMLElement | null>(null);
 const completingId = ref<string | null>(null);
 const alarmBusyId = ref<string | null>(null);
 const categoryBusyId = ref<string | null>(null);
+const currentTime = ref(Date.now());
+let clockTimer: number | null = null;
 
 const visibleCategories = computed(() => {
   const all = memoStore.enabledCategories;
@@ -102,8 +105,21 @@ async function setCategory(id: string, categoryId: string) {
   catch (cause) { memoStore.error = cause instanceof Error ? cause.message : '修改分类失败。'; }
   finally { categoryBusyId.value = null; }
 }
+
+function tickMemoClock() {
+  const previous = currentTime.value;
+  const current = Date.now();
+  currentTime.value = current;
+  if (crossedMemoTimeBoundary(previous, current, memoStore.timeWatchlist)) {
+    void memoStore.refreshTimeState(current);
+  }
+}
 onMounted(() => {
   void memoStore.initialize();
+  clockTimer = window.setInterval(tickMemoClock, 1000);
+});
+onBeforeUnmount(() => {
+  if (clockTimer !== null) window.clearInterval(clockTimer);
 });
 </script>
 
@@ -136,6 +152,7 @@ onMounted(() => {
         v-for="(memo, index) in memoStore.memos"
         :key="memo.id"
         :memo="memo"
+        :now="currentTime"
         :categories="memoStore.enabledCategories"
         :completing="completingId === memo.id"
         :alarm-busy="alarmBusyId === memo.id"

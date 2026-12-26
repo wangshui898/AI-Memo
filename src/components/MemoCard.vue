@@ -3,8 +3,9 @@ import { computed, ref } from 'vue';
 import type { MemoListItem } from '@/services';
 import type { Category } from '@/types/models';
 import { formatCreatedAt, formatDateTime, priorityLabel } from '@/utils/format';
+import { memoTimeState } from '@/utils/memoTimeState';
 
-const props = defineProps<{ memo: MemoListItem; categories: Category[]; completing?: boolean; alarmBusy?: boolean; categoryBusy?: boolean }>();
+const props = defineProps<{ memo: MemoListItem; categories: Category[]; now?: number; completing?: boolean; alarmBusy?: boolean; categoryBusy?: boolean }>();
 const emit = defineEmits<{
   (event: 'toggle-pin', id: string): void;
   (event: 'toggle-complete', id: string): void;
@@ -14,9 +15,10 @@ const emit = defineEmits<{
   (event: 'restore', id: string): void;
 }>();
 
-const now = Date.now();
-const upcoming = computed(() => props.memo.status === 'active' && props.memo.scheduledAt !== null && props.memo.scheduledAt >= now && props.memo.scheduledAt <= now + 2 * 60 * 60 * 1000);
-const overdue = computed(() => props.memo.status === 'active' && props.memo.scheduledAt !== null && props.memo.scheduledAt < now);
+const timeState = computed(() => memoTimeState(props.memo.status, props.memo.scheduledAt, props.now ?? Date.now()));
+const upcoming = computed(() => timeState.value === 'upcoming');
+const dueNow = computed(() => timeState.value === 'due');
+const overdue = computed(() => timeState.value === 'overdue');
 const alarmOn = computed(() => props.memo.reminderStatus === 'scheduled');
 const categoryMenuOpen = ref(false);
 
@@ -28,6 +30,7 @@ function chooseCategory(categoryId: string) {
 const statusText = computed(() => {
   if (props.memo.deletedAt) return '已删除';
   if (props.memo.status === 'completed') return '已完成';
+  if (dueNow.value) return '到点提醒';
   if (upcoming.value) return '即将提醒';
   if (overdue.value) return '已过期';
   if (props.memo.reminderStatus === 'scheduled') return '待提醒';
@@ -43,7 +46,7 @@ const statusText = computed(() => {
     :to="{ name: 'memo-detail', params: { id: memo.id } }"
     draggable="false"
     class="memo-card"
-    :class="{ completed: memo.status === 'completed', deleted: memo.deletedAt !== null, upcoming, overdue, pinned: memo.pinnedAt !== null, 'category-open': categoryMenuOpen }"
+    :class="{ completed: memo.status === 'completed', deleted: memo.deletedAt !== null, upcoming, 'due-now': dueNow, overdue, pinned: memo.pinnedAt !== null, 'category-open': categoryMenuOpen }"
     @dragstart.prevent
   >
     <div class="memo-card-top">
@@ -57,7 +60,7 @@ const statusText = computed(() => {
         <button v-else type="button" class="pin-button" :class="{ active: memo.pinnedAt !== null }" :aria-label="memo.pinnedAt !== null ? '取消置顶' : '置顶'" @click.prevent.stop="emit('toggle-pin', memo.id)">
           {{ memo.pinnedAt !== null ? '已置顶' : '置顶' }}
         </button>
-        <span class="status-badge" :class="{ done: memo.status === 'completed', deleted: memo.deletedAt !== null, hot: upcoming, brown: overdue }">{{ statusText }}</span>
+        <span class="status-badge" :class="{ done: memo.status === 'completed', deleted: memo.deletedAt !== null, hot: upcoming || dueNow, brown: overdue }">{{ statusText }}</span>
       </div>
     </div>
 
@@ -140,8 +143,11 @@ const statusText = computed(() => {
 .memo-card.drop-target:not(.dragging) { border-color: rgba(79, 110, 247, .48) !important; box-shadow: 0 0 0 2px rgba(79, 110, 247, .12), var(--glass-shadow); }
 .memo-card.completed { opacity: .72; }
 .memo-card.pinned { border-color: rgba(79,140,255,.35) !important; }
-.memo-card.upcoming { isolation: isolate; background: var(--upcoming-surface) !important; border-color: var(--upcoming-border) !important; animation: upcomingPulse 1s ease-in-out infinite; }
+.memo-card.upcoming, .memo-card.due-now { isolation: isolate; background: var(--upcoming-surface) !important; border-color: var(--upcoming-border) !important; }
+.memo-card.upcoming { animation: upcomingPulse 1s ease-in-out infinite; }
 .memo-card.upcoming::after { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: radial-gradient(circle at 18% 22%, rgba(255, 72, 90, .9), rgba(216, 48, 68, .62) 58%, rgba(190, 38, 58, .45)); content: ""; opacity: .06; pointer-events: none; animation: upcomingSurfacePulse 1s ease-in-out infinite; }
+.memo-card.due-now::after { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: radial-gradient(circle at 18% 22%, rgba(255, 72, 90, .9), rgba(216, 48, 68, .62) 58%, rgba(190, 38, 58, .45)); content: ""; opacity: .42; pointer-events: none; }
+.memo-card.due-now { box-shadow: 0 14px 38px var(--upcoming-glow), 0 0 0 2px rgba(214, 66, 79, .16); }
 .memo-card.overdue { border-color: rgba(180, 138, 96, .32) !important; }
 [data-theme="dark"] .memo-card.overdue { border-color: rgba(201, 162, 126, .3) !important; }
 @keyframes upcomingPulse {

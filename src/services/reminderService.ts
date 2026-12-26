@@ -225,6 +225,7 @@ export class DefaultReminderService {
     return {
       notification: await reminderBridge.hasNotificationPermission(),
       exactAlarm: await reminderBridge.hasExactAlarmPermission(),
+      fullScreenIntent: await reminderBridge.hasFullScreenIntentPermission(),
       batteryOptimization: await reminderBridge.isIgnoringBatteryOptimizations(),
       microphone: await reminderBridge.hasMicrophonePermission(),
     };

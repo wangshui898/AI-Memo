@@ -13,25 +13,25 @@ final class ReminderChannels {
         String id;
         String name;
         if (sound && vibrate) {
-            id = "ai_memo_reminder_sound_vibrate_v2";
+            id = "ai_memo_reminder_sound_vibrate_v3";
             name = "备忘录提醒（响铃并震动）";
         } else if (sound) {
-            id = "ai_memo_reminder_sound_v2";
+            id = "ai_memo_reminder_sound_v3";
             name = "备忘录提醒（仅响铃）";
         } else if (vibrate) {
-            id = "ai_memo_reminder_vibrate_v2";
+            id = "ai_memo_reminder_vibrate_v3";
             name = "备忘录提醒（仅震动）";
         } else {
-            id = "ai_memo_reminder_silent_v2";
+            id = "ai_memo_reminder_silent_v3";
             name = "备忘录提醒（静音）";
         }
         NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager != null) {
-            NotificationChannel channel = new NotificationChannel(id, name, sound || vibrate ? NotificationManager.IMPORTANCE_HIGH : NotificationManager.IMPORTANCE_DEFAULT);
+            NotificationChannel channel = new NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH);
             channel.setDescription("AI 备忘录的原生定时提醒");
             if (sound) {
                 AudioAttributes audio = new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
+                    .setUsage(AudioAttributes.USAGE_ALARM)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build();
                 channel.setSound(Settings.System.DEFAULT_NOTIFICATION_URI, audio);

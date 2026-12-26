@@ -4,6 +4,31 @@
 
 ## [未发布] - 2026-12-26
 
+### 备忘录时间动态归类、底部栏不透明与原生全屏闹钟
+
+#### 实时时间状态
+
+- 新增 `memoTimeState`：未来 2 小时内为 `upcoming` 呼吸态；到达计划时间后的 60 秒为 `due` 红色常驻态；超过 60 秒转为 `overdue`，状态徽章与颜色立即变化。已完成/普通事项不受影响。
+- 备忘录主页每秒更新响应式 `currentTime` 并传给卡片，卡片不再使用组件创建时固定的 `Date.now()`。在任意页面停留时，跨过计划时间立即由闪烁切为常驻红，再跨过 60 秒立即变“已过期”。
+- 部署 `crossedMemoTimeBoundary`：跨过 `scheduledAt + 60s` 或 `scheduledAt - 2h` 自动刷新列表与统计，不要求切换标签页。`MemoService.list/getStats` 同样使用 60 秒宽限边界，即将提醒统计包含当前到期分钟，过一分钟才计入已过期并离开“即将提醒”筛选。
+
+#### 底部导航
+
+- 底部导航由半透明 `--glass-bg-strong` 改为完全不透明的主题渐变：浅色 `#eef4ff → #f6f2ff → #eaf8f7`，深色 `#0f172a → #151c32 → #112124`，取消背景穿透；保留边框、圆角与阴影层次，列表文字不再从导航后方透出。
+
+#### Android 闹钟
+
+- 明确平台边界：Android 不允许普通第三方 APP 静默往系统“时钟”应用写入条目，因此 APP 不会声称已添加系统时钟闹钟；备忘录闹钟改由 APP 自己的系统级 AlarmManager + 原生全屏提醒完整承担，并在设置页展示说明。
+- 提醒通知渠道声音属性由 `USAGE_NOTIFICATION_EVENT` 改为 `USAGE_ALARM`，使用系统闹钟音量流；四类通知模式（响铃并震动/仅响铃/仅震动/静音）继续生效。
+- 通知升级为 `CATEGORY_ALARM`、高优先级、锁屏公开、不可自动消失，并设置 `setFullScreenIntent`；新增 `ReminderAlarmActivity` 原生全屏闹钟页，不需要 WebView/APP 处于前台，显示大号响铃时间、标题、正文和“关闭闹钟”，支持锁屏显示、点亮屏幕、重复触发更新，2 分钟无操作自动关闭。
+- Android 14+ 新增 `USE_FULL_SCREEN_INTENT` 权限检测与系统授权入口；闹钟页权限面板增加“全屏闹钟权限未开启”，点击只进入对应权限页。关闭闹钟同时取消通知、后续连续提醒与全屏页面。
+
+### 三项修复验证
+
+- `npm run typecheck` 通过；Vitest 5 共 14 个测试文件、65 个用例全部通过；Vite 8.4.6 生产构建和 Capacitor 9.2.1 同步通过。
+- 新增时间测试覆盖：3 小时外普通、2 小时内 upcoming、计划时刻 due、到期后 59,999ms 仍 due、60,000ms 整点 overdue，以及列表/统计在宽限分钟前后由 upcoming 迁移到 overdue。
+- 本地无 Android SDK/JDK，未编译 Java；AlarmManager 后台/锁屏触发、全屏 Activity、USAGE_ALARM 音量流和 Android 14+ 全屏权限需由 GitHub Runner 构建后真机验收。
+
 ### 备忘录搜索栏移除左侧透明占位
 
 - 按用户最终确认，移除备忘录主页 `TopBar` leading 槽中的 38px 透明占位；搜索框重新直接从页面左侧起点开始，保留 38px 紧凑高度和右侧头像。

@@ -16,7 +16,7 @@
 | 2 技术架构 | Vue3 + TS + Vite + Capacitor + SQLite，Service 唯一写入通道 | `src/services`、`src/database` | 已实现 |
 | 2.3 安全 | HTTPS、域名白名单、密钥隔离、零直连数据库 | `aiClient.ts`、`secretStore.ts`、`SecureStoragePlugin.java` | 已实现，HTTPS 与白名单待真机复核 |
 | 3 页面导航 | 四入口底部导航；备忘录 / AI 助手 / 闹钟 / 便签，头像进入设置；APP 图标设置位于统计前/倒数第三，列表行直接显示当前真实图标缩略图 | `BottomNav.vue`、`TopBar.vue`、`SettingsView.vue`、`AppIconPanel.vue`、`appIcons.ts`、`NotesView.vue` | 已按用户新版改版实现，真机桌面切换待复验 |
-| 3 / 6 体验细节 | 参照 NaviX 统一玻璃主题；即将提醒 1 秒深红呼吸且数字同色；四主页搜索框均38px高，备忘录直接从页面左侧开始且无不可见占位，AI历史/闹钟/便签完成入口均38×38×18px；Android 原生 WindowInsets 预留状态栏并切黑白图标；浮层点外关闭与不透明渐变保持 | `styles/main.css`、`MemoCard.vue`、`MemoHomeView.vue`、`MainActivity.java`、`SystemUiPlugin.java`、`TopBar.vue`、`AssistantView.vue`、`NotesView.vue`、`AlarmView.vue` | 构建通过；搜索栏视觉、状态栏与手势待真机复验 |
+| 3 / 6 体验细节 | 备忘录时间每秒响应：2小时内深红呼吸、到点60秒红色常驻、满60秒自动已过期并刷新列表/统计；底部导航完全不透明主题渐变；其余搜索38px/图标统一、不透明渐层、状态栏等保持 | `memoTimeState.ts`、`MemoCard.vue`、`MemoHomeView.vue`、`memo.ts`、`memoService.ts`、`BottomNav.vue`、`styles/main.css` | 状态机/边界测试通过；真机动态视觉与底部透字待复验 |
 | 3 / 6 助手页布局与状态 | 环形历史图标位于38px搜索栏前；移除页内标题；原位置为30px高迷你具体模型入口（品牌图标20px），248×190px下拉含22px刷新按钮；选择持久化到唯一智能体；无模型/缺Key/运行时失败红字提示仍可手记 | `TopBar.vue`、`AssistantView.vue`、`assistant.ts`、`assistantAvailability.ts`、`ModelBrandIcon.vue` | 已实现并通过模型切换/提示测试，迷你尺寸与真机视觉待确认 |
 | 3 / 6 语音输入 | 语音识别不新增第二个智能体；系统识别文字后由唯一备忘录智能体整理。新建页实时显示部分转写、复用同一 JSON 协议回填可编辑表单且不自动保存；助手页回填输入框待用户确认发送。语音气泡按实际尺寸/可视视口/安全区约束，聆听中仍可全屏拖动，点按结束不会误触发拖动 | `SpeechRecognizerPlugin.java`、`speechBridge.ts`、`VoiceMemoBubble.vue`、`memoVoiceService.ts`、`voiceBubble.ts`、`AssistantView.vue`、`MemoEditorView.vue` | 已实现并通过纯函数/模拟模型测试；权限、厂商语音服务与触屏拖动待真机验收 |
 | 4 备忘录与分类 | 统计、分类筛选、搜索、列表、详情、CRUD；未分类卡片下拉选分类；分类管理紧凑设置行与弹窗：名称左侧显示当前图标，点击弹出 72 个工作/学习/生活 6 列大 Emoji，首项默认文件夹，点选回填，无图标/颜色横栏；文字完成/重启、闹钟喇叭；长按排序修复 | `memoService.ts`、`categoryService.ts`、`CategoryManager.vue`、`category-manager.css`、`MemoCard.vue`、`MemoHomeView.vue`、`useLongPressReorder.ts` | 代码与构建通过；分类图标弹窗触控/滚动待真机确认 |
@@ -27,19 +27,19 @@
 | 6.3 模型配置 | 模型配置页打开后自动拉取已有 Key 的完整在线目录并保留手动刷新；AI 助手以 34px 小卡片显示当前具体模型，紧凑可滚动下拉列出来自各厂商的具体模型，支持自动首次刷新/手动刷新，选择后持久化 `model_name` 与会话快照 | `modelService.ts`、`ModelManager.vue`、`assistant.ts`、`AssistantView.vue`、`ModelBrandIcon.vue`、`modelPresets.ts`、`modelIcons.ts` | 已实现，模拟目录与 ChatService 请求测试通过；真实厂商 `/models` 响应待账号验证 |
 | 6.4 预设智能体 | 用户最新指示取代六智能体方案：只初始化 `builtin-general`“备忘录智能体”，设置里叫“智能体设置”，旧记录归档不参与运行；语音识别属于输入能力，不提供第二个可配置智能体 | `agentService.ts`、`SettingsView.vue`、`AssistantConfig.vue`、`speechBridge.ts` | 已实现单一智能体与职责/流程说明 |
 | 7 提示词 | “模型配置”独立入口保留；“智能体设置”集中管理本地兜底提示词、远程拉取开关/HTTPS地址/代理、成功版本与失败记录、只读最终预览。固定APP协议最高优先，远程仅替换个性段；后台失败静默保留上次成功/本地/默认 | `AssistantConfig.vue`、`assistantProtocol.ts`、`promptService.ts`、`promptRemoteService.ts`、`main.ts`、`prompts/memo-agent.json` | 已实现并通过模拟响应测试；真实GitHub/代理网络待真机验证 |
-| 8 原生提醒与设置 | 1:1 有效闹钟、权限/通知 ID/真实回传/重启恢复；全局默认开关、四类通知方式、1/3次响铃、1/3/5/10分钟间隔并应用到现有未来闹钟；待办卡片喇叭切换，关闭取消后续及当前通知；真实触发历史与已提醒浮层保留 | `alarmSettingsService.ts`、`reminderService.ts`、`reminderBridge.ts`、`NativeReminderPlugin.java`、`ReminderReceiver.java`、`ReminderChannels.java`、`ReminderRescheduler.java`、`AlarmSettingsPanel.vue`、`MemoCard.vue`、`AlarmView.vue` | JS服务/桥参数测试通过；Java原生三次调度、四类渠道实际声音震动与真机权限待复验 |
+| 8 原生提醒与设置 | AlarmManager + `USAGE_ALARM` 响铃流 + FullScreenIntent 原生全屏闹钟页；Android14+全屏权限入口；全局默认/方式/1或3次/间隔、喇叭开关、真实历史；第三方不可静默写入系统时钟，明确由APP系统级闹钟承担 | `alarmSettingsService.ts`、`reminderService.ts`、`reminderBridge.ts`、`NativeReminderPlugin.java`、`ReminderReceiver.java`、`ReminderChannels.java`、`ReminderAlarmActivity.java`、`ReminderRescheduler.java`、`AlarmSettingsPanel.vue`、`MemoCard.vue`、`AlarmView.vue` | JS桥参数通过；Java全屏页、后台/锁屏触发、闹钟音量与全屏权限待 Runner/真机验收 |
 | 8.2 注册流程 | 先保存备忘录再注册，失败不丢事项 | `reminderService.ts`、`MemoEditorView.vue` | 已实现 |
 | 9 操作日志与撤销 | 手动操作撤销日志；AI 独立 `assistant_operations` 账本、UUID 幂等、写入/删除回读、内容去重 | `operationService.ts`、`assistantOperationService.ts` | 已实现并覆盖场景测试 |
 | 10 数据库 | 12 张核心表及便签/统计/助手账本/闹钟真实触发历史扩展，外键/唯一约束、版本化迁移 v1-v10 | `migrations.ts` | 已实现，v9 验证助手操作字段，v10 验证 `reminder_fires` 与历史去重 |
 | 11 备份/WebDAV | JSON 备份、版本与完整性校验、PBKDF2+AES-256-GCM 加密恢复、WebDAV 基础与冲突比较 | `backupService.ts`、`webdavService.ts` | 已实现，真实账号联调由用户完成 |
 | 12 CI/CD | Node24 / npm12 / JDK25 / SDK37，Gradle 9.8.2 / AGP 9.4.1 / Capacitor 9.2.1；Actions 升级到 Node24 兼容稳定版，Release 固定签名 | `.github/workflows/android-build.yml`、`.github/workflows/generate-keystore.yml`、`android/`、`package.json` | 已完成升级，前端检查通过；Android Runner 结果由用户确认 |
-| 13 验收 | 基础功能、备忘录完成/喇叭、便签完成浮层、闹钟默认/方式/次数/间隔配置、卡片开关、真实历史、单助手、具体模型、远程提示词、图标、语音与构建 | `tests/` | 类型检查、13 个文件 63 个用例、Vite8 构建与 Capacitor 同步通过；原生闹钟声音/重复调度、真实模型目录、GitHub/代理、Android真机与云端结果由用户确认 |
+| 13 验收 | 实时备忘录时间/宽限分钟、不透明底栏、原生全屏闹钟与权限、便签/分类、模型/提示词、闹钟配置等 | `tests/` | 类型检查、14 个文件 65 个用例、Vite8 构建与 Capacitor 同步通过；Java后台全屏响铃、真实闹钟音量/权限与真机结果由用户确认 |
 
 ## 校验结论
 
 功能、视觉与单助手受控闭环代码已完成并通过本地自动化验证。尚未由当前开发会话完成的验证：
 
-- GitHub Actions 对最新闹钟配置/卡片开关、原生三次调度、便签与模型改动的 npm12 安装、类型检查、63 个测试、Vite8 Web 构建和 Gradle9/AGP9 签名 Release 构建结果。
+- GitHub Actions 对最新时间归类、不透明底栏、全屏闹钟和原生权限改动的 npm12 安装、类型检查、65 个测试、Vite8 Web 构建和 Gradle9/AGP9 签名 Release 构建结果。
 - 用户手动真机验收：通知、精确闹钟、开机恢复、系统语音服务/麦克风授权/实时转写、三套 APP 图标显示与切换/升级迁移、语音气泡触屏拖动与点按结束、AI 助手模型切换/红字提示/品牌图标显示、签名升级安装。
 - 用户使用真实 OpenAI 兼容模型验证“记得买牛奶进便签、有时间进备忘录、缺时间追问、取消饭局直接软删除、多候选选择、重复请求不重复写入”等实际对话；WebDAV 仍需真实账号联调。
 
