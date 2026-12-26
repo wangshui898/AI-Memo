@@ -14,6 +14,7 @@ const memoStore = useMemoStore();
 const preferences = usePreferencesStore();
 const ui = useUiStore();
 const listRef = ref<HTMLElement | null>(null);
+const completingId = ref<string | null>(null);
 
 const visibleCategories = computed(() => {
   const all = memoStore.enabledCategories;
@@ -65,6 +66,22 @@ async function deleteMemo(id: string) {
   if (!(await ui.confirm({ title: '删除备忘录', message: `确定删除“${memo.title}”吗？删除后无法恢复。`, confirmText: '删除', danger: true }))) return;
   await memoStore.deleteMemo(id);
 }
+
+async function toggleComplete(id: string) {
+  if (completingId.value) return;
+  const memo = memoStore.memos.find((item) => item.id === id);
+  if (!memo || memo.deletedAt) return;
+  completingId.value = id;
+  memoStore.error = null;
+  try {
+    if (memo.status === 'completed') await memoStore.reopenMemo(id);
+    else await memoStore.completeMemo(id);
+  } catch (cause) {
+    memoStore.error = cause instanceof Error ? cause.message : '更新完成状态失败。';
+  } finally {
+    completingId.value = null;
+  }
+}
 onMounted(() => {
   void memoStore.initialize();
 });
@@ -99,8 +116,10 @@ onMounted(() => {
         v-for="(memo, index) in memoStore.memos"
         :key="memo.id"
         :memo="memo"
+        :completing="completingId === memo.id"
         :class="{ dragging: draggingIndex === index }"
         @toggle-pin="memoStore.togglePin"
+        @toggle-complete="toggleComplete"
         @restore="memoStore.restoreMemo"
         @delete="deleteMemo"
         @pointerdown="onPointerDown($event, index)"

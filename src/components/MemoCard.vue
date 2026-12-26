@@ -3,8 +3,13 @@ import { computed } from 'vue';
 import type { MemoListItem } from '@/services';
 import { formatCreatedAt, formatDateTime, priorityLabel } from '@/utils/format';
 
-const props = defineProps<{ memo: MemoListItem }>();
-const emit = defineEmits<{ (event: 'toggle-pin', id: string): void; (event: 'delete', id: string): void; (event: 'restore', id: string): void }>();
+const props = defineProps<{ memo: MemoListItem; completing?: boolean }>();
+const emit = defineEmits<{
+  (event: 'toggle-pin', id: string): void;
+  (event: 'toggle-complete', id: string): void;
+  (event: 'delete', id: string): void;
+  (event: 'restore', id: string): void;
+}>();
 
 const now = Date.now();
 const upcoming = computed(() => props.memo.status === 'active' && props.memo.scheduledAt !== null && props.memo.scheduledAt >= now && props.memo.scheduledAt <= now + 2 * 60 * 60 * 1000);
@@ -36,6 +41,7 @@ const statusText = computed(() => {
           <svg viewBox="0 0 24 24"><circle cx="9" cy="7" r="1.5" /><circle cx="15" cy="7" r="1.5" /><circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="12" r="1.5" /><circle cx="9" cy="17" r="1.5" /><circle cx="15" cy="17" r="1.5" /></svg>
         </span>
         <button v-if="memo.deletedAt" type="button" class="pin-button restore" aria-label="恢复备忘录" @click.prevent.stop="emit('restore', memo.id)">恢复</button>
+        <button v-else-if="memo.status === 'completed'" type="button" class="pin-button reopen" :disabled="props.completing" :aria-label="props.completing ? '正在重启备忘录' : '重启并重新打开备忘录'" @pointerdown.stop @click.prevent.stop="emit('toggle-complete', memo.id)">{{ props.completing ? '重启中…' : '重启' }}</button>
         <button v-else type="button" class="pin-button" :class="{ active: memo.pinnedAt !== null }" :aria-label="memo.pinnedAt !== null ? '取消置顶' : '置顶'" @click.prevent.stop="emit('toggle-pin', memo.id)">
           {{ memo.pinnedAt !== null ? '已置顶' : '置顶' }}
         </button>
@@ -53,7 +59,22 @@ const statusText = computed(() => {
       <span v-if="memo.priority !== 'normal'" class="meta-item priority-text">{{ priorityLabel(memo.priority) }}</span>
     </div>
 
-    <button v-if="!memo.deletedAt" type="button" class="delete-button" aria-label="删除备忘录" @click.prevent.stop="emit('delete', memo.id)">
+    <button
+      v-if="!memo.deletedAt"
+      type="button"
+      class="complete-button"
+      :class="{ completed: memo.status === 'completed' }"
+      :disabled="props.completing"
+      :aria-pressed="memo.status === 'completed'"
+      :aria-label="memo.status === 'completed' ? '重新打开备忘录' : '标记为已完成'"
+      :title="memo.status === 'completed' ? '重新打开' : '标记为已完成'"
+      @pointerdown.stop
+      @click.prevent.stop="emit('toggle-complete', memo.id)"
+    >
+      <span v-if="props.completing" class="complete-spinner" aria-hidden="true"></span>
+      <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 12.5 3.5 3.5 7.5-8" /></svg>
+    </button>
+    <button v-if="!memo.deletedAt" type="button" class="delete-button" aria-label="删除备忘录" @pointerdown.stop @click.prevent.stop="emit('delete', memo.id)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M7 7l.8 12.5h8.4L17 7M10 10.5v6M14 10.5v6" /></svg>
     </button>
   </RouterLink>
@@ -61,6 +82,12 @@ const statusText = computed(() => {
 
 <style scoped>
 .memo-card { position: relative; display: block; padding: 15px 17px; color: inherit; text-decoration: none; border-radius: 22px; transition: box-shadow .25s ease, border-color .25s ease, transform .18s ease; touch-action: pan-y; user-select: none; }
+.complete-button { position: absolute; right: 49px; bottom: 11px; display: grid; place-items: center; width: 29px; height: 29px; padding: 0; border: 1.5px solid rgba(16, 155, 128, .4); border-radius: 10px; background: rgba(16, 155, 128, .09); color: #0f9b82; cursor: pointer; transition: transform .15s ease, background .15s ease, color .15s ease, opacity .15s ease; }
+.complete-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.15; stroke-linecap: round; stroke-linejoin: round; }
+.complete-button.completed { border-color: #169b7f; background: #169b7f; color: #fff; box-shadow: 0 4px 10px rgba(16, 155, 128, .24); }
+.complete-button:active { transform: scale(.9); }
+.complete-button:disabled { opacity: .55; cursor: wait; }
+.complete-spinner { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: completeSpin .7s linear infinite; }
 .delete-button { position: absolute; right: 12px; bottom: 11px; display: grid; place-items: center; width: 29px; height: 29px; border: 0; border-radius: 10px; background: var(--danger-surface); color: var(--danger); cursor: pointer; transition: transform .15s ease, filter .15s ease; }
 .delete-button:active { transform: scale(.9); }
 .delete-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -79,9 +106,10 @@ const statusText = computed(() => {
 .card-tools { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
 .pin-button { border: 1px solid var(--glass-border); border-radius: 999px; padding: 3px 9px; background: var(--control-bg); color: var(--color-muted); font-size: 11px; font-weight: 500; cursor: pointer; transition: transform .15s ease, background .15s ease; }
 .pin-button:active { transform: scale(.94); }
+.pin-button:disabled { opacity: .58; cursor: wait; }
 .pin-button.active { background: rgba(79,140,255,.16); color: var(--accent); font-weight: 650; }
-.pin-button.restore { background: rgba(16,155,128,.14); color: #0f9b82; font-weight: 650; }
-[data-theme="dark"] .pin-button.restore { color: #6fd8c4; }
+.pin-button.restore, .pin-button.reopen { background: rgba(16,155,128,.14); color: #0f9b82; font-weight: 650; }
+[data-theme="dark"] .pin-button.restore, [data-theme="dark"] .pin-button.reopen { color: #6fd8c4; }
 .memo-title { margin: 0; font-size: 16px; line-height: 1.4; color: var(--color-ink); }
 .completed .memo-title { text-decoration: line-through; }
 .memo-summary { display: -webkit-box; margin: 7px 0 10px; overflow: hidden; color: var(--color-muted); font-size: 13px; line-height: 1.55; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
@@ -90,7 +118,7 @@ const statusText = computed(() => {
 .status-badge.hot { background: rgba(244,143,152,.18); color: #c96a73; }
 .status-badge.brown { background: rgba(180,138,96,.16); color: #9a7049; }
 .status-badge.deleted { background: rgba(229,107,111,.15); color: #d9534f; }
-.memo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-right: 34px; color: var(--color-muted); font-size: 12px; }
+.memo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-right: 70px; color: var(--color-muted); font-size: 12px; }
 .category-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.38); color: var(--color-ink); }
 .category-tag.muted { color: var(--color-muted); }
 .priority-text { color: #b45309; font-weight: 600; }
@@ -98,6 +126,9 @@ const statusText = computed(() => {
 [data-theme="dark"] .status-badge.hot { background: rgba(240,135,144,.16); color: #ffb3b9; }
 [data-theme="dark"] .status-badge.brown { background: rgba(201,162,126,.15); color: #d9b591; }
 [data-theme="dark"] .status-badge.deleted { background: rgba(238,107,115,.16); color: #ffabb0; }
+[data-theme="dark"] .complete-button { border-color: rgba(111, 216, 196, .42); background: rgba(16, 155, 128, .16); color: #6fd8c4; }
+[data-theme="dark"] .complete-button.completed { border-color: #1aa888; background: #1aa888; color: #fff; }
 [data-theme="dark"] .priority-text { color: #f0b66c; }
-@media (prefers-reduced-motion: reduce) { .memo-card.upcoming { animation: none; } }
+@keyframes completeSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .memo-card.upcoming, .complete-spinner { animation: none; } }
 </style>

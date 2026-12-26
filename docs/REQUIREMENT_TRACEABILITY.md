@@ -19,7 +19,7 @@
 | 3 / 6 体验细节 | 参照 NaviX 统一玻璃主题；全局关闭 WebView 系统方形点击高亮与触摸焦点 outline，保留组件自定义按压态和键盘焦点；消息日期时间、左侧历史抽屉挤压聊天区向右并显示细长可滚动最近会话、加号新对话、便签左归档右新建、对话独立滚动、四向安全区、卡片原生竖向滚动与拖拽手柄 | `styles/main.css`、`ConfirmDialog.vue`、`AssistantView.vue`、`assistant.ts`、`MemoCard.vue`、`BottomNav.vue`、`NotesView.vue`、`useLongPressReorder.ts` | 已实现，待真机复验挤压动画、点击反馈、滚动与手势 |
 | 3 / 6 助手页布局与状态 | 历史三横线位于搜索栏前；移除页内“AI 助手”标题；原位置显示品牌 SVG+配置名称的模型切换，选择持久化到唯一智能体；无模型、缺 API Key、运行时模型失败用红字提示 AI 不可用并告知仍可手动添加备忘录 | `TopBar.vue`、`AssistantView.vue`、`assistant.ts`、`assistantAvailability.ts`、`ModelBrandIcon.vue` | 已实现并通过模型切换/提示测试，布局与真机视觉效果待用户确认 |
 | 3 / 6 语音输入 | 语音识别不新增第二个智能体；系统识别文字后由唯一备忘录智能体整理。新建页实时显示部分转写、复用同一 JSON 协议回填可编辑表单且不自动保存；助手页回填输入框待用户确认发送。语音气泡按实际尺寸/可视视口/安全区约束，聆听中仍可全屏拖动，点按结束不会误触发拖动 | `SpeechRecognizerPlugin.java`、`speechBridge.ts`、`VoiceMemoBubble.vue`、`memoVoiceService.ts`、`voiceBubble.ts`、`AssistantView.vue`、`MemoEditorView.vue` | 已实现并通过纯函数/模拟模型测试；权限、厂商语音服务与触屏拖动待真机验收 |
-| 4 备忘录 | 统计、分类筛选、搜索、列表、详情、手动 CRUD | `memoService.ts`、`MemoHomeView.vue`、`MemoEditorView.vue` | 已实现 |
+| 4 备忘录 | 统计、分类筛选、搜索、列表、详情、手动 CRUD；卡片删除按钮左侧快捷完成/重新打开，完成后取消提醒并立即迁移到已完成统计/视图；已完成分类顶部原“置顶”位置显示“重启”并重新打开事项 | `memoService.ts`、`memo.ts`、`MemoCard.vue`、`MemoHomeView.vue`、`MemoEditorView.vue` | 已实现并通过store集成测试，触屏位置与完成视图按钮待真机确认 |
 | 4.2 编辑 | 标题必填、分类、日期、优先级、备注，按 id 定位只改明确字段 | `memoService.ts` | 已实现 |
 | 4.3 TimeParser | 模型禁止返回最终时间戳；APP 按固定 `now` 与本地时区换算，缺日期/时间、时间模糊或过去时追问，补齐后才写入 | `timeParser.ts`、`assistantProtocol.ts`、`chatService.ts`、`tests/assistant.spec.ts` | 已实现，按新协议验证 |
 | 5 智能分类 | 三路加权、阈值可配、三按钮确认、持久化倒计时 | `classificationService.ts`、`ClassificationCard.vue` | 已实现；Q-003、Q-004 已解决 |
@@ -33,13 +33,13 @@
 | 10 数据库 | 12 张核心表及便签/统计/助手账本扩展，外键/唯一约束、版本化迁移 v1-v9 | `migrations.ts` | 已实现，v9 验证软删除与助手操作字段 |
 | 11 备份/WebDAV | JSON 备份、版本与完整性校验、PBKDF2+AES-256-GCM 加密恢复、WebDAV 基础与冲突比较 | `backupService.ts`、`webdavService.ts` | 已实现，真实账号联调由用户完成 |
 | 12 CI/CD | Node24 / npm12 / JDK25 / SDK37，Gradle 9.8.2 / AGP 9.4.1 / Capacitor 9.2.1；Actions 升级到 Node24 兼容稳定版，Release 固定签名 | `.github/workflows/android-build.yml`、`.github/workflows/generate-keystore.yml`、`android/`、`package.json` | 已完成升级，前端检查通过；Android Runner 结果由用户确认 |
-| 13 验收 | 基础功能、分类确认、单助手语义取消/批量选择、历史会话时间与挤压抽屉、远程提示词、便签工具栏、闹钟全链路、APP/品牌图标资源、气泡几何、语音整理、模型切换与不可用提示、构建 | `tests/` | 类型检查、12 个文件 57 个用例、Vite8 构建与 Capacitor 同步通过；真实模型、GitHub/代理、Android 真机与云端结果由用户确认 |
+| 13 验收 | 基础功能、卡片快捷完成、分类确认、单助手语义取消/批量选择、历史会话时间与挤压抽屉、远程提示词、便签工具栏、闹钟全链路、APP/品牌图标资源、气泡几何、语音整理、模型切换与不可用提示、构建 | `tests/` | 类型检查、13 个文件 58 个用例、Vite8 构建与 Capacitor 同步通过；真实模型、GitHub/代理、Android 真机与云端结果由用户确认 |
 
 ## 校验结论
 
 功能、视觉与单助手受控闭环代码已完成并通过本地自动化验证。尚未由当前开发会话完成的验证：
 
-- GitHub Actions 对最新远程提示词、历史抽屉、点击高亮、模型图标/切换、APP 图标、语音与气泡拖动改动的 npm12 安装、类型检查、57 个测试、Vite8 Web 构建和 Gradle9/AGP9 签名 Release 构建结果。
+- GitHub Actions 对最新卡片快捷完成、远程提示词、历史抽屉、点击高亮、模型图标/切换、APP 图标、语音与气泡拖动改动的 npm12 安装、类型检查、58 个测试、Vite8 Web 构建和 Gradle9/AGP9 签名 Release 构建结果。
 - 用户手动真机验收：通知、精确闹钟、开机恢复、系统语音服务/麦克风授权/实时转写、三套 APP 图标显示与切换/升级迁移、语音气泡触屏拖动与点按结束、AI 助手模型切换/红字提示/品牌图标显示、签名升级安装。
 - 用户使用真实 OpenAI 兼容模型验证“记得买牛奶进便签、有时间进备忘录、缺时间追问、取消饭局直接软删除、多候选选择、重复请求不重复写入”等实际对话；WebDAV 仍需真实账号联调。
 
