@@ -59,6 +59,7 @@ Capacitor 桥接  Local Notifications / Exact Alarm / BootReceiver
 8. 语音识别是输入能力，不是第二个智能体。Android `SpeechRecognizer` 只负责把麦克风语音转成文字；应用仍只配置一个“备忘录智能体”，原始音频不进入聊天模型或本地业务数据库。语音气泡的位置约束使用实际渲染尺寸与可视视口，拖动和点按是互不阻塞的独立手势。
 9. AI 助手页的模型切换只更新唯一 `builtin-general` 智能体的 `model_id`，不新增智能体或绕过 `ChatService`。页面显示当前启用模型、Key 状态和运行时错误；没有任何可用模型、缺少 API Key 或模型请求失败时必须显示红色警示并告知仍可手动添加备忘录，配置缺失时不得继续发送无效请求。
 10. 毛玻璃可点击控件不得叠加 Android WebView 的系统默认方形点击高亮：全局所有元素直接关闭 `-webkit-tap-highlight-color`，非键盘焦点移除 UA outline，按压反馈统一由组件自己的 `:active` / 选中态表达；键盘导航的 `:focus-visible` 必须保留。
+11. 便签“完成”是持久化的 `archived_at` 完成态：搜索栏前入口打开完成浮层，普通列表不被替换；已完成浮层只提供删除与绿色“重启”，重启清空 `archived_at` 回到普通列表。AI 历史、便签完成面板、闹钟“已提醒”均使用同背景色系高不透明度毛玻璃浮层，并必须支持点击面板外或关闭入口退出。
 
 ## 3. 目标目录
 
@@ -94,6 +95,7 @@ V4.3 第 10 节定义 12 张核心表：
 | 备忘录 | `memo` | `category_id` 可为空；删除分类不得级联删除事项 |
 | 分类 | `category` | 分类建议只能引用已创建且启用的分类 |
 | 提醒 | `reminder` | `memo_id UNIQUE`；每条备忘录最多一条有效提醒 |
+| 提醒真实触发历史 | `reminder_fires` | 只由原生真实触发 ID 回传写入；保存标题/内容快照、原计划时间、记录时间、重复规则，`(reminder_id, scheduled_at)` 唯一防重复；主提醒推进/软删除不影响历史回看 |
 | 智能分类 | `category_suggestions` | `expires_at` 持久化；多条建议独立，不阻塞对话 |
 | 模型 | `ai_models` | 不存 API Key；引用安全存储中的凭据标识 |
 | 智能体 | `ai_agents` | 当前仅 `builtin-general`“备忘录智能体”启用且不可停用/删除；旧内置与自定义记录归档保留，不参与路由或执行 |
@@ -124,7 +126,7 @@ V4.3 第 10 节定义 12 张核心表：
 
 - Android 使用 `CapacitorDriver` 操作原生 SQLite；浏览器开发预览使用 `WebSqliteDriver`（SQLite WASM），将数据库字节持久化到 localStorage，两者执行同一套迁移和 Service。
 - 第二阶段新增 v2 迁移并在测试中验证：删除分类后，备忘录按“转为未分类”或“转移至其他分类”更新，提醒保留，历史分类建议的目标置空。
-- 后续迁移依次增加 v3 便签表、v4 使用统计事件、v5 备忘录置顶、v6 便签归档、v7 备忘录/便签排序字段、v8 备忘录软删除回收站；v9 增加 `assistant_operations` 操作账本，并为 `memo`、`quick_notes` 增加 `assistant_operation_id`，为便签增加 `deleted_at` 软删除字段。迁移版本只向前递增，类别与备份完整性以迁移测试为准。
+- 后续迁移依次增加 v3 便签表、v4 使用统计事件、v5 备忘录置顶、v6 便签归档、v7 备忘录/便签排序字段、v8 备忘录软删除回收站；v9 增加 `assistant_operations` 操作账本与助手操作字段；v10 增加 `reminder_fires` 真实触发历史并回填旧版 `triggered` 记录。迁移版本只向前递增，类别与备份完整性以迁移测试为准。
 - 数据库版本只向前递增；每个版本拥有不可变的升级步骤和校验查询。
 - 初始化、回滚测试与重复启动测试从空数据库和上一版本快照分别执行。
 - 多表写入由 Service 开启事务；Android 提醒注册是外部副作用，不能假设与 SQLite 事务原子提交，因此需要可重试的状态与补偿流程。
@@ -154,7 +156,7 @@ V4.3 第 10 节定义 12 张核心表：
 - **幂等与校验**：`operationId` 由 APP 生成并唯一索引写入业务记录；同一操作重试返回已存在目标；相同有效标题+计划时间的备忘录或相同标题+内容的便签不重复插入；创建/删除后回读字段并核对 `deleted_at`。
 - **提示词生效来源**：`buildAssistantSystemPrompt` 固定组装 APP 只读操作协议、当前生效的智能体个性提示词、当前时间/时区/分类和待补充上下文。`PromptService.getEffective` 决定个性段来源：远程启用且有缓存时使用最近成功远程版本，否则使用本地自定义/默认；聊天、语音整理、预览与会话快照都读取同一结果。
 - **远程提示词**：`DefaultPromptRemoteService` 把配置、缓存、状态写入 `app_settings`，不新增表。冷启动/回前台静默拉取，10 秒超时、15 秒去重、单请求串行；支持 JSON `{version,updatedAt,prompt}` 或纯文本/Markdown，限 20,000 字符。背景失败只记录时间和原因，不向页面发通知，也不清除最近成功版本；远程内容不得覆盖固定 APP 操作协议。
-- **模型切换与可用性**：AI 助手页从 `assistant` store 读取已启用模型及其 Key 状态；切换按钮调用 `store.selectModel` → `DefaultAgentService.update(builtin-general, { modelId })`，随后 `ChatService.resolveModel` 使用该绑定。`assistantAvailability.ts` 统一生成模型未配置/缺 Key/运行时失败提示，红色警示必须带“仍可手动添加备忘录”；本地历史或保存错误不冒充模型故障。
+- **模型切换与可用性**：AI 助手页从 `assistant` store 读取已启用厂商、Key 状态与每个厂商的预设/在线具体模型目录；下拉项是具体 `model_name`。选择时 `store.selectConcreteModel` 更新 `ai_models.model_name` 并把唯一智能体绑定到厂商，随后 `ChatService.resolveModel` 使用更新后的行。首次打开下拉自动刷新一次已有 Key 的目录，手动刷新图标强制刷新全部；10 秒超时的目录请求只读 `/models`，不修改当前对话或智能体绑定。`assistantAvailability.ts` 继续统一生成不可用提示。
 - **模型品牌图标**：`modelIcons.ts` 静态导入用户提供的 27 个 SVG（来源与文件名见 `src/assets/model-icons/README.md`），`ModelBrandIcon` 负责显示与首字回退。模型记录不新增品牌字段，`providerForModelRecord` 按配置名称、已知模型 ID、Base URL 顺序匹配，因此旧数据无需迁移。模型配置中的额外品牌入口若没有稳定可用的 OpenAI 兼容聊天地址/模型，界面明确要求用户填写自己的兼容地址与模型 ID，不能把图片/视频产品误标为默认可用的聊天模型。
 - **时钟**：`TimeParser` 使用传入的 `now`，调用方未提供时才取系统时钟；相对日期在测试和运行时均确定。
 - **范围**：新闭环支持新增、删除、只读查询及待补充/闲聊；有时间的新增事项经业务校验后自动注册一次性原生提醒，删除时取消原生任务，注册失败保留备忘录并返回真实警告。重复提醒、批量修改与自然语言更新/完成不交给模型假装执行，重复提醒仍可从手动编辑页设置。
@@ -200,6 +202,7 @@ GitHub Raw / 自建 HTTPS（可拼接代理前缀或 {url} 模板）
 - 闹钟页打开及从系统设置恢复可见时运行 `reconcile`：为旧定时备忘录补建提醒，重试 `failed`，重注册 `scheduled`；不复活用户明确 `cancelled`、过去、已完成或已删除的事项。
 - Kotlin 层处理 `BOOT_COMPLETED`、时区和系统时间变化，直接读取 SharedPreferences 并重排；重复规则从原计划时间推进到下一次未来时刻并持久化。
 - 接收器使用字符串集合 `triggered` 回传触发 ID，插件兼容旧布尔键；一次性提醒同步为 `triggered`，重复提醒继续为下一周期的 `scheduled`。
+- 闹钟主列表始终 `JOIN memo`，仅显示 `memo.deleted_at IS NULL` 且 `scheduled` / `failed` 的有效项；删除、完成、取消与已触发项隐藏，恢复并在未来重新 reconcile 后显示。收到原生触发 ID 时先写 `reminder_fires` 再推进/更新 `reminder`，因此重复提醒推进后仍能回看每次真实响铃，未回传的定时或失败记录不会进入历史。
 
 ## 7. 安全与隐私
 
@@ -222,4 +225,6 @@ GitHub Raw / 自建 HTTPS（可拼接代理前缀或 {url} 模板）
 - 远程提示词：纯函数验证代理 URL、HTTPS、JSON/Markdown 与损坏内容；集成测试验证禁用不请求、成功写版本/时间、后续失败保留缓存、无缓存失败回到内置默认，以及 ChatService 实际使用远程个性提示词且固定 APP 协议仍在。
 - 语音气泡：纯函数测试覆盖四边可达、安全区、极小视口；真实触屏拖动、长按/点按区分和原生识别权限/服务行为必须在 Android 真机验证。
 - 原生提醒：必须经过 Android 构建和真机场景；仅验证 TypeScript 调用参数不构成“提醒可靠”的证据。
+- 提醒历史：单元测试验证删除过滤、恢复重显、真实触发写历史、一次性主列表迁移及重复提醒历史保留；只有真机系统广播/通知实际触发并回传 ID 才能产生生产历史。
+- 模型目录：测试先模拟 `/models` 返回具体模型，再选择其中一个并断言数据库 `model_name`、智能体绑定、ChatService 返回与请求 `model` 字段一致；目录刷新失败只保留旧/预制选项，不更改聊天绑定。
 - 构建发布：CI 在 GitHub Runner 上只验证签名 Release；本地无法执行的环节在状态文档明确标为外部验证待办。

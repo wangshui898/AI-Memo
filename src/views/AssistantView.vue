@@ -32,6 +32,24 @@ const historyLoading = ref(false);
 const historyConversations = ref<AiConversation[]>([]);
 const selectedModel = computed(() => store.models.find((model) => model.id === store.selectedModelId) ?? null);
 const selectedProvider = computed(() => (selectedModel.value ? providerForModelRecord(selectedModel.value) : null));
+const concreteModels = computed(() => store.models.flatMap((model) => {
+  const provider = providerForModelRecord(model);
+  const catalog = store.modelCatalogs[model.id]?.models?.length ? store.modelCatalogs[model.id]?.models ?? [] : [model.modelName];
+  return [...new Set([model.modelName, ...catalog].filter(Boolean))].map((modelName) => ({
+    key: `${model.id}:${modelName}`,
+    providerId: model.id,
+    providerName: model.name,
+    modelName,
+    iconId: provider?.iconId,
+    isDefaultProvider: model.isDefault === 1,
+    selected: model.id === store.selectedModelId && modelName === model.modelName,
+    missingKey: !store.modelHasKey[model.id],
+  }));
+}));
+const catalogRefreshing = computed(() => Object.values(store.modelCatalogs).some((catalog) => catalog.loading));
+const catalogNotice = computed(() => Object.values(store.modelCatalogs)
+  .map((catalog) => catalog.message)
+  .find((message) => message && !message.startsWith('已从厂商更新')) ?? '');
 const configurationWarning = computed(() => assistantModelWarning({
   enabledModelCount: store.models.length,
   selectedModelName: selectedModel.value?.name ?? null,
@@ -136,19 +154,24 @@ function toggleModelMenu() {
   if (store.streaming) return;
   historyOpen.value = false;
   modelMenuOpen.value = !modelMenuOpen.value;
+  if (modelMenuOpen.value) void store.refreshMissingModelCatalogs();
 }
 
-async function selectModel(modelId: string) {
+async function selectConcreteModel(choice: { key: string; providerId: string; modelName: string }) {
   if (store.streaming || selectingModelId.value) return;
-  selectingModelId.value = modelId;
+  selectingModelId.value = choice.key;
   try {
-    await store.selectModel(modelId);
+    await store.selectConcreteModel(choice.providerId, choice.modelName);
     modelMenuOpen.value = false;
   } catch (cause) {
     store.error = cause instanceof Error ? cause.message : '切换模型失败。';
   } finally {
     selectingModelId.value = null;
   }
+}
+
+async function refreshModelOptions() {
+  await store.refreshAllModelCatalogs();
 }
 
 function goModelSettings() {
@@ -190,7 +213,7 @@ onActivated(async () => {
 <template>
   <section class="page assistant-page">
     <div class="assistant-workspace">
-      <div v-if="historyOpen" class="history-dismiss" @click="historyOpen = false"></div>
+      <div v-if="historyOpen" class="history-dismiss" @pointerdown.stop="historyOpen = false"></div>
       <Transition name="history-pop">
         <aside v-if="historyOpen" class="history-drawer" aria-label="最近会话">
           <div class="history-head">
@@ -222,10 +245,9 @@ onActivated(async () => {
       <div class="assistant-title-row">
         <div class="model-switcher">
           <button type="button" class="model-trigger" :aria-expanded="modelMenuOpen" aria-haspopup="listbox" :disabled="store.streaming" @click="toggleModelMenu">
-            <ModelBrandIcon :icon-id="selectedProvider?.iconId" :label="selectedModel?.name ?? '模型'" :size="32" />
+            <ModelBrandIcon :icon-id="selectedProvider?.iconId" :label="selectedModel?.name ?? '模型'" :size="24" />
             <span class="model-trigger-copy">
-              <strong>{{ selectedModel?.name ?? '未配置模型' }}</strong>
-              <small>{{ selectedModel?.modelName ?? '前往模型配置' }}</small>
+              <strong>{{ selectedModel?.modelName ?? '未配置模型' }}</strong>
             </span>
             <svg class="model-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
           </button>
@@ -233,20 +255,23 @@ onActivated(async () => {
           <Transition name="model-menu-pop">
             <div v-if="modelMenuOpen" class="model-menu glass-surface" role="listbox" aria-label="切换模型" @click.stop>
               <div class="model-menu-head">
-                <strong>切换模型</strong>
-                <span>{{ store.models.length }} 个可用</span>
+                <div><strong>选择具体模型</strong><span>{{ concreteModels.length }} 个可用</span></div>
+                <button type="button" class="catalog-refresh" :disabled="catalogRefreshing" aria-label="刷新模型列表" title="刷新模型列表" @click="refreshModelOptions">
+                  <svg :class="{ spinning: catalogRefreshing }" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 8a7.5 7.5 0 1 0 .4 7M19 4v4h-4" /></svg>
+                </button>
               </div>
-              <button v-for="model in store.models" :key="model.id" type="button" class="model-option" :class="{ active: model.id === store.selectedModelId }" role="option" :aria-selected="model.id === store.selectedModelId" :disabled="Boolean(selectingModelId)" @click="selectModel(model.id)">
-                <ModelBrandIcon :icon-id="providerForModelRecord(model)?.iconId" :label="model.name" :size="34" />
+              <button v-for="choice in concreteModels" :key="choice.key" type="button" class="model-option" :class="{ active: choice.selected }" role="option" :aria-selected="choice.selected" :disabled="Boolean(selectingModelId)" @click="selectConcreteModel(choice)">
+                <ModelBrandIcon :icon-id="choice.iconId" :label="choice.providerName" :size="22" />
                 <span class="model-option-copy">
-                  <strong>{{ model.name }}</strong>
-                  <small>{{ model.modelName }}</small>
+                  <strong>{{ choice.modelName }}</strong>
+                  <small>{{ choice.providerName }}</small>
                 </span>
-                <span v-if="model.isDefault === 1" class="model-default-tag">默认</span>
-                <span v-if="!store.modelHasKey[model.id]" class="model-key-tag">未配置 Key</span>
-                <svg v-if="model.id === store.selectedModelId" class="model-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10" /></svg>
+                <span v-if="choice.isDefaultProvider" class="model-default-tag">默认</span>
+                <span v-if="choice.missingKey" class="model-key-tag">未配置 Key</span>
+                <svg v-if="choice.selected" class="model-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10" /></svg>
               </button>
-              <div v-if="store.models.length === 0" class="model-menu-empty">
+              <div v-if="catalogNotice && concreteModels.length" class="catalog-notice">{{ catalogNotice }}</div>
+              <div v-if="concreteModels.length === 0" class="model-menu-empty">
                 <p>还没有可用模型，请先在模型配置中添加并启用。</p>
                 <button type="button" class="model-settings-link" @click="goModelSettings">前往模型配置</button>
               </div>
@@ -350,17 +375,17 @@ onActivated(async () => {
 }
 .history-toggle:active { transform: scale(.94); }
 .history-toggle svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
-.model-switcher { position: relative; z-index: 50; flex: 1; min-width: 0; max-width: min(72vw, 360px); }
+.model-switcher { position: relative; z-index: 50; flex: 1; min-width: 0; max-width: min(68vw, 300px); }
 .model-trigger {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
   min-width: 0;
-  min-height: 44px;
-  padding: 5px 10px 5px 6px;
+  min-height: 34px;
+  padding: 3px 8px 3px 4px;
   border: 1px solid var(--glass-border);
-  border-radius: 17px;
+  border-radius: 13px;
   background: var(--glass-bg);
   box-shadow: var(--glass-shadow);
   color: var(--color-ink);
@@ -373,26 +398,31 @@ onActivated(async () => {
 .model-trigger:active { transform: scale(.975); }
 .model-trigger:disabled { opacity: .58; cursor: not-allowed; }
 .model-trigger-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; align-items: flex-start; gap: 1px; }
-.model-trigger-copy strong, .model-trigger-copy small { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.model-trigger-copy strong { color: var(--color-ink); font-size: 13px; font-weight: 650; line-height: 1.25; }
-.model-trigger-copy small { color: var(--color-muted); font-size: 9.5px; line-height: 1.25; }
-.model-chevron { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--color-muted); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.model-trigger-copy strong { display: block; width: 100%; overflow: hidden; color: var(--color-ink); font-size: 12.5px; font-weight: 650; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.model-chevron { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--color-muted); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .model-menu-layer { position: fixed; inset: 0; z-index: 45; background: transparent; }
-.model-menu { position: absolute; top: calc(100% + 8px); left: 0; z-index: 46; width: min(86vw, 340px); max-height: min(56vh, 420px); max-height: min(56dvh, 420px); padding: 8px; overflow-y: auto; overscroll-behavior: contain; border-radius: 21px !important; background: var(--glass-bg-strong) !important; box-shadow: var(--glass-shadow-float), var(--glass-shadow); }
-.model-menu-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 7px 9px 8px; }
-.model-menu-head strong { color: var(--color-ink); font-size: 13px; }
-.model-menu-head span { color: var(--color-muted); font-size: 10.5px; }
-.model-option { display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 9px; border: 1px solid transparent; border-radius: 14px; background: transparent; color: var(--color-ink); text-align: left; cursor: pointer; transition: background .15s ease, border-color .15s ease; }
+.model-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 46; width: min(84vw, 300px); max-height: min(52vh, 340px); max-height: min(52dvh, 340px); padding: 6px; overflow-y: auto; overscroll-behavior: contain; border-radius: 16px !important; background: var(--glass-bg-strong) !important; box-shadow: var(--glass-shadow-float), var(--glass-shadow); }
+.model-menu-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 5px 6px 7px; }
+.model-menu-head > div { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.model-menu-head strong { color: var(--color-ink); font-size: 12px; font-weight: 650; }
+.model-menu-head span { color: var(--color-muted); font-size: 9.5px; white-space: nowrap; }
+.catalog-refresh { display: grid; place-items: center; flex: none; width: 25px; height: 25px; padding: 0; border: 1px solid var(--glass-border); border-radius: 8px; background: var(--control-bg); color: var(--accent); cursor: pointer; }
+.catalog-refresh:disabled { cursor: wait; opacity: .68; }
+.catalog-refresh svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.catalog-refresh svg.spinning { animation: catalogSpin .75s linear infinite; }
+@keyframes catalogSpin { to { transform: rotate(360deg); } }
+.model-option { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 34px; padding: 5px 7px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--color-ink); text-align: left; cursor: pointer; transition: background .15s ease, border-color .15s ease; }
 .model-option:hover { background: var(--surface-tint); }
 .model-option.active { border-color: rgba(79, 110, 247, .24); background: rgba(79, 110, 247, .1); }
 .model-option:disabled { opacity: .62; cursor: wait; }
-.model-option-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
+.model-option-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 1px; }
 .model-option-copy strong, .model-option-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.model-option-copy strong { font-size: 13px; font-weight: 650; }
-.model-option-copy small { color: var(--color-muted); font-size: 10.5px; }
-.model-default-tag { flex: none; padding: 2px 6px; border-radius: 999px; background: rgba(79, 110, 247, .12); color: var(--accent); font-size: 9.5px; font-weight: 650; }
-.model-key-tag { flex: none; padding: 2px 6px; border-radius: 999px; background: var(--danger-surface); color: var(--danger-ink); font-size: 9.5px; font-weight: 650; }
-.model-check { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.model-option-copy strong { font-size: 12px; font-weight: 650; line-height: 1.25; }
+.model-option-copy small { color: var(--color-muted); font-size: 9px; line-height: 1.2; }
+.model-default-tag { flex: none; padding: 1px 5px; border-radius: 999px; background: rgba(79, 110, 247, .12); color: var(--accent); font-size: 8.5px; font-weight: 650; }
+.model-key-tag { flex: none; padding: 1px 5px; border-radius: 999px; background: var(--danger-surface); color: var(--danger-ink); font-size: 8.5px; font-weight: 650; }
+.model-check { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.catalog-notice { margin: 4px 2px 1px; padding: 5px 7px; border-radius: 8px; background: var(--surface-tint); color: var(--color-muted); font-size: 9.5px; line-height: 1.4; word-break: break-word; }
 .model-menu-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 14px 14px; text-align: center; }
 .model-menu-empty p { margin: 0; color: var(--color-muted); font-size: 12px; line-height: 1.55; }
 .model-settings-link { border: 1px solid var(--glass-border); border-radius: 999px; padding: 7px 13px; background: var(--control-bg); color: var(--accent); font-size: 12px; font-weight: 600; cursor: pointer; }
@@ -438,7 +468,7 @@ onActivated(async () => {
   -webkit-backdrop-filter: blur(26px) saturate(140%);
 }
 [data-theme="dark"] .history-drawer { background: linear-gradient(145deg, rgba(15, 23, 42, .97), rgba(21, 28, 50, .97) 52%, rgba(17, 33, 36, .97)); box-shadow: 12px 0 34px rgba(0, 0, 0, .38); }
-.history-dismiss { position: absolute; inset: 0; z-index: 51; background: transparent; }
+.history-dismiss { position: fixed; inset: 0; z-index: 51; background: transparent; pointer-events: auto; touch-action: none; }
 .history-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; min-height: 46px; padding: 7px 8px 6px 12px; border-bottom: 1px solid var(--separator); }
 .history-head > div { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .history-head strong { color: var(--color-ink); font-size: 13px; font-weight: 650; white-space: nowrap; }
@@ -674,6 +704,7 @@ onActivated(async () => {
 @keyframes assistantPulse { 0%, 100% { opacity: .35; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.15); } }
 @media (prefers-reduced-motion: reduce) {
   .streaming-dot::before { animation: none; }
+  .catalog-refresh svg.spinning { animation: none; }
   .new-chat, .wechat-composer, .mode-toggle, .voice-pad, .send-button, .model-trigger, .model-menu-pop-enter-active, .model-menu-pop-leave-active, .history-pop-enter-active, .history-pop-leave-active { transition: none; }
 }
 </style>

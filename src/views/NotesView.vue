@@ -10,9 +10,10 @@ import type { QuickNote } from '@/services';
 
 const ui = useUiStore();
 const notes = ref<QuickNote[]>([]);
+const completedNotes = ref<QuickNote[]>([]);
 const search = ref('');
 const loading = ref(true);
-const archivedView = ref(false);
+const completedOpen = ref(false);
 const showForm = ref(false);
 const title = ref('');
 const content = ref('');
@@ -28,17 +29,27 @@ const visibleNotes = computed(() => {
   if (!keyword) return notes.value;
   return notes.value.filter((note) => `${note.title} ${note.content}`.toLowerCase().includes(keyword));
 });
+const visibleCompleted = computed(() => {
+  const keyword = search.value.trim().toLowerCase();
+  if (!keyword) return completedNotes.value;
+  return completedNotes.value.filter((note) => `${note.title} ${note.content}`.toLowerCase().includes(keyword));
+});
 
 async function load() {
   loading.value = true;
-  try { notes.value = await getServiceRegistry().quickNotes.list(archivedView.value); }
+  try {
+    [notes.value, completedNotes.value] = await Promise.all([
+      getServiceRegistry().quickNotes.list(false),
+      getServiceRegistry().quickNotes.list(true),
+    ]);
+  }
   finally { loading.value = false; }
 }
 
-async function toggleArchiveView() {
-  archivedView.value = !archivedView.value;
+async function toggleCompletedView() {
+  completedOpen.value = !completedOpen.value;
   selected.value = null;
-  await load();
+  if (completedOpen.value) await load();
 }
 
 async function addNote() {
@@ -116,7 +127,7 @@ onMounted(() => {
   disposeBack = setBackHandler(() => {
     if (selected.value) { selected.value = null; return true; }
     if (showForm.value) { showForm.value = false; return true; }
-    if (archivedView.value) { archivedView.value = false; void load(); return true; }
+    if (completedOpen.value) { completedOpen.value = false; return true; }
     return false;
   });
   void load();
@@ -126,23 +137,17 @@ onBeforeUnmount(() => disposeBack?.());
 
 <template>
   <section class="page notes-page">
-    <TopBar v-model="search" compact placeholder="搜索便签" />
-
-    <div class="notes-toolbar">
-      <button type="button" class="archive-toggle glass-surface" :class="{ active: archivedView }" :aria-pressed="archivedView" :title="archivedView ? '返回便签' : '查看归档'" @click="toggleArchiveView">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
-        <span>归档</span>
-      </button>
-      <button type="button" class="add-note glass-surface" @click="showForm = true">
-        <span class="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13" /></svg></span>
-        <span>新便签</span>
-      </button>
-    </div>
-
-    <div v-if="archivedView" class="archive-caption">已归档便签</div>
+    <TopBar v-model="search" compact placeholder="搜索便签">
+      <template #leading>
+        <button type="button" class="completed-toggle" :class="{ active: completedOpen }" :aria-expanded="completedOpen" aria-label="查看已完成便签" @click="toggleCompletedView">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2" /><path d="m8.2 12.2 2.5 2.5 5.1-5.4" /></svg>
+          <span>完成</span>
+        </button>
+      </template>
+    </TopBar>
 
     <div v-if="loading" class="glass-empty glass-surface">正在加载便签…</div>
-    <div v-else-if="visibleNotes.length === 0" class="glass-empty glass-surface">{{ archivedView ? '还没有归档的便签。' : '还没有便签，写下第一条主题和内容吧。' }}</div>
+    <div v-else-if="visibleNotes.length === 0" class="glass-empty glass-surface">还没有便签，写下第一条主题和内容吧。</div>
     <div v-else class="note-list" ref="listRef" @click.capture="onClickCapture">
       <article
         v-for="(note, index) in visibleNotes"
@@ -163,15 +168,39 @@ onBeforeUnmount(() => disposeBack?.());
         </span>
         <div class="note-main"><div class="note-head"><h2>{{ note.title }}</h2><time class="note-time" :datetime="new Date(note.updatedAt).toISOString()">{{ formatCreatedAt(note.updatedAt) }}</time></div><p>{{ note.content || '没有正文内容' }}</p></div>
         <div class="note-actions">
-          <button v-if="archivedView" type="button" class="note-text-action return" aria-label="移除归档并返回便签" @pointerdown.stop @click.stop="archiveCard(note)">返回</button>
-          <template v-else>
-            <button type="button" class="note-text-action pin" :class="{ active: note.pinnedAt !== null }" :aria-label="note.pinnedAt !== null ? '取消置顶便签' : '置顶便签'" @pointerdown.stop @click.stop="togglePin(note)">{{ note.pinnedAt !== null ? '已置顶' : '置顶' }}</button>
-            <button type="button" class="note-action archive" aria-label="归档便签" @pointerdown.stop @click.stop="archiveCard(note)"><svg viewBox="0 0 24 24"><path d="M4 7h16v13H4zM3 4h18v3H3zM9 11h6" /></svg></button>
-          </template>
+          <button type="button" class="note-text-action pin" :class="{ active: note.pinnedAt !== null }" :aria-label="note.pinnedAt !== null ? '取消置顶便签' : '置顶便签'" @pointerdown.stop @click.stop="togglePin(note)">{{ note.pinnedAt !== null ? '已置顶' : '置顶' }}</button>
+          <button type="button" class="note-action complete" aria-label="完成便签" @pointerdown.stop @click.stop="archiveCard(note)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="m8.3 12.2 2.4 2.4 4.9-5.1" /></svg></button>
           <button type="button" class="note-action delete" aria-label="删除便签" @pointerdown.stop @click.stop="deleteCard(note)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 10.5v6M14 10.5v6" /></svg></button>
         </div>
       </article>
     </div>
+
+    <button type="button" class="notes-fab" aria-label="新增便签" @click="showForm = true">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13" /></svg>
+    </button>
+
+    <div v-if="completedOpen" class="completed-dismiss" @pointerdown.stop="completedOpen = false"></div>
+    <Transition name="completed-pop">
+      <aside v-if="completedOpen" class="completed-drawer" aria-label="已完成便签">
+        <div class="completed-head">
+          <div><strong>已完成</strong><span>{{ completedNotes.length }}</span></div>
+          <button type="button" aria-label="关闭已完成便签" @click="completedOpen = false">×</button>
+        </div>
+        <div class="completed-list">
+          <div v-if="loading" class="completed-empty">正在加载…</div>
+          <div v-else-if="visibleCompleted.length === 0" class="completed-empty">还没有已完成的便签</div>
+          <template v-else>
+            <article v-for="note in visibleCompleted" :key="note.id" class="completed-row glass-surface" role="button" tabindex="0" @click="openEdit(note)" @keydown.enter="openEdit(note)">
+              <div class="note-main"><div class="note-head"><h2>{{ note.title }}</h2><time class="note-time" :datetime="new Date(note.updatedAt).toISOString()">{{ formatCreatedAt(note.updatedAt) }}</time></div><p>{{ note.content || '没有正文内容' }}</p></div>
+              <div class="note-actions">
+                <button type="button" class="note-text-action restart" aria-label="重启便签并返回普通列表" @pointerdown.stop @click.stop="archiveCard(note)">重启</button>
+                <button type="button" class="note-action delete" aria-label="删除便签" @pointerdown.stop @click.stop="deleteCard(note)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 10.5v6M14 10.5v6" /></svg></button>
+              </div>
+            </article>
+          </template>
+        </div>
+      </aside>
+    </Transition>
 
     <div v-if="showForm" class="modal-mask" @click.self="showForm = false">
       <form class="glass-modal note-modal" @submit.prevent="addNote">
@@ -191,7 +220,7 @@ onBeforeUnmount(() => disposeBack?.());
       <div class="detail-actions">
         <button type="button" class="glass-button" @click="selected = null">取消</button>
         <button type="button" class="glass-button primary" @click="saveEdit">保存</button>
-        <button type="button" class="glass-button" @click="archiveSelected">{{ selected.archivedAt === null ? '归档' : '取消归档' }}</button>
+        <button type="button" class="glass-button" @click="archiveSelected">{{ selected.archivedAt === null ? '完成便签' : '重启' }}</button>
         <button type="button" class="glass-button danger" @click="removeSelected">删除</button>
       </div>
     </div>
@@ -200,14 +229,9 @@ onBeforeUnmount(() => disposeBack?.());
 
 <style scoped>
 .notes-page { padding-top: calc(var(--safe-top) + 12px); padding-bottom: calc(var(--nav-clearance) + 24px); }
-.notes-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
-.add-note { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 34px; padding: 6px 12px; border-radius: 999px; color: var(--accent); font-size: 12.5px; font-weight: 650; cursor: pointer; }
-.plus { display: grid; place-items: center; width: 16px; height: 16px; color: currentColor; }
-.plus svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.15; stroke-linecap: round; }
-.archive-toggle { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; gap: 5px; min-height: 34px; border: 1px solid var(--glass-border); border-radius: 999px; padding: 0 11px; background: var(--glass-bg); box-shadow: var(--glass-shadow); color: var(--color-muted); font-size: 12.5px; font-weight: 550; cursor: pointer; backdrop-filter: blur(var(--glass-blur)) saturate(140%); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%); }
-.archive-toggle svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.85; stroke-linecap: round; }
-.archive-toggle.active { color: var(--accent); font-weight: 650; background: rgba(79, 110, 247, .1) !important; }
-.archive-caption { margin: -1px 2px 8px; color: var(--color-muted); font-size: 11.5px; }
+.completed-toggle { display: inline-flex; align-items: center; justify-content: center; flex: none; gap: 4px; height: 38px; padding: 0 10px; border: 1px solid var(--glass-border); border-radius: 19px; background: var(--glass-bg); box-shadow: var(--glass-shadow); color: var(--color-muted); font-size: 12px; font-weight: 600; cursor: pointer; backdrop-filter: blur(var(--glass-blur)) saturate(140%); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%); }
+.completed-toggle svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.completed-toggle.active { border-color: rgba(16, 155, 128, .28); background: rgba(16, 155, 128, .13) !important; color: #0f9b82; }
 .glass-empty { padding: 26px 16px; border-radius: 20px; color: var(--color-muted); text-align: center; font-size: 13px; }
 .note-list { display: flex; flex-direction: column; gap: 8px; }
 .note-row { display: flex; align-items: center; gap: 7px; padding: 10px 11px 10px 9px !important; border-radius: 18px !important; cursor: pointer; transition: transform .16s ease, opacity .16s ease, border-color .16s ease; touch-action: pan-y; user-select: none; }
@@ -226,11 +250,26 @@ onBeforeUnmount(() => disposeBack?.());
 .note-text-action { flex: none; height: 27px; padding: 0 8px; border: 1px solid var(--glass-border); border-radius: 999px; background: var(--control-bg); color: var(--color-muted); font-size: 11px; font-weight: 550; line-height: 1; cursor: pointer; transition: transform .15s ease, background .15s ease; }
 .note-text-action:active { transform: scale(.94); }
 .note-text-action.pin.active { background: rgba(79, 140, 255, .14); color: var(--accent); font-weight: 650; }
-.note-text-action.return { border-color: rgba(16, 155, 128, .25); background: rgba(16, 155, 128, .14); color: #0f9b82; font-weight: 650; }
-.note-action.archive { color: #7c6ccf; }
+.note-text-action.restart { border-color: rgba(16, 155, 128, .25); background: rgba(16, 155, 128, .14); color: #0f9b82; font-weight: 650; }
+.note-action.complete { color: #0f9b82; background: rgba(16, 155, 128, .1); }
 .note-action.delete { color: var(--danger); background: var(--danger-surface); }
-[data-theme="dark"] .note-action.archive { color: #b9adff; }
-[data-theme="dark"] .note-text-action.return { color: #6fd8c4; }
+[data-theme="dark"] .note-text-action.restart, [data-theme="dark"] .note-action.complete { color: #6fd8c4; }
+.notes-fab { position: fixed; right: max(18px, calc((100vw - 760px) / 2 + 18px)); bottom: var(--fab-bottom); z-index: 20; display: grid; place-items: center; width: var(--fab-size); height: var(--fab-size); padding: 0; border: 1px solid var(--glass-border); border-radius: 50%; background: var(--glass-bg-strong); box-shadow: var(--glass-shadow-float), 0 10px 24px rgba(79, 110, 247, .16); color: var(--accent); cursor: pointer; backdrop-filter: blur(var(--glass-blur)) saturate(150%); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%); transition: transform .16s ease; }
+.notes-fab:active { transform: scale(.92); }
+.notes-fab svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.completed-dismiss { position: fixed; inset: 0; z-index: 54; background: transparent; }
+.completed-drawer { position: fixed; top: calc(var(--safe-top) + 12px); bottom: var(--nav-clearance); left: max(16px, calc((100vw - 760px) / 2 + 16px)); z-index: 55; display: flex; flex-direction: column; width: min(80vw, 332px); overflow: hidden; border: 1px solid var(--glass-border); border-radius: 0 20px 20px 0; background: linear-gradient(145deg, rgba(238, 244, 255, .97), rgba(246, 242, 255, .97) 52%, rgba(234, 248, 247, .97)); box-shadow: 12px 0 34px rgba(38, 52, 96, .18); backdrop-filter: blur(26px) saturate(140%); -webkit-backdrop-filter: blur(26px) saturate(140%); }
+[data-theme="dark"] .completed-drawer { background: linear-gradient(145deg, rgba(15, 23, 42, .97), rgba(21, 28, 50, .97) 52%, rgba(17, 33, 36, .97)); box-shadow: 12px 0 34px rgba(0, 0, 0, .38); }
+.completed-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; min-height: 46px; padding: 7px 8px 6px 12px; border-bottom: 1px solid var(--separator); }
+.completed-head > div { display: flex; align-items: baseline; gap: 6px; }
+.completed-head strong { color: var(--color-ink); font-size: 13px; font-weight: 650; }
+.completed-head span { color: var(--color-muted); font-size: 12px; }
+.completed-head button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--color-muted); font-size: 20px; cursor: pointer; }
+.completed-list { display: flex; flex: 1; flex-direction: column; gap: 6px; min-height: 0; padding: 7px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.completed-row { display: flex; flex: none; align-items: center; gap: 6px; padding: 9px 8px 9px 10px !important; border-radius: 15px !important; cursor: pointer; touch-action: pan-y; }
+.completed-empty { padding: 34px 10px; color: var(--color-muted); font-size: 12px; text-align: center; }
+.completed-pop-enter-active, .completed-pop-leave-active { transition: transform .2s cubic-bezier(.2, .8, .2, 1), opacity .16s ease; }
+.completed-pop-enter-from, .completed-pop-leave-to { opacity: 0; transform: translateX(-16px) scale(.985); }
 .note-edit { display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: 24px; }
 .note-edit-head { display: flex; align-items: center; justify-content: space-between; }
 .note-edit-head h2 { margin: 0; color: var(--color-ink); font-size: 19px; }

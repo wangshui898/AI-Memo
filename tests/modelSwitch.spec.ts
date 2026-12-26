@@ -86,4 +86,25 @@ describe('assistant model switching', () => {
     expect(reply.model.id).toBe(second.id);
     expect(reply.finalText).toContain('便签');
   });
+
+  it('refreshes concrete provider models and selects a model name such as flash or pro for chat', async () => {
+    const provider = await services.models.create({ name: '厂商模型', baseUrl: 'https://catalog.example.test/v1', modelName: 'default-chat', apiKey: 'sk-catalog' });
+    setActivePinia(createPinia());
+    const store = useAssistantStore();
+    await store.initialize();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: [{ id: 'model-flash' }, { id: 'model-pro' }, { id: 'default-chat' }] }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content: JSON.stringify({ action: 'create', title: '买牛奶', schedule_requested: false }) }, finish_reason: 'stop' }] }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    await store.refreshModelCatalog(provider.id);
+    expect(store.modelCatalogs[provider.id]?.models).toEqual(expect.arrayContaining(['model-flash', 'model-pro', 'default-chat']));
+
+    await store.selectConcreteModel(provider.id, 'model-pro');
+    expect(store.models.find((item) => item.id === provider.id)?.modelName).toBe('model-pro');
+    expect((await services.agents.findById('builtin-general'))?.modelId).toBe(provider.id);
+    const reply = await new ChatService().send({ userMessage: '记得买牛奶' });
+    expect(reply.model.modelName).toBe('model-pro');
+    const chatRequest = JSON.parse(String((fetchMock.mock.calls[1]?.[1] as RequestInit).body)) as { model: string };
+    expect(chatRequest.model).toBe('model-pro');
+  });
 });

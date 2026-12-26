@@ -3,13 +3,16 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import TopBar from '@/components/TopBar.vue';
 import { getServiceRegistry } from '@/services/runtime';
 import { reminderBridge } from '@/native/reminderBridge';
-import type { ReminderListItem } from '@/services';
+import type { ReminderFireItem, ReminderListItem } from '@/services';
 import type { ReminderStatus } from '@/types/models';
 import { formatDateTime } from '@/utils/format';
 
 type PermissionKey = 'notification' | 'exactAlarm' | 'batteryOptimization';
 
 const reminders = ref<ReminderListItem[]>([]);
+const triggeredHistory = ref<ReminderFireItem[]>([]);
+const historyOpen = ref(false);
+const historyLoading = ref(true);
 const search = ref('');
 const visibleReminders = computed(() => {
   const keyword = search.value.trim().toLowerCase();
@@ -46,14 +49,19 @@ async function load() {
     const service = getServiceRegistry().reminder;
     await service.syncTriggered();
     const reconciled = await service.reconcile();
-    reminders.value = await service.list();
+    [reminders.value, triggeredHistory.value] = await Promise.all([service.list(), service.triggeredHistory()]);
     permission.value = await service.permissionState();
     reconcileMessage.value = reconciled.failed > 0 ? (reconciled.message || `有 ${reconciled.failed} 条提醒尚未注册。`) : '';
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '加载提醒失败。';
   } finally {
     loading.value = false;
+    historyLoading.value = false;
   }
+}
+
+function toggleTriggeredHistory() {
+  historyOpen.value = !historyOpen.value;
 }
 
 async function openPermission(key: PermissionKey) {
@@ -81,7 +89,33 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisibil
 
 <template>
   <section class="page alarm-page">
-    <TopBar v-model="search" placeholder="搜索闹钟" />
+    <TopBar v-model="search" placeholder="搜索闹钟">
+      <template #leading>
+        <button type="button" class="alarm-history-toggle" :class="{ active: historyOpen }" :aria-expanded="historyOpen" aria-label="查看已提醒闹钟" @click="toggleTriggeredHistory">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM12 10v3.5l2.2 1.3M5.5 4.5 3.5 6.5M18.5 4.5l2 2" /></svg>
+        </button>
+      </template>
+    </TopBar>
+
+    <div v-if="historyOpen" class="history-dismiss" @pointerdown.stop="historyOpen = false"></div>
+    <Transition name="history-pop">
+      <aside v-if="historyOpen" class="alarm-history-drawer" aria-label="已提醒闹钟">
+        <div class="history-head">
+          <div><strong>已提醒</strong><span>{{ triggeredHistory.length }}</span></div>
+          <button type="button" aria-label="关闭已提醒记录" @click="historyOpen = false">×</button>
+        </div>
+        <div class="history-list">
+          <div v-if="historyLoading" class="history-empty">正在加载…</div>
+          <div v-else-if="triggeredHistory.length === 0" class="history-empty">还没有真实响过的闹钟</div>
+          <template v-else>
+            <div v-for="item in triggeredHistory" :key="item.id" class="history-item">
+              <span class="history-alarm-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 7a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM12 10v3.5l2.2 1.3M5.5 4.5 3.5 6.5M18.5 4.5l2 2" /></svg></span>
+              <span class="history-copy"><strong>{{ item.title }}</strong><small>{{ formatDateTime(item.scheduledAt) }} · {{ item.repeatRule ? '重复' : '一次' }}</small></span>
+            </div>
+          </template>
+        </div>
+      </aside>
+    </Transition>
     <div v-if="error" class="alarm-banner glass-surface">{{ error }}</div>
 
     <div v-if="requiredPermissions.length" class="permission-panel glass-surface">
@@ -121,6 +155,28 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisibil
 
 <style scoped>
 .alarm-page { padding-top: calc(var(--safe-top) + 14px); padding-bottom: calc(var(--nav-clearance) + 24px); }
+.alarm-history-toggle { display: grid; place-items: center; flex: 0 0 auto; width: 44px; height: 44px; padding: 0; border: 1px solid var(--glass-border); border-radius: 16px; background: var(--glass-bg); box-shadow: var(--glass-shadow); color: var(--color-muted); cursor: pointer; backdrop-filter: blur(var(--glass-blur)) saturate(140%); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%); transition: transform .16s ease, color .16s ease, background .16s ease; }
+.alarm-history-toggle:active { transform: scale(.94); }
+.alarm-history-toggle.active { background: rgba(16, 155, 128, .14) !important; color: #0f9b82; }
+.alarm-history-toggle svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.history-dismiss { position: fixed; inset: 0; z-index: 54; background: transparent; }
+.alarm-history-drawer { position: fixed; top: calc(var(--safe-top) + 14px); bottom: var(--nav-clearance); left: max(16px, calc((100vw - 760px) / 2 + 16px)); z-index: 55; display: flex; flex-direction: column; width: min(76vw, 320px); overflow: hidden; border: 1px solid var(--glass-border); border-radius: 0 20px 20px 0; background: linear-gradient(145deg, rgba(238, 244, 255, .97), rgba(246, 242, 255, .97) 52%, rgba(234, 248, 247, .97)); box-shadow: 12px 0 34px rgba(38, 52, 96, .18); backdrop-filter: blur(26px) saturate(140%); -webkit-backdrop-filter: blur(26px) saturate(140%); }
+[data-theme="dark"] .alarm-history-drawer { background: linear-gradient(145deg, rgba(15, 23, 42, .97), rgba(21, 28, 50, .97) 52%, rgba(17, 33, 36, .97)); box-shadow: 12px 0 34px rgba(0, 0, 0, .38); }
+.history-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; min-height: 46px; padding: 7px 8px 6px 12px; border-bottom: 1px solid var(--separator); }
+.history-head > div { display: flex; align-items: baseline; gap: 6px; }
+.history-head strong { color: var(--color-ink); font-size: 13px; font-weight: 650; }
+.history-head span { color: var(--color-muted); font-size: 12px; }
+.history-head button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--color-muted); font-size: 20px; cursor: pointer; }
+.history-list { display: flex; flex: 1; flex-direction: column; gap: 3px; min-height: 0; padding: 6px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.history-item { display: flex; flex: none; align-items: center; gap: 7px; min-height: 42px; padding: 6px 7px; border-radius: 11px; }
+.history-alarm-icon { display: grid; place-items: center; flex: none; width: 25px; height: 25px; border-radius: 8px; background: rgba(16, 155, 128, .12); color: #0f9b82; }
+.history-alarm-icon svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.history-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 1px; }
+.history-copy strong { overflow: hidden; color: var(--color-ink); font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.history-copy small { color: var(--color-muted); font-size: 9.5px; }
+.history-empty { padding: 34px 10px; color: var(--color-muted); font-size: 12px; text-align: center; }
+.history-pop-enter-active, .history-pop-leave-active { transition: transform .2s cubic-bezier(.2, .8, .2, 1), opacity .16s ease; }
+.history-pop-enter-from, .history-pop-leave-to { opacity: 0; transform: translateX(-16px) scale(.985); }
 .alarm-banner { margin-bottom: 10px; padding: 10px 13px; border-radius: 16px; color: #b42318; font-size: 13px; }
 .permission-panel { margin-bottom: 11px; padding: 13px; border-radius: 20px; }
 .permission-heading { display: flex; flex-direction: column; gap: 2px; margin-bottom: 9px; }
@@ -151,4 +207,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisibil
 .alarm-row.failed { border-color: rgba(224, 98, 107, .28) !important; }
 [data-theme="dark"] .permission-hint { border-color: rgba(251,191,36,.2); background: rgba(180,83,9,.16); color: #f5cc7a; }
 [data-theme="dark"] .alarm-sync-warning { color: #f5cc7a; }
+@media (prefers-reduced-motion: reduce) {
+  .alarm-history-toggle, .history-pop-enter-active, .history-pop-leave-active { transition: none; }
+}
 </style>

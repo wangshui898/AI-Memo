@@ -20,6 +20,17 @@ export interface ReminderListItem extends Reminder {
   content: string;
 }
 
+export interface ReminderFireItem {
+  id: string;
+  reminderId: string;
+  memoId: string;
+  title: string;
+  content: string;
+  scheduledAt: number;
+  firedAt: number;
+  repeatRule: string | null;
+}
+
 export interface ReminderReconcileResult {
   total: number;
   synced: number;
@@ -93,7 +104,7 @@ export class DefaultReminderService {
   }
 
   async list(status?: ReminderStatus): Promise<ReminderListItem[]> {
-    const where = status ? 'WHERE r.status = ?' : '';
+    const where = status ? 'WHERE m.deleted_at IS NULL AND r.status = ?' : "WHERE m.deleted_at IS NULL AND r.status IN ('scheduled', 'failed')";
     const params = status ? [status] : [];
     const rows = await this.driver.query<ReminderRow & { title: string; content: string }>(
       `SELECT r.*, m.title, m.content FROM reminder r JOIN memo m ON m.id = r.memo_id ${where} ORDER BY r.remind_at ASC`,
@@ -138,9 +149,17 @@ export class DefaultReminderService {
     const ids = await reminderBridge.getTriggered();
     if (!ids.length) return;
     const placeholders = ids.map(() => '?').join(', ');
-    const rows = await this.driver.query<ReminderRow>(`SELECT * FROM reminder WHERE id IN (${placeholders})`, ids);
+    const rows = await this.driver.query<ReminderRow & { title: string; content: string }>(
+      `SELECT r.*, m.title, m.content FROM reminder r JOIN memo m ON m.id = r.memo_id WHERE r.id IN (${placeholders})`,
+      ids,
+    );
     const now = Date.now();
     for (const row of rows) {
+      await this.driver.execute(
+        `INSERT OR IGNORE INTO reminder_fires (id, reminder_id, memo_id, title, content, scheduled_at, fired_at, repeat_rule)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [createId(), row.id, row.memo_id, row.title, row.content, Number(row.remind_at), now, row.repeat_rule],
+      );
       if (row.repeat_rule) {
         let next = Number(row.remind_at);
         for (let guard = 0; next <= now && guard < 1000; guard += 1) next = nextOccurrence(next, row.repeat_rule);
@@ -150,6 +169,23 @@ export class DefaultReminderService {
       }
     }
     await reminderBridge.clearTriggered();
+  }
+
+  async triggeredHistory(): Promise<ReminderFireItem[]> {
+    const rows = await this.driver.query<{
+      id: string; reminder_id: string; memo_id: string; title: string; content: string;
+      scheduled_at: number; fired_at: number; repeat_rule: string | null;
+    }>('SELECT * FROM reminder_fires ORDER BY scheduled_at DESC, fired_at DESC LIMIT 200');
+    return rows.map((row) => ({
+      id: row.id,
+      reminderId: row.reminder_id,
+      memoId: row.memo_id,
+      title: row.title,
+      content: row.content,
+      scheduledAt: Number(row.scheduled_at),
+      firedAt: Number(row.fired_at),
+      repeatRule: row.repeat_rule,
+    }));
   }
 
   async permissionState() {

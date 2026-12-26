@@ -21,6 +21,7 @@ const editingId = ref<string | null>(null);
 const saving = ref(false);
 const testingId = ref<string | null>(null);
 const testResult = ref<Record<string, string>>({});
+const autoRefreshed = new Set<string>();
 
 const form = reactive({
   providerId: '',
@@ -52,6 +53,14 @@ function providerFor(model: AiModel) {
   return providerForModelRecord(model);
 }
 
+function autoRefreshCatalogs() {
+  for (const model of models.value) {
+    if (model.isEnabled !== 1 || !hasKey.value[model.id] || autoRefreshed.has(model.id)) continue;
+    autoRefreshed.add(model.id);
+    void refreshModels(model);
+  }
+}
+
 async function load() {
   loading.value = true;
   try {
@@ -69,7 +78,10 @@ async function load() {
     catalogs.value = nextCatalogs;
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '加载模型失败。';
-  } finally { loading.value = false; }
+  } finally {
+    loading.value = false;
+    autoRefreshCatalogs();
+  }
 }
 
 function resetForm() {
@@ -126,12 +138,10 @@ async function save() {
   saving.value = true;
   try {
     const payload = { ...form, apiKey: form.apiKey || undefined };
-    let saved: AiModel;
-    if (editingId.value) saved = (await service().update(editingId.value, payload)) as AiModel;
-    else saved = await service().create(payload);
+    if (editingId.value) await service().update(editingId.value, payload);
+    else await service().create(payload);
     showForm.value = false;
     await load();
-    if (hasKey.value[saved.id]) void refreshModels(saved);
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '保存失败。';
   } finally { saving.value = false; }

@@ -271,4 +271,25 @@ export const migrations: DatabaseMigration[] = [
       `CREATE INDEX IF NOT EXISTS idx_assistant_operations_status ON assistant_operations (status, updated_at DESC)`,
     ],
   },
+  {
+    version: 10,
+    statements: [
+      `CREATE TABLE IF NOT EXISTS reminder_fires (
+        id TEXT PRIMARY KEY,
+        reminder_id TEXT NOT NULL,
+        memo_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        content TEXT NOT NULL DEFAULT '',
+        scheduled_at INTEGER NOT NULL,
+        fired_at INTEGER NOT NULL,
+        repeat_rule TEXT,
+        UNIQUE (reminder_id, scheduled_at)
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_reminder_fires_scheduled ON reminder_fires (scheduled_at DESC, fired_at DESC)`,
+      `CREATE INDEX IF NOT EXISTS idx_reminder_fires_memo ON reminder_fires (memo_id)`,
+      `INSERT OR IGNORE INTO reminder_fires (id, reminder_id, memo_id, title, content, scheduled_at, fired_at, repeat_rule)
+       SELECT 'legacy-' || r.id, r.id, r.memo_id, m.title, m.content, r.remind_at, r.updated_at, r.repeat_rule
+       FROM reminder r JOIN memo m ON m.id = r.memo_id WHERE r.status = 'triggered'`,
+    ],
+  },
 ];

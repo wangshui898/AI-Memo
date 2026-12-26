@@ -51,6 +51,12 @@ describe('native reminder scheduling chain', () => {
     expect(scheduled.map((item) => item.memoId)).toEqual([timed.id]);
     expect(scheduled[0]).toMatchObject({ title: '未来会议', status: 'scheduled', remindAt: future });
     expect((await services.reminder.findByMemoId(cancelled.id))?.status).toBe('cancelled');
+    expect((await services.reminder.list()).map((item) => item.memoId)).not.toContain(cancelled.id);
+    await services.memo.restore(deleted.id);
+    await services.reminder.reconcile();
+    expect((await services.reminder.list()).map((item) => item.memoId)).toContain(deleted.id);
+    await services.memo.remove(deleted.id);
+    expect((await services.reminder.list()).map((item) => item.memoId)).not.toContain(deleted.id);
   });
 
   it('pulls native triggered ids into SQLite and clears the native queue', async () => {
@@ -61,6 +67,10 @@ describe('native reminder scheduling chain', () => {
     const clearTriggered = vi.spyOn(reminderBridge, 'clearTriggered').mockResolvedValueOnce();
     await services.reminder.syncTriggered();
     expect((await services.reminder.findByMemoId(memo.id))?.status).toBe('triggered');
+    const history = await services.reminder.triggeredHistory();
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({ reminderId: reminder.id, memoId: memo.id, title: '已触发测试', scheduledAt: remindAt });
+    expect(await services.reminder.list()).toHaveLength(0);
     expect(getTriggered).toHaveBeenCalledTimes(1);
     expect(clearTriggered).toHaveBeenCalledTimes(1);
   });
@@ -76,5 +86,7 @@ describe('native reminder scheduling chain', () => {
     const updated = await services.reminder.findByMemoId(memo.id);
     expect(updated?.status).toBe('scheduled');
     expect(updated?.remindAt).toBeGreaterThan(Date.now());
+    expect(await services.reminder.triggeredHistory()).toHaveLength(1);
+    expect((await services.reminder.triggeredHistory())[0]).toMatchObject({ title: '每日吃药', repeatRule: 'FREQ=DAILY' });
   });
 });

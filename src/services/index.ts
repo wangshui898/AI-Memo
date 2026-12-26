@@ -87,7 +87,7 @@ export {
   type RemotePromptSyncResult,
 } from './promptRemoteService';
 export { DefaultQuickNoteService, type QuickNote } from './quickNoteService';
-export { DefaultReminderService, type ReminderListItem } from './reminderService';
+export { DefaultReminderService, type ReminderFireItem, type ReminderListItem } from './reminderService';
 export { DefaultSettingsService } from './settingsService';
 export { DefaultStatisticsService, type StatisticsReport, type UsageCount } from './statisticsService';
 export { DefaultWebdavService, type WebdavConfig } from './webdavService';

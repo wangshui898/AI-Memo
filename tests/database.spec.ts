@@ -92,6 +92,7 @@ describe('database migrations', () => {
       'memo',
       'operation_logs',
       'reminder',
+      'reminder_fires',
     ];
     for (const table of expected) {
       expect(names).toContain(table);
@@ -126,6 +127,11 @@ describe('database migrations', () => {
     expect(memoColumns).toContain('assistant_operation_id');
     expect(noteColumns).toEqual(expect.arrayContaining(['deleted_at', 'assistant_operation_id']));
     expect(tables).toContain('assistant_operations');
+  });
+
+  it('adds the real alarm fire history table in migration v10', async () => {
+    const columns = (await driver.query<{ name: string }>('PRAGMA table_info(reminder_fires)')).map((row) => row.name);
+    expect(columns).toEqual(expect.arrayContaining(['reminder_id', 'memo_id', 'title', 'scheduled_at', 'fired_at', 'repeat_rule']));
   });
 });
 

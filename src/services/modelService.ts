@@ -206,8 +206,10 @@ export class DefaultModelService {
       return { models: presetModels, source: 'preset', message: '未配置 API Key，显示预制模型列表。' };
     }
     const endpoint = /\/v\d+$/i.test(model.baseUrl) ? `${model.baseUrl}/models` : `${model.baseUrl}/v1/models`;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10_000);
     try {
-      const response = await fetch(endpoint, { headers: { Authorization: `Bearer ${apiKey}` } });
+      const response = await fetch(endpoint, { headers: { Authorization: `Bearer ${apiKey}` }, cache: 'no-store', signal: controller.signal });
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
@@ -219,6 +221,8 @@ export class DefaultModelService {
       return { models: [...new Set([...remote, ...presetModels])], source: 'remote', message: `已从厂商更新 ${remote.length} 个模型。` };
     } catch (error) {
       return { models: presetModels, source: 'preset', message: `在线更新失败，已使用预制列表：${error instanceof Error ? error.message : '网络错误'}` };
+    } finally {
+      clearTimeout(timeout);
     }
   }
   async testConnection(id: string, override?: { apiKey?: string }): Promise<ConnectionTestResult> {

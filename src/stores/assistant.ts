@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import { SINGLE_ASSISTANT_ID } from '@/ai';
+import { providerForModelRecord } from '@/constants/modelPresets';
 import { ChatService } from '@/services';
 import { getServiceRegistry } from '@/services/runtime';
 import type { AiAgent, AiModel } from '@/types/models';
@@ -12,10 +13,23 @@ export interface UiChatMessage {
   streaming?: boolean;
 }
 
+interface ModelCatalogState {
+  models: string[];
+  message: string;
+  loading: boolean;
+}
+
+function presetCatalog(model: AiModel): string[] {
+  const preset = providerForModelRecord(model)?.models.map((item) => item.id).filter(Boolean) ?? [];
+  return [...new Set([model.modelName, ...preset].filter(Boolean))];
+}
+
 export const useAssistantStore = defineStore('assistant', {
   state: () => ({
     agents: [] as AiAgent[],
     models: [] as AiModel[],
+    modelCatalogs: {} as Record<string, ModelCatalogState>,
+    catalogAttempted: {} as Record<string, boolean>,
     modelHasKey: {} as Record<string, boolean>,
     selectedModelId: null as string | null,
     messages: [] as UiChatMessage[],
@@ -47,6 +61,15 @@ export const useAssistantStore = defineStore('assistant', {
       const bound = this.models.find((model) => model.id === general?.modelId);
       const fallback = this.models.find((model) => model.isDefault === 1) ?? this.models[0] ?? null;
       this.selectedModelId = bound?.id ?? fallback?.id ?? null;
+      const catalogs: Record<string, ModelCatalogState> = {};
+      for (const model of this.models) {
+        const previous = this.modelCatalogs[model.id];
+        const models = previous?.models?.length
+          ? [...new Set([model.modelName, ...previous.models].filter(Boolean))]
+          : presetCatalog(model);
+        catalogs[model.id] = { models, message: previous?.message ?? '', loading: previous?.loading ?? false };
+      }
+      this.modelCatalogs = catalogs;
       this.error = null;
       if (!this.historyLoaded) {
         this.historyLoaded = true;
@@ -73,6 +96,59 @@ export const useAssistantStore = defineStore('assistant', {
       this.agents = this.agents.map((agent) => (agent.id === updated.id ? updated : agent));
       this.selectedModelId = modelId;
       this.error = null;
+    },
+    async selectConcreteModel(providerId: string, modelName: string) {
+      if (this.streaming) return;
+      const model = this.models.find((item) => item.id === providerId && item.isEnabled === 1);
+      if (!model) throw new Error('所选模型不可用，请重新选择。');
+      const services = getServiceRegistry();
+      let selected = model;
+      if (model.modelName !== modelName) {
+        const updated = await services.models.update(model.id, { modelName });
+        if (!updated) throw new Error('更新具体模型失败。');
+        selected = updated;
+        this.models = this.models.map((item) => (item.id === updated.id ? updated : item));
+      }
+      const updatedAgent = await services.agents.update(SINGLE_ASSISTANT_ID, { modelId: providerId });
+      if (!updatedAgent) throw new Error('备忘录智能体不存在，无法切换模型。');
+      this.agents = this.agents.map((agent) => (agent.id === updatedAgent.id ? updatedAgent : agent));
+      this.selectedModelId = providerId;
+      this.modelCatalogs = {
+        ...this.modelCatalogs,
+        [providerId]: {
+          ...(this.modelCatalogs[providerId] ?? { message: '', loading: false }),
+          models: [...new Set([selected.modelName, ...(this.modelCatalogs[providerId]?.models ?? [])])],
+        },
+      };
+      this.error = null;
+    },
+    async refreshModelCatalog(modelId: string) {
+      const model = this.models.find((item) => item.id === modelId);
+      if (!model) return;
+      const previous = this.modelCatalogs[modelId] ?? { models: presetCatalog(model), message: '', loading: false };
+      if (previous.loading) return;
+      this.modelCatalogs = { ...this.modelCatalogs, [modelId]: { ...previous, loading: true, message: '正在刷新模型列表…' } };
+      try {
+        const result = await getServiceRegistry().models.fetchAvailableModels(modelId);
+        const models = [...new Set([model.modelName, ...result.models].filter(Boolean))];
+        this.modelCatalogs = { ...this.modelCatalogs, [modelId]: { models, message: result.message, loading: false } };
+      } catch (cause) {
+        this.modelCatalogs = {
+          ...this.modelCatalogs,
+          [modelId]: { ...previous, loading: false, message: cause instanceof Error ? cause.message : '刷新模型列表失败。' },
+        };
+      }
+    },
+    async refreshAllModelCatalogs() {
+      await Promise.all(this.models.map((model) => this.refreshModelCatalog(model.id)));
+    },
+    async refreshMissingModelCatalogs() {
+      const pending = this.models.filter((model) => this.modelHasKey[model.id] && !this.catalogAttempted[model.id]);
+      if (!pending.length) return;
+      const attempted = { ...this.catalogAttempted };
+      for (const model of pending) attempted[model.id] = true;
+      this.catalogAttempted = attempted;
+      await Promise.all(pending.map((model) => this.refreshModelCatalog(model.id)));
     },
     async send(text: string) {
       const content = text.trim();
