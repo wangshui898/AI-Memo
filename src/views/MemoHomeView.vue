@@ -109,9 +109,7 @@ onMounted(() => {
 
 <template>
   <section class="page memo-home">
-    <TopBar compact :model-value="memoStore.search" placeholder="搜索标题、正文或分类" @update:model-value="memoStore.setSearch">
-      <template #leading><span class="topbar-leading-spacer" aria-hidden="true"></span></template>
-    </TopBar>
+    <TopBar compact :model-value="memoStore.search" placeholder="搜索标题、正文或分类" @update:model-value="memoStore.setSearch" />
 
     <CategoryNav :categories="visibleCategories" :selected="appStore.categoryFilter" @select="memoStore.setFilter" />
 
@@ -169,7 +167,6 @@ onMounted(() => {
 
 <style scoped>
 .memo-home { padding-top: calc(var(--safe-top) + 14px); padding-bottom: var(--floating-bottom-space); }
-.topbar-leading-spacer { flex: 0 0 auto; width: 38px; height: 38px; }
 .search-box { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; padding: 0 15px; border-radius: 22px; }
 .search-box:focus-within { box-shadow: 0 10px 28px rgba(79,140,255,.18); }
 .search-icon { color: var(--color-muted); font-size: 24px; line-height: 1; }
