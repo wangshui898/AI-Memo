@@ -34,7 +34,7 @@ AI备忘录是一个本地优先的 Android 应用。用户可用自然语言或
 1. 开始一个阶段前，确认相关待决项已有结论，并检查工作区已有改动。
 2. 先写清接口、状态和不变量，再实现；每个阶段只交付可验证的闭环。
 3. 用自动化测试验证业务规则、迁移和边界条件。原生能力需要 Android 构建或真机证据的，不凭 TypeScript 单测声称已经验收。
-4. 完成后同步更新 [项目状态](PROJECT_STATUS.md)、[开发进度](planning/DEVELOPMENT_PROGRESS.md) 与 [变更日志](CHANGELOG.md)。[README](../README.md) 在应用具备可运行能力后补齐真实启动步骤。
+4. 每次修改或体验优化都要主动同步对应文档，不得等用户提醒：至少按影响更新 [项目状态](PROJECT_STATUS.md)、[开发进度](planning/DEVELOPMENT_PROGRESS.md)、[变更日志](CHANGELOG.md)；涉及架构不变量时同步 [架构基线](ARCHITECTURE.md)，涉及需求落地或验收口径时同步 [需求追踪](REQUIREMENT_TRACEABILITY.md) 与 [README](../README.md)。未执行或未通过的验证必须如实写明，不能因代码推送而提前标记通过。
 5. 文档状态统一使用 `[ ]` 未完成、`[/]` 进行中、`[x]` 已完成、`[!]` 阻塞；不要用模糊的“基本完成”代替验收证据。
 
 ## 文档位置

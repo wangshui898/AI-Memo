@@ -2,6 +2,44 @@
 
 本项目从文档基线开始记录。格式参考 Keep a Changelog；应用尚未发布，因此没有版本号。
 
+## [未发布] - 2026-12-26
+
+### 应用框架与云端工具链整体升级
+
+- 运行时基线升级到 Node.js 24 LTS、npm 12.2.3，并在 `package.json` 声明 `engines`（Node >=24.15.0、npm >=12.0.0）与 `packageManager: npm@12.2.3`。
+- 前端框架升级到 Vue Router 5.7.7、Pinia 4.1.1、Vite 8.4.6、`@vitejs/plugin-vue` 6.1.2、Vitest 5.1.2、sql.js 1.17.0；Vue 保持当前稳定版 3.5.48。
+- TypeScript 从 5.9.3 升级到 6.0.3，并移除 TS6 已弃用的 `baseUrl`、显式声明 Node 类型与相对路径别名。当前 `vue-tsc@3.4.4` 实测无法加载 TypeScript 7.1.2 的 `./lib/tsc` 导出，因此不采用会导致类型检查直接崩溃的 TS7。
+- Capacitor `core` / `android` / `cli` 同步升级到 9.2.1，`@capacitor/app` 9.0.3、`@capacitor-community/sqlite` 9.0.0；从官方 registry 重新生成 npm 12 可接受的 `package-lock.json`。
+- Android 原生基线按 Capacitor 9 官方迁移指南升级：Gradle Wrapper 9.8.2、Android Gradle Plugin 9.4.1、Google Services 4.5.0，minSdk 26、compile/target SDK 37，Build Tools 37.0.0，并更新官方 AndroidX 版本与 Wrapper 二进制。
+- 清除无 Cordova 插件工程中残留的 Cordova 模块引用；MainActivity 开启 EdgeToEdge 并补回 Capacitor 9 要求的 `density` configChanges；Release 按官方模板启用 R8 优化与压缩。
+- GitHub Actions 全部升级到当前稳定版：`checkout@v7.0.1`、`setup-node@v7.2.0`、`setup-java@v6.3.0`、`setup-gradle@v6.5.0`、`upload-artifact@v7.0.2`；云端安装 Node 24、升级 npm 12.2.3、使用 Temurin JDK 25 和 Android SDK 37，消除 Node 20 / setup-java v4 弃用告警。
+
+### 工具链升级验证
+
+- 使用现有 Node 24.24.0 与临时 npm 12.2.3 执行全新的 `npm ci` 成功，共安装 199 个包。
+- `npm run typecheck` 通过；Vitest 5 运行 7 个测试文件、28 个用例全部通过；Vite 8.4.6 生产构建成功；`npx cap sync android` 成功识别 sqlite 9.0.0 与 app 9.0.3 两个原生插件。
+- 当前环境未安装 JDK/Android SDK，未在本地执行 Gradle Release 构建；Android 9 工具链的实际打包结果以 GitHub Actions 为准。
+
+### AI 工具调用时间上下文修复
+
+- `AgentRuntime` 现在把 `AgentRunInput.context.now` 传递给 `ToolExecutor`，结构化时间解析与分类评估优先使用调用方提供的时钟，不再回退到真实日期。
+- 修复 `phase3.spec.ts` 中“明天下午三点”在跨过午夜后偏一天的问题；未提供 `now` 的生产调用继续使用 `Date.now()`。
+
+### NaviX 风格视觉与细节优化
+
+- 重构全局主题变量：统一浅色/深色背景、毛玻璃、阴影、输入框、次级按钮、分类胶囊和文字层级，并保留外观设置中的主题色、圆角、模糊、通透度与卡片高度控制。
+- 删除确认弹窗改为更紧凑的圆角玻璃卡片，收敛标题与按钮尺寸，危险操作使用珊瑚红，补齐进入/退出动画和深色主题。
+- 顶部搜索栏改为 44px 胶囊造型与线性搜索图标；备忘录新增按钮改为 NaviX 风格圆形玻璃按钮。
+- AI 助手改为视口内弹性布局：消息、分类建议与执行确认在独立区域滚动，输入栏参与正常布局并随多行输入伸缩，消息末端锚点随滚动区更新。
+- 重做对话气泡、AI 头像、空状态、路由标识、确认卡片、键盘/语音切换图标及输入控件样式。
+- 底部导航固定为统一高度；`main.css` 集中定义导航和悬浮按钮安全区，备忘录、便签、闹钟、备忘录详情、编辑页和设置页共享同一套底部留白。
+- 修正备忘录卡片置顶、删除、即将提醒等状态在深色模式下的对比度，并统一便签操作按钮与表单细节。
+
+### 验证
+
+- 对 27 个样式与 Vue 文件完成静态标签和括号配对检查；当前环境未安装 npm/Android 工具链，未在本地重跑 Vitest、类型检查或 APK 构建。
+- 修复与样式调整已推送至 `main`，最终结果以 GitHub Actions 和用户真机验收为准。
+
 ## [未发布] - 2026-12-25
 
 ### 底部遮挡与便签编辑体验

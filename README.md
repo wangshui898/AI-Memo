@@ -2,7 +2,7 @@
 
 本地优先的 Android AI 备忘录应用：用自然语言记录、修改、查询和完成事项，由应用负责数据、提醒、分类与操作安全。
 
-> 当前状态：功能开发完成，等待 GitHub Actions 产出 APK 和用户手动验收。详见 [项目状态](docs/PROJECT_STATUS.md) 和 [需求校验](docs/REQUIREMENT_TRACEABILITY.md)。
+> 当前状态（2026-12-26）：功能开发、NaviX 风格视觉优化以及应用框架与云端工具链升级已完成，等待本次提交推送后的 GitHub Actions 结果、APK 产出和用户手动验收。详见 [项目状态](docs/PROJECT_STATUS.md) 和 [需求校验](docs/REQUIREMENT_TRACEABILITY.md)。
 
 ## 产品基线
 
@@ -13,7 +13,7 @@
 | 需求版本 | V4.3（预设智能体与提示词优化版） |
 | 产品形态 | Android 优先，无注册登录，不依赖外部 Dify / Agent 后端 |
 | 技术路线 | Vue 3 + TypeScript + Vite + Capacitor + SQLite |
-| 构建路线 | GitHub + GitHub Actions，Node.js 20 / JDK 21 / Android SDK 35 |
+| 构建路线 | GitHub + GitHub Actions，Node.js 24 / npm 12.2.3 / JDK 25 / Android SDK 37 |
 
 ## 文档入口
 
@@ -21,7 +21,7 @@
 | --- | --- |
 | [产品需求 Word 版](docs/deliverables/AI智能备忘录产品需求与技术实施方案V4.3.docx) | 适合评审、打印和批注的 18 页排版稿，目录与页码已刷新 |
 | [产品需求 Markdown 源](docs/requirements/AI智能备忘录开发需求v4.3.md) | 需求的权威源文件；修改需求先改这里，再重新生成 Word 稿 |
-| [开发进度](docs/planning/DEVELOPMENT_PROGRESS.md) | 阶段追踪表；第一、二阶段已完成项与后续阶段 |
+| [开发进度](docs/planning/DEVELOPMENT_PROGRESS.md) | 各阶段实现状态、后续体验迭代与外部验收边界 |
 | [项目状态](docs/PROJECT_STATUS.md) | 已完成、进行中、未开始和当前阻塞 |
 | [架构基线](docs/ARCHITECTURE.md) | 技术边界、逻辑分层、数据不变量和安全红线 |
 | [待确认决策](docs/OPEN_QUESTIONS.md) | 需求与规划中的歧义、推荐默认项和影响阶段 |
@@ -32,7 +32,7 @@
 
 ## 工程入口
 
-项目为 Vue 3 + TypeScript + Vite + Capacitor，数据层使用 SQLite 版本化迁移。常用命令：
+项目为 Vue 3 + TypeScript + Vite + Capacitor，数据层使用 SQLite 版本化迁移。当前稳定基线为 Node.js 24.15+、npm 12、Vue 3.5.48、Vue Router 5.7.7、Pinia 4.1.1、Vite 8.4.6、TypeScript 6.0.3、Vitest 5.1.2、Capacitor 9.2.1；TypeScript 采用 6.0.3 是因为当前稳定版 `vue-tsc@3.4.4` 尚不能加载 TypeScript 7 的原生编译器入口。常用命令：
 
 | 命令 | 作用 |
 | --- | --- |
@@ -45,7 +45,7 @@
 
 主要目录：`src/database` 存放迁移、驱动与 Repository，`src/services` 存放业务写入通道，`src/views` 与 `src/components` 存放页面和导航，`android` 为 Capacitor 生成的 Android 工程，`.github/workflows` 存放构建流水线。
 
-当前可用功能：毛玻璃界面、四页统一矮搜索条+小头像、搜索置顶与可配置分类导航的备忘录首页、自动路由的微信式语音优先 AI 对话、新建备忘录可拖动语音气泡与滑动保存、横向提醒卡片、便签详情编辑归档与拖拽、12 个系统头像与相册头像、系统设置式纵向列表、国内厂商模型预设与在线刷新、智能体/提示词/分类配置、六套 APP 图标、智能分类确认、撤销、原生提醒、备份加密、WebDAV、统计报表、权限检查、主题导航与首次引导。
+当前可用功能：NaviX 风格浅色/深色毛玻璃界面、四页统一胶囊搜索条与小头像、紧凑删除确认弹窗、独立滚动且底部输入栏不遮挡消息的 AI 对话、搜索置顶与可配置分类导航的备忘录首页、自动路由的语音优先交互、新建备忘录可拖动语音气泡与滑动保存、横向提醒卡片、便签详情编辑归档与拖拽、12 个系统头像与相册头像、系统设置式纵向列表、国内厂商模型预设与在线刷新、智能体/提示词/分类配置、六套 APP 图标、智能分类确认、撤销、原生提醒、备份加密、WebDAV、统计报表、权限检查、主题导航与首次引导。
 
 发布流程只构建签名 Release：先在 GitHub 上运行 `generate-keystore` 工作流，下载生成的 JKS 与四个值，手动填到仓库 Actions Secrets，之后推送 `main` 或手动触发 `android-build` 工作流即可下载 APK。
 
