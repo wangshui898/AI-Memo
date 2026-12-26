@@ -68,7 +68,7 @@ describe('phase 4 AI configuration services', () => {
     const list = await agents.list();
     expect(list).toHaveLength(1);
     expect(list[0]?.id).toBe('builtin-general');
-    expect(list[0]?.name).toBe('备忘录助手');
+    expect(list[0]?.name).toBe('备忘录智能体');
     expect(list[0]?.autoRouteEnabled).toBe(0);
     await expect(agents.setEnabled(list[0]?.id ?? '', false)).rejects.toThrow('不可停用');
     await expect(agents.remove(list[0]?.id ?? '')).rejects.toThrow('不可删除');
@@ -102,7 +102,7 @@ describe('phase 4 AI configuration services', () => {
     await agents.ensureBuiltinAgents();
     const conversations = new DefaultConversationService(driver);
     const agent = (await agents.list())[0];
-    const conversation = await conversations.create({ title: '测试会话', agentId: agent?.id ?? '', agentName: agent?.name ?? '全能备忘录助手', modelId: null, modelName: null, promptVersionId: null });
+    const conversation = await conversations.create({ title: '测试会话', agentId: agent?.id ?? '', agentName: agent?.name ?? '备忘录智能体', modelId: null, modelName: null, promptVersionId: null });
     expect((await conversations.list())[0]?.title).toBe('测试会话');
     await conversations.remove(conversation.id);
     expect(await conversations.findById(conversation.id)).toBeNull();

@@ -65,7 +65,7 @@ export class DefaultPromptService {
       throw new Error('该智能体还没有提示词记录。');
     }
     if (!content.trim()) {
-      throw new Error('助手提示词不能为空。');
+      throw new Error('智能体提示词不能为空。');
     }
     const now = Date.now();
     await this.driver.transaction(async (executor) => {

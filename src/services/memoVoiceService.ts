@@ -1,4 +1,4 @@
-import { OpenAiCompatibleClient, repairJson, TimeParser } from '@/ai';
+import { OpenAiCompatibleClient, SINGLE_ASSISTANT_NAME, repairJson, TimeParser } from '@/ai';
 import type { SqliteDriver } from '@/database';
 import { getSecret } from '@/security';
 import type { MemoPriority } from '@/types/models';
@@ -56,7 +56,7 @@ export class MemoVoiceExtractionService {
     const model = models.find((item) => item.isDefault === 1) ?? models[0] ?? null;
     const fallback: VoiceMemoDraft = {
       transcript: clean, title: clean.slice(0, 40), content: clean, remarks: '', categoryId: null, scheduledAt: null, timezone: null,
-      priority: 'normal', reminderEnabled: false, repeatRule: null, agentId: general?.id ?? null, agentName: general?.name ?? '全能备忘录助手',
+      priority: 'normal', reminderEnabled: false, repeatRule: null, agentId: general?.id ?? null, agentName: general?.name ?? SINGLE_ASSISTANT_NAME,
       modelId: model?.id ?? null, modelName: model?.modelName ?? null, warning: null,
     };
     if (!model) {
@@ -98,7 +98,7 @@ export class MemoVoiceExtractionService {
       }
       return {
         transcript: clean, title, content, remarks, categoryId: category?.id ?? null, scheduledAt, timezone, priority,
-        reminderEnabled: parsed.reminder === true, repeatRule, agentId: general?.id ?? null, agentName: general?.name ?? '全能备忘录助手',
+        reminderEnabled: parsed.reminder === true, repeatRule, agentId: general?.id ?? null, agentName: general?.name ?? SINGLE_ASSISTANT_NAME,
         modelId: model.id, modelName: model.modelName, warning: parsedTimeWarning(dateExpr, timeExpr),
       };
     } catch (error) {

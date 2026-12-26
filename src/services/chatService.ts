@@ -109,7 +109,7 @@ export class ChatService {
     await services.agents.ensureBuiltinAgents();
     const agent = await services.agents.findById(SINGLE_ASSISTANT_ID);
     if (!agent || agent.isEnabled !== 1 || agent.isDeleted === 1) {
-      throw new Error('备忘录助手不可用，请检查助手配置。');
+      throw new Error('备忘录智能体不可用，请检查智能体设置。');
     }
     const model = await this.resolveModel(agent);
     const apiKey = await getSecret(`model_api_key:${model.id}`);

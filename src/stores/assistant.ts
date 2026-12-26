@@ -77,7 +77,7 @@ export const useAssistantStore = defineStore('assistant', {
           agentId: this.agentId,
           signal: this.abortController.signal,
         });
-        // 始终使用单一备忘录助手。
+        // 始终使用单一备忘录智能体。
         this.agentId = reply.agent.id;
         this.routedAgentName = reply.agent.name;
         await this.loadPendingSuggestions();

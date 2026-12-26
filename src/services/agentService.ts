@@ -84,7 +84,7 @@ export class DefaultAgentService {
   async ensureBuiltinAgents(): Promise<void> {
     const now = Date.now();
     const id = SINGLE_ASSISTANT_ID;
-    const description = '单一备忘录助手：理解自然语言、提取参数，并由 APP 校验后新增、删除或查询备忘录与便签。';
+    const description = '备忘录智能体：理解自然语言、提取事项和时间参数，由 APP 校验后完成备忘录与便签的新增、删除或查询。';
     await this.driver.transaction(async (executor) => {
       // Keep legacy rows for conversation/backup compatibility, but expose only the single assistant.
       await executor.execute(
@@ -163,10 +163,10 @@ export class DefaultAgentService {
       return null;
     }
     if (current.isBuiltin === 1 && current.isDefault === 1 && input.isEnabled === false) {
-      throw new Error('全能备忘录助手不可停用。');
+      throw new Error('备忘录智能体不可停用。');
     }
     if (current.isBuiltin === 1 && input.autoRouteEnabled === false && current.isDefault === 1) {
-      throw new Error('全能备忘录助手不可关闭路由。');
+      throw new Error('备忘录智能体不可关闭路由。');
     }
     const name = input.name?.trim() || current.name;
     await this.driver.execute(

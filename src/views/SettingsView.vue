@@ -32,7 +32,7 @@ const rows: Array<{ id: Section; icon: string; title: string }> = [
   { id: 'webdav', icon: '☁️', title: 'WebDAV 配置' },
   { id: 'backup', icon: '💾', title: '数据备份与恢复' },
   { id: 'models', icon: '🧠', title: '大模型配置' },
-  { id: 'assistant', icon: '🤖', title: '备忘录助手' },
+  { id: 'assistant', icon: '🤖', title: '智能体设置' },
   { id: 'statistics', icon: '📊', title: '统计功能' },
   { id: 'permissions', icon: '🛡️', title: '权限检查' },
 ];

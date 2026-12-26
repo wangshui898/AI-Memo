@@ -54,10 +54,10 @@ describe('single memo assistant closed loop', () => {
   });
 
   it('routes nothing and exposes one prompt configuration', async () => {
-    expect((await services.agents.list()).map((agent) => agent.name)).toEqual(['备忘录助手']);
+    expect((await services.agents.list()).map((agent) => agent.name)).toEqual(['备忘录智能体']);
     const prompt = await services.prompts.getByAgent('builtin-general');
-    expect(prompt?.defaultPrompt).toContain('备忘录助手');
-    expect(await services.prompts.preview('builtin-general', '备忘录助手', [{ id: '1', name: '生活' }])).toContain('可用分类：生活');
+    expect(prompt?.defaultPrompt).toContain('备忘录智能体');
+    expect(await services.prompts.preview('builtin-general', '备忘录智能体', [{ id: '1', name: '生活' }])).toContain('可用分类：生活');
   });
 
   it('sends a simple remember request with no time to quick notes', async () => {
@@ -250,7 +250,7 @@ describe('single memo assistant closed loop', () => {
   it('keeps previous conversations in history, restores message timestamps, and starts a clean new chat', async () => {
     setActivePinia(createPinia());
     const conversation = await services.conversations.create({
-      title: '下午饭局取消', agentId: 'builtin-general', agentName: '备忘录助手', modelId: null, modelName: null, promptVersionId: null,
+      title: '下午饭局取消', agentId: 'builtin-general', agentName: '备忘录智能体', modelId: null, modelName: null, promptVersionId: null,
     });
     await services.conversations.append(conversation.id, { role: 'user', content: '下午饭局取消' });
     await services.conversations.append(conversation.id, { role: 'assistant', content: '没有找到匹配事项。' });

@@ -41,7 +41,7 @@ async function load() {
       services.prompts.getByAgent(SINGLE_ASSISTANT_ID),
       services.category.listEnabled(),
     ]);
-    if (!loadedAgent || !loadedPrompt) throw new Error('备忘录助手配置尚未初始化。');
+    if (!loadedAgent || !loadedPrompt) throw new Error('智能体设置尚未初始化。');
     agent.value = loadedAgent;
     models.value = loadedModels;
     prompt.value = loadedPrompt;
@@ -54,7 +54,7 @@ async function load() {
       timeout: loadedAgent.timeout,
     });
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : '加载备忘录助手配置失败。';
+    error.value = cause instanceof Error ? cause.message : '加载智能体设置失败。';
   } finally {
     loading.value = false;
   }
@@ -66,7 +66,7 @@ async function save() {
   notice.value = '';
   const content = editablePrompt.value.trim();
   if (!content) {
-    error.value = '助手提示词不能为空。';
+    error.value = '智能体提示词不能为空。';
     return;
   }
   saving.value = true;
@@ -83,8 +83,8 @@ async function save() {
       isDefault: true,
     });
     if (content === prompt.value.defaultPrompt.trim()) await services.prompts.restoreDefault(agent.value.id);
-    else await services.prompts.saveCustom(agent.value.id, content, '备忘录助手配置');
-    notice.value = '备忘录助手配置已保存，新消息立即生效。';
+    else await services.prompts.saveCustom(agent.value.id, content, '智能体提示词');
+    notice.value = '智能体设置已保存，新消息立即生效。';
     await load();
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '保存失败。';
@@ -116,11 +116,15 @@ onMounted(load);
   <section class="assistant-config">
     <div v-if="error" class="notice error">{{ error }}</div>
     <div v-if="notice" class="notice success">{{ notice }}</div>
-    <div v-if="loading" class="empty-card">正在加载备忘录助手配置…</div>
+    <div v-if="loading" class="empty-card">正在加载智能体设置…</div>
     <template v-else-if="agent">
       <div class="intro-card glass-surface">
         <div class="assistant-badge">📝</div>
-        <div><h2>备忘录助手</h2><p>只保留一个助手。模型负责理解并提取参数，APP 负责校验、执行和确认数据真的写入或删除。</p></div>
+        <div class="intro-copy">
+          <h2>备忘录智能体</h2>
+          <p class="intro-duty">负责理解你的自然语言：有时间的事项整理成备忘录，只有内容的记忆放进便签；缺少信息时先追问，取消或查询时结合真实事项标题和时间完成操作。</p>
+          <div class="workflow-line"><span>工作流程</span><p>说明需求 → 提取参数 → 校验或追问 → 执行操作 → 核对并回复结果</p></div>
+        </div>
       </div>
 
       <label class="setting-field"><span>使用模型</span>
@@ -131,8 +135,8 @@ onMounted(load);
         <small>这里只选择理解自然语言的模型；API 地址和密钥仍在“大模型配置”里管理。</small>
       </label>
 
-      <label class="setting-field"><span>助手提示词</span>
-        <textarea v-model="editablePrompt" rows="7" maxlength="4000" placeholder="描述助手的角色、语气和补充偏好"></textarea>
+      <label class="setting-field"><span>智能体提示词</span>
+        <textarea v-model="editablePrompt" rows="7" maxlength="4000" placeholder="描述智能体的角色、语气和补充偏好"></textarea>
         <small>这是唯一可编辑的提示词。不要写 JSON 格式或数据库规则，系统的操作协议会自动附加且优先级更高。</small>
       </label>
 
@@ -147,7 +151,7 @@ onMounted(load);
 
       <details class="final-prompt">
         <summary>查看实际发送给模型的最终提示词（只读）</summary>
-        <p>下面根据当前草稿实时组装：APP 固定协议 + 你的助手提示词 + 当前时间、分类等运行时信息。模型实际遵守的就是这份内容。</p>
+        <p>下面根据当前草稿实时组装：APP 固定协议 + 你的智能体提示词 + 当前时间、分类等运行时信息。模型实际遵守的就是这份内容。</p>
         <pre>{{ finalPrompt }}</pre>
       </details>
 
@@ -161,10 +165,14 @@ onMounted(load);
 
 <style scoped>
 .assistant-config { display: flex; flex-direction: column; gap: 14px; }
-.intro-card { display: flex; align-items: center; gap: 13px; padding: 15px; border-radius: 20px; }
+.intro-card { display: flex; align-items: flex-start; gap: 13px; padding: 15px; border-radius: 20px; }
 .assistant-badge { display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 15px; background: rgba(79,110,247,.13); font-size: 24px; }
+.intro-copy { flex: 1; min-width: 0; }
 .intro-card h2 { margin: 0 0 3px; color: var(--color-ink); font-size: 17px; }
-.intro-card p { margin: 0; color: var(--color-muted); font-size: 12px; line-height: 1.6; }
+.intro-card p { margin: 0; color: var(--color-muted); font-size: 12px; line-height: 1.65; }
+.workflow-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--separator); }
+.workflow-line span { flex: none; color: var(--accent); font-size: 11px; font-weight: 650; }
+.workflow-line p { flex: 1; min-width: 190px; font-size: 11.5px; }
 .setting-field { display: flex; flex-direction: column; gap: 6px; color: var(--color-ink); font-size: 13px; font-weight: 600; }
 .setting-field select, .setting-field textarea, .setting-field input { width: 100%; border: 1px solid var(--glass-border); border-radius: 14px; padding: 10px 12px; background: var(--field-bg); color: var(--color-ink); font: inherit; font-weight: 400; outline: 0; }
 .setting-field textarea { line-height: 1.65; resize: vertical; }

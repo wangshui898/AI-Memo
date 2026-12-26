@@ -8,7 +8,7 @@
 
 技术工具链按用户 2026-12-26 的最新指示整体升级，覆盖 V4.3 原文中的 Node 20 / JDK 21 / SDK 35 立项数值：当前为 Node.js 24 LTS、npm 12.2.3、JDK 25、Android SDK 37、Gradle 9.8.2、AGP 9.4.1、Capacitor 9.2.1、Vite 8.4.6、Vue Router 5.7.7、Pinia 4.1.1、TypeScript 6.0.3 与 Vitest 5.1.2。
 
-助手产品规则同样按用户最新明确指示覆盖 V4.3 旧设计：只保留一个“备忘录助手”，删除多智能体路由与独立提示词配置；模型只理解自然语言并返回结构化参数，APP 负责校验、追问、执行、UUID 幂等和回读。只有内容的简单记忆进便签，有具体日期时间的内容进备忘录，唯一精确匹配的删除直接软删除，多候选先让用户选择。
+助手产品规则同样按用户最新明确指示覆盖 V4.3 旧设计：只保留一个“备忘录智能体”，设置入口/页面标题为“智能体设置”，删除多智能体路由与独立提示词配置；模型只理解自然语言并返回结构化参数，APP 负责校验、追问、执行、UUID 幂等和回读。只有内容的简单记忆进便签，有具体日期时间的内容进备忘录，唯一精确匹配的删除直接软删除，多候选先让用户选择。
 
 | 需求章节 | 核心要求 | 实现位置 | 状态 |
 | --- | --- | --- | --- |
@@ -23,8 +23,8 @@
 | 5 智能分类 | 三路加权、阈值可配、三按钮确认、持久化倒计时 | `classificationService.ts`、`ClassificationCard.vue` | 已实现；Q-003、Q-004 已解决 |
 | 6 助手与对话 | 单一助手、单次非流式参数理解、固定 JSON 协议、缺参追问、取消时参考真实标题做语义匹配、时段收敛、多候选单选/全部取消、APP 真实结果回复 | `assistantProtocol.ts`、`chatService.ts`、`assistantOperationService.ts`、`AssistantView.vue` | 已按用户最新指示重构并优化取消语义 |
 | 6.3 模型管理 | 多模型、连接测试、参数优先级、默认模型、删除清理密钥 | `modelService.ts`、`ModelManager.vue` | 已实现 |
-| 6.4 预设智能体 | 用户最新指示取代六智能体方案：只初始化 `builtin-general`“备忘录助手”，旧记录归档不参与运行 | `agentService.ts`、`SettingsView.vue` | 已实现单助手 |
-| 7 提示词 | “大模型配置”保留；唯一“备忘录助手”配置集成模型、提示词、高级参数和与实际请求一致的只读预览 | `AssistantConfig.vue`、`assistantProtocol.ts`、`promptService.ts` | 已实现；独立提示词/智能体入口已移除 |
+| 6.4 预设智能体 | 用户最新指示取代六智能体方案：只初始化 `builtin-general`“备忘录智能体”，设置里叫“智能体设置”，旧记录归档不参与运行 | `agentService.ts`、`SettingsView.vue`、`AssistantConfig.vue` | 已实现单一智能体与职责/流程说明 |
+| 7 提示词 | “大模型配置”保留；“智能体设置”内唯一“备忘录智能体”详情集成模型、智能体提示词、高级参数和与实际请求一致的只读预览 | `AssistantConfig.vue`、`assistantProtocol.ts`、`promptService.ts` | 已实现；独立提示词/智能体入口已移除 |
 | 8 原生提醒 | 1:1 提醒；通知/精确闹钟严格校验与分项授权；通知 ID 回写、触发回传、旧提醒补建/失败重试、重复推进、重启恢复；定时备忘录默认提醒 | `reminderService.ts`、`reminderBridge.ts`、`NativeReminderPlugin.java`、`ReminderReceiver.java`、`ReminderRescheduler.java`、`AlarmView.vue`、`MemoEditorView.vue` | 已修复并覆盖自动测试，真机授权/触发待复验 |
 | 8.2 注册流程 | 先保存备忘录再注册，失败不丢事项 | `reminderService.ts`、`MemoEditorView.vue` | 已实现 |
 | 9 操作日志与撤销 | 手动操作撤销日志；AI 独立 `assistant_operations` 账本、UUID 幂等、写入/删除回读、内容去重 | `operationService.ts`、`assistantOperationService.ts` | 已实现并覆盖场景测试 |
