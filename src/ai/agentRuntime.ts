@@ -58,7 +58,10 @@ export class AgentRuntime {
           });
           continue;
         }
-        const result = await this.executor.execute(call, { confirmations: input.confirmations });
+        const result = await this.executor.execute(call, {
+          confirmations: input.confirmations,
+          now: typeof input.context?.now === 'number' ? input.context.now : undefined,
+        });
         if (result.status === 'confirmation_required') {
           return {
             finalText: reply.content,
