@@ -182,7 +182,7 @@ onMounted(() => {
 .stat-card:active { transform: scale(.97); }
 .stat-card.selected { box-shadow: 0 0 0 2px rgba(79,140,255,.35), var(--glass-shadow); transform: translateY(-1px); }
 .tone-yellow .stat-value { color: #d6a600; }
-.tone-coral .stat-value { color: #e58a92; }
+.tone-coral .stat-value { color: var(--upcoming-accent); }
 .tone-brown .stat-value { color: #a9825d; }
 .tone-gray .stat-value { color: #94a0ac; }
 .tone-red .stat-value { color: #d9534f; }
@@ -196,7 +196,7 @@ onMounted(() => {
 .fab svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
 .fab:active { transform: scale(.92); }
 [data-theme="dark"] .tone-yellow .stat-value { color: #f0c75e; }
-[data-theme="dark"] .tone-coral .stat-value { color: #f09aa3; }
+[data-theme="dark"] .tone-coral .stat-value { color: var(--upcoming-accent); }
 [data-theme="dark"] .tone-brown .stat-value { color: #c9a27e; }
 [data-theme="dark"] .tone-gray .stat-value { color: #aab6c7; }
 [data-theme="dark"] .tone-red .stat-value { color: #f08b8f; }

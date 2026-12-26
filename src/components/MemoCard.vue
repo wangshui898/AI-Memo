@@ -140,13 +140,17 @@ const statusText = computed(() => {
 .memo-card.drop-target:not(.dragging) { border-color: rgba(79, 110, 247, .48) !important; box-shadow: 0 0 0 2px rgba(79, 110, 247, .12), var(--glass-shadow); }
 .memo-card.completed { opacity: .72; }
 .memo-card.pinned { border-color: rgba(79,140,255,.35) !important; }
-.memo-card.upcoming { background: rgba(255, 232, 235, .68) !important; border-color: rgba(244, 143, 152, .42) !important; animation: upcomingPulse 2s ease-in-out infinite; }
+.memo-card.upcoming { isolation: isolate; background: var(--upcoming-surface) !important; border-color: var(--upcoming-border) !important; animation: upcomingPulse 1s ease-in-out infinite; }
+.memo-card.upcoming::after { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: radial-gradient(circle at 18% 22%, rgba(255, 72, 90, .9), rgba(216, 48, 68, .62) 58%, rgba(190, 38, 58, .45)); content: ""; opacity: .06; pointer-events: none; animation: upcomingSurfacePulse 1s ease-in-out infinite; }
 .memo-card.overdue { border-color: rgba(180, 138, 96, .32) !important; }
-[data-theme="dark"] .memo-card.upcoming { border-color: rgba(240, 135, 144, .32) !important; background: rgba(114, 48, 60, .28) !important; }
 [data-theme="dark"] .memo-card.overdue { border-color: rgba(201, 162, 126, .3) !important; }
 @keyframes upcomingPulse {
-  0%, 100% { box-shadow: 0 8px 24px rgba(244, 143, 152, .12); }
-  50% { box-shadow: 0 10px 30px rgba(244, 143, 152, .30); }
+  0%, 100% { box-shadow: 0 6px 18px rgba(214, 66, 79, .10); }
+  50% { box-shadow: 0 14px 38px var(--upcoming-glow), 0 0 0 2px rgba(214, 66, 79, .16); }
+}
+@keyframes upcomingSurfacePulse {
+  0%, 100% { opacity: .05; }
+  50% { opacity: .38; }
 }
 .memo-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .card-tools { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
@@ -161,7 +165,7 @@ const statusText = computed(() => {
 .memo-summary { display: -webkit-box; margin: 7px 0 10px; overflow: hidden; color: var(--color-muted); font-size: 13px; line-height: 1.55; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .status-badge { flex: 0 0 auto; padding: 3px 9px; border-radius: 999px; background: rgba(79,140,255,.13); color: var(--accent); font-size: 11.5px; font-weight: 600; }
 .status-badge.done { background: rgba(148,163,184,.2); color: #7c8997; }
-.status-badge.hot { background: rgba(244,143,152,.18); color: #c96a73; }
+.status-badge.hot { background: rgba(214, 66, 79, .16); color: var(--upcoming-accent); }
 .status-badge.brown { background: rgba(180,138,96,.16); color: #9a7049; }
 .status-badge.deleted { background: rgba(229,107,111,.15); color: #d9534f; }
 .memo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-right: 130px; color: var(--color-muted); font-size: 12px; }
@@ -184,12 +188,12 @@ const statusText = computed(() => {
 .category-pop-enter-from, .category-pop-leave-to { opacity: 0; transform: translateY(-4px) scale(.97); }
 .priority-text { color: #b45309; font-weight: 600; }
 [data-theme="dark"] .status-badge.done { background: rgba(148,163,184,.18); color: #c2ccda; }
-[data-theme="dark"] .status-badge.hot { background: rgba(240,135,144,.16); color: #ffb3b9; }
+[data-theme="dark"] .status-badge.hot { background: rgba(255, 123, 134, .17); color: var(--upcoming-accent); }
 [data-theme="dark"] .status-badge.brown { background: rgba(201,162,126,.15); color: #d9b591; }
 [data-theme="dark"] .status-badge.deleted { background: rgba(238,107,115,.16); color: #ffabb0; }
 [data-theme="dark"] .complete-button { border-color: rgba(111, 216, 196, .42); background: rgba(16, 155, 128, .16); color: #6fd8c4; }
 [data-theme="dark"] .complete-button.completed { border-color: #1aa888; background: #1aa888; color: #fff; }
 [data-theme="dark"] .alarm-button.active { color: #fbbf24; background: rgba(245, 158, 11, .17); }
 [data-theme="dark"] .priority-text { color: #f0b66c; }
-@media (prefers-reduced-motion: reduce) { .memo-card.upcoming { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .memo-card.upcoming, .memo-card.upcoming::after { animation: none; } }
 </style>

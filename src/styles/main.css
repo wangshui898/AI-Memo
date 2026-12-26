@@ -30,6 +30,10 @@
   --danger: #e0626b;
   --danger-ink: #b42318;
   --danger-surface: rgba(255, 238, 240, .76);
+  --upcoming-accent: #d6424f;
+  --upcoming-surface: rgba(255, 198, 207, .88);
+  --upcoming-border: rgba(214, 66, 79, .5);
+  --upcoming-glow: rgba(214, 66, 79, .38);
   --app-background:
     radial-gradient(circle at 8% 4%, rgba(184, 213, 255, .8), transparent 36%),
     radial-gradient(circle at 92% 14%, rgba(223, 204, 255, .68), transparent 35%),
@@ -70,6 +74,10 @@
   --danger: #ee6b73;
   --danger-ink: #ffb4b9;
   --danger-surface: rgba(238, 107, 115, .14);
+  --upcoming-accent: #ff7b86;
+  --upcoming-surface: rgba(132, 42, 56, .58);
+  --upcoming-border: rgba(255, 123, 134, .46);
+  --upcoming-glow: rgba(255, 91, 108, .36);
   --app-background:
     radial-gradient(circle at 8% 4%, rgba(45, 79, 140, .55), transparent 36%),
     radial-gradient(circle at 92% 14%, rgba(93, 61, 147, .48), transparent 35%),
