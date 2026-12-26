@@ -61,6 +61,8 @@ Capacitor 桥接  Local Notifications / Exact Alarm / BootReceiver
 10. 毛玻璃可点击控件不得叠加 Android WebView 的系统默认方形点击高亮：全局所有元素直接关闭 `-webkit-tap-highlight-color`，非键盘焦点移除 UA outline，按压反馈统一由组件自己的 `:active` / 选中态表达。AI 助手输入条固定单行并使用 `<input type=text>`，外层 `.wechat-composer`、`.composer-input`、`.composer-voice`、`.send-button` 全部 `box-shadow:none`；输入只清除原生外观/焦点 outline/阴影，聚焦由外层圆角边框颜色表达。不可用提示是浮在输入条上方的绝对定位 toast，不改变单行高度。
 11. 便签“完成”是持久化的 `archived_at` 完成态：搜索栏前入口打开完成浮层，普通列表不被替换；已完成浮层只提供删除与绿色“重启”，重启清空 `archived_at` 回到普通列表。AI 历史与模型下拉使用完全不透明主题渐变；便签完成面板、闹钟“已提醒”可使用同背景色系毛玻璃浮层。所有浮层必须支持点击面板外或关闭入口退出。
 12. 备忘录主页的 `smartFilter` 是临时视图，默认 `pending` 在标题显示“全部”。`resetSmartFilter(reload)` 统一负责恢复默认：`MemoHomeView` 挂载时先无刷新重置再初始化，`BottomNav` 每次点击“备忘录”（包括已在该页再次点击）都重置并在已初始化时重新拉取列表；其他页通过底部导航或返回进入主页同样得到“全部”，不能沿用上次统计筛选。详情页分类选择复用 `MemoStore.updateMemo` 并更新本地详情快照，返回列表使用显式按钮和标题栏返回箭头两条路径。
+13. APP 图标默认值为 `brain`“思维清单”：`DEFAULT_APP_ICON_STYLE`、`iconBridge` 无存储兜底、`DynamicIconPlugin` fallback、Manifest 的启用别名与 Application 图标保持一致。`iconBridge.syncNative()` 启动时把当前显式选择同步给原生；旧用户 localStorage 无选择时迁移为思维清单，已明确选择 default/glow 的不覆盖。三个启动别名仍互斥启用，桌面切换不结束主进程。
+14. 分类自定义 Emoji 属于 UI 收藏而非分类记录：`CATEGORY_CUSTOM_ICONS_SETTING_KEY = category.custom_icons.v1` 存于 `app_settings` 并随备份迁移。输入按 grapheme 校验为单个 emoji（支持变体、国旗、肤色、ZWJ），过滤预设重复/非法值并限制 36 个；新增项一律 prepend 到最前，删除仅移出收藏。分类已保存的 icon 字符串不因移除收藏而改写。倒计时卡片按 `memoTimeUrgency` 分级：>2h normal、≤2h two-hour（2s 呼吸）、≤1h one-hour（1s 呼吸）、≤30m imminent（深红常亮）、当分钟 due（常亮）、满 60s overdue。
 
 ## 3. 目标目录
 
@@ -105,7 +107,7 @@ V4.3 第 10 节定义 12 张核心表：
 | 会话 | `ai_conversations` | 保存智能体、模型、提示词版本及其快照，避免配置变更破坏历史 |
 | 消息 | `ai_messages` | 保存会话角色、正文；旧 `tool_calls` 字段仅兼容历史数据 |
 | 操作日志 | `operation_logs` | 保存前后快照、批次和撤销状态，是事务回滚的数据基础 |
-| 全局设置 | `app_settings` | JSON/字符串值；保存分类权重、倒计时、撤销窗口、远程提示词，以及 `alarm.settings.v1` 默认闹钟/通知方式/响铃次数/间隔 |
+| 全局设置 | `app_settings` | JSON/字符串值；保存分类权重、倒计时、撤销窗口、远程提示词、`category.custom_icons.v1` 自定义分类 Emoji 收藏，以及 `alarm.settings.v1` 默认闹钟/通知方式/响铃次数/间隔 |
 
 迁移 v3-v9 的扩展表：`quick_notes`（便签，v9 起支持软删除与助手操作 UUID）、`usage_events`（统计事件）、`assistant_operations`（单助手操作账本：UUID、会话、原话、动作、状态、参数/候选、澄清、目标类型/id、结构化结果、时间戳）。
 
@@ -244,9 +246,10 @@ GitHub Raw / 自建 HTTPS（可拼接代理前缀或 {url} 模板）
 - 远程提示词：纯函数验证代理 URL、HTTPS、JSON/Markdown 与损坏内容；集成测试验证禁用不请求、成功写版本/时间、后续失败保留缓存、无缓存失败回到内置默认，以及 ChatService 实际使用远程个性提示词且固定 APP 协议仍在。
 - 语音与模型用途：单测验证 v11 迁移/旧模型归为 `chat`、两类默认互不覆盖、对话选择不混入 `speech`、语音 FormData 字段/鉴权/厂商能力/30 秒上限/空转写/HTTP 错误不泄密；缺少语音模型或 Key 的原因明确包含“全局禁用/仅可使用键盘输入”；助手 store 在模型 HTTP 请求发出前已落用户文字，模型失败后 SQLite 与界面仍保留原话且无空气泡。`AudioRecorderPlugin` 的 AudioRecord 编译、权限、内存 WAV、最长时长与真机转写须由 GitHub Runner/用户验收。新增页点外关闭/清空重开、单行输入条与 toast 位置、外层/发送按钮零阴影及触控观感由前端构建/用户真机确认。
 - 备忘录视图与详情：store 测试验证从“已完成”等统计调用 `resetSmartFilter` 后恢复 `pending/全部` 并只保留默认待办列表；详情分类走 `updateMemo` 可把分类清空为未分类、再分配分类并同步列表。详情下拉浮层层级/点外关闭、四按钮窄屏排版与底部导航重复点击重置需真机触控复验。
+- 分类收藏与图标默认：纯函数测试验证单个 emoji grapheme（含变体/ZWJ/keycap）、拒绝普通文本/多 emoji、重启解析去重/过滤预设、新增置顶与上限、删除保序；测试同时断言 `DEFAULT_APP_ICON_STYLE/APP_ICON_OPTIONS/appIconUrl` 指向 `brain` 思维清单。收藏 `app_settings` 持久化与原生启动迁移需 Android Runner/真机验证。
 - 原生提醒：必须经过 Android 构建和真机场景；仅验证 TypeScript 调用参数不构成“提醒可靠”的证据。
 - 提醒历史：单元测试验证删除过滤、恢复重显、真实触发写历史、一次性主列表迁移及重复提醒历史保留；只有真机系统广播/通知实际触发并回传 ID 才能产生生产历史。
 - 闹钟配置：服务测试验证默认开启/关闭、卡片喇叭 toggle、连续三次/仅震动/间隔参数传给原生桥；Android 原生四类通知渠道创建、AlarmManager 后续任务、取消清理、锁屏与重启行为只能在 Android 构建和真机验收。
-- 时间状态：纯函数验证计划前 2 小时 upcoming、计划时刻起的 60 秒 due、60 秒后 overdue 与边界跨越；服务测试验证 upcoming/overdue 列表和统计在宽限分钟结束后迁移。
+- 时间状态：纯函数验证 `memoTimeUrgency` 在 >2h、=2h、1h+1ms、=1h、30m+1ms、=30m、到期前1ms 的 two-hour/one-hour/imminent 分级，以及 due 60 秒、overdue 与边界跨越；`memoTimeState` 保持 upcoming/due/overdue 兼容，服务测试验证 upcoming/overdue 列表和统计在宽限分钟结束后迁移。真机 2s/1s 动画节奏与常亮视觉由用户确认。
 - 模型目录：测试先模拟 `/models` 返回具体模型，再选择其中一个并断言数据库 `model_name`、智能体绑定、ChatService 返回与请求 `model` 字段一致；目录刷新失败只保留旧/预制选项，不更改聊天绑定。
 - 构建发布：CI 在 GitHub Runner 上只验证签名 Release；本地无法执行的环节在状态文档明确标为外部验证待办。

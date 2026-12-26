@@ -1,33 +1,28 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { getServiceRegistry } from '@/services/runtime';
 import { setBackHandler } from '@/utils/backHandler';
 import { useMemoStore } from '@/stores/memo';
 import type { Category } from '@/types/models';
+import {
+  CATEGORY_CUSTOM_ICONS_SETTING_KEY,
+  DEFAULT_CATEGORY_ICON,
+  PRESET_CATEGORY_ICONS,
+  addCustomCategoryIcon,
+  parseCustomCategoryIcons,
+  removeCustomCategoryIcon,
+} from '@/constants/categoryIcons';
 
 const memoStore = useMemoStore();
 
-const PRESET_ICONS = [
-  // 默认与工作
-  '📁', '💼', '💻', '📚', '📝', '✅',
-  '📅', '⏰', '🎯', '💡', '📞', '✉️',
-  '🖥️', '⌨️', '🖨️', '📊', '📈', '📋',
-  '📌', '📎', '🗂️', '🏢', '🕘', '🗓️',
-  // 学习与科研
-  '📖', '✏️', '🖊️', '🖍️', '🧠', '🧪',
-  '🧬', '🧮', '📐', '📏', '🗺️', '🌐',
-  '🏫', '🔭',
-  // 生活与出行
-  '🏠', '🛒', '💰', '🧾', '📦', '🛍️',
-  '🏡', '🛋️', '🛏️', '🚿', '🧹', '🧺',
-  '🧳', '🚌', '🚇', '🚲',
-  '🍽️', '☕', '🚗', '✈️', '🏃', '💪',
-  '🏥', '💊', '🎓', '🔬', '🎨', '🎮',
-  '🎵', '🎬', '🎉', '❤️', '🌱', '⭐',
-];
-
 const showForm = ref(false);
 const iconPickerOpen = ref(false);
+const customIcons = ref<string[]>([]);
+const addingCustomIcon = ref(false);
+const customIconInput = ref('');
+const customIconInputRef = ref<HTMLInputElement | null>(null);
+const iconPickerError = ref('');
+const savingCustomIcons = ref(false);
 const editingId = ref<string | null>(null);
 const formError = ref('');
 const saving = ref(false);
@@ -39,9 +34,11 @@ const form = reactive({
   keywords: '',
   enabled: true,
 });
-const iconOptions = computed(() => PRESET_ICONS.includes(form.icon)
-  ? PRESET_ICONS
-  : [PRESET_ICONS[0] as string, form.icon, ...PRESET_ICONS.slice(1)]);
+const iconOptions = computed(() => {
+  const options = [...customIcons.value, ...PRESET_CATEGORY_ICONS];
+  if (form.icon && !options.includes(form.icon)) options.unshift(form.icon);
+  return [...new Set(options)];
+});
 
 const deletingCategory = ref<Category | null>(null);
 const deleteMode = ref<'uncategorize' | 'transfer'>('uncategorize');
@@ -59,7 +56,7 @@ const transferOptions = computed(() => {
 
 function resetForm() {
   form.name = '';
-  form.icon = '📁';
+  form.icon = DEFAULT_CATEGORY_ICON;
   form.color = '#0f766e';
   form.description = '';
   form.keywords = '';
@@ -79,7 +76,7 @@ function openEdit(category: Category) {
   iconPickerOpen.value = false;
   formError.value = '';
   form.name = category.name;
-  form.icon = category.icon || '📁';
+  form.icon = category.icon || DEFAULT_CATEGORY_ICON;
   form.color = category.color || '#0f766e';
   form.description = category.description;
   form.keywords = category.keywords;
@@ -119,7 +116,80 @@ async function saveCategory() {
 
 function chooseIcon(icon: string) {
   form.icon = icon;
+  closeIconPicker();
+}
+
+function resetIconPickerState() {
+  addingCustomIcon.value = false;
+  customIconInput.value = '';
+  iconPickerError.value = '';
+}
+
+function openIconPicker() {
+  resetIconPickerState();
+  iconPickerOpen.value = true;
+}
+
+function closeIconPicker() {
+  if (savingCustomIcons.value) return;
   iconPickerOpen.value = false;
+  resetIconPickerState();
+}
+
+async function toggleAddCustomIcon() {
+  if (savingCustomIcons.value) return;
+  addingCustomIcon.value = !addingCustomIcon.value;
+  customIconInput.value = '';
+  iconPickerError.value = '';
+  if (addingCustomIcon.value) {
+    await nextTick();
+    customIconInputRef.value?.focus();
+  }
+}
+
+async function saveCustomIcons(next: string[]): Promise<boolean> {
+  savingCustomIcons.value = true;
+  iconPickerError.value = '';
+  try {
+    await getServiceRegistry().settings.set(CATEGORY_CUSTOM_ICONS_SETTING_KEY, JSON.stringify(next));
+    customIcons.value = next;
+    return true;
+  } catch {
+    iconPickerError.value = '保存自定义图标失败，请重试。';
+    return false;
+  } finally {
+    savingCustomIcons.value = false;
+  }
+}
+
+async function addCustomIcon() {
+  if (savingCustomIcons.value) return;
+  iconPickerError.value = '';
+  const result = addCustomCategoryIcon(customIcons.value, customIconInput.value);
+  if (!result.ok) {
+    iconPickerError.value = result.error;
+    return;
+  }
+  if (!(await saveCustomIcons(result.icons))) return;
+  customIconInput.value = '';
+  addingCustomIcon.value = true;
+  await nextTick();
+  customIconInputRef.value?.focus();
+}
+
+async function deleteCustomIcon(icon: string) {
+  if (savingCustomIcons.value) return;
+  const next = removeCustomCategoryIcon(customIcons.value, icon);
+  if (!(await saveCustomIcons(next))) return;
+  if (form.icon === icon) form.icon = DEFAULT_CATEGORY_ICON;
+}
+
+async function loadCustomIcons() {
+  try {
+    customIcons.value = parseCustomCategoryIcons(await getServiceRegistry().settings.get(CATEGORY_CUSTOM_ICONS_SETTING_KEY));
+  } catch {
+    customIcons.value = [];
+  }
 }
 
 async function openDelete(category: Category) {
@@ -168,11 +238,12 @@ async function confirmDelete() {
 let disposeBack: (() => void) | null = null;
 onMounted(() => {
   disposeBack = setBackHandler(() => {
-    if (iconPickerOpen.value) { iconPickerOpen.value = false; return true; }
+    if (iconPickerOpen.value) { closeIconPicker(); return true; }
     if (showForm.value) { showForm.value = false; return true; }
     if (deletingCategory.value) { deletingCategory.value = null; return true; }
     return false;
   });
+  void loadCustomIcons();
   void memoStore.initialize();
 });
 onBeforeUnmount(() => disposeBack?.());
@@ -220,7 +291,7 @@ onBeforeUnmount(() => disposeBack?.());
         <h3>{{ editingId ? '编辑分类' : '新增分类' }}</h3>
         <div v-if="formError" class="modal-error">{{ formError }}</div>
         <div class="category-identity-row">
-          <button type="button" class="selected-icon-button" :style="{ backgroundColor: `${form.color}20`, color: form.color, borderColor: `${form.color}38` }" aria-label="选择分类图标" title="点击选择图标" @click="iconPickerOpen = true">{{ form.icon || '📁' }}</button>
+          <button type="button" class="selected-icon-button" :style="{ backgroundColor: `${form.color}20`, color: form.color, borderColor: `${form.color}38` }" aria-label="选择分类图标" title="点击选择图标" @click="openIconPicker">{{ form.icon || DEFAULT_CATEGORY_ICON }}</button>
           <label class="modal-field category-name-field">
             <span>名称 <em>*</em></span>
             <input v-model="form.name" type="text" maxlength="30" placeholder="例如：工作、生活、学习" autofocus />
@@ -245,11 +316,27 @@ onBeforeUnmount(() => disposeBack?.());
       </form>
     </div>
 
-    <div v-if="iconPickerOpen" class="icon-picker-mask" @click.self="iconPickerOpen = false">
+    <div v-if="iconPickerOpen" class="icon-picker-mask" @click.self="closeIconPicker">
       <div class="icon-picker-dialog" role="dialog" aria-modal="true" aria-label="选择分类图标">
-        <div class="icon-picker-head"><div><strong>选择分类图标</strong><small>第一个文件夹为默认图标</small></div><button type="button" aria-label="关闭图标选择" @click="iconPickerOpen = false">×</button></div>
+        <div class="icon-picker-head">
+          <div><strong>选择分类图标</strong><small>自定义收藏排在最前，📁 为系统默认图标</small></div>
+          <div class="icon-picker-actions">
+            <button type="button" class="icon-add-button" :class="{ active: addingCustomIcon }" :disabled="savingCustomIcons" :aria-expanded="addingCustomIcon" aria-label="添加自定义 emoji 图标" title="添加自定义 emoji" @click="toggleAddCustomIcon">＋</button>
+            <button type="button" class="icon-close-button" :disabled="savingCustomIcons" aria-label="关闭图标选择" @click="closeIconPicker">×</button>
+          </div>
+        </div>
+        <Transition name="emoji-add-pop">
+          <form v-if="addingCustomIcon" class="emoji-add-row" @submit.prevent="addCustomIcon">
+            <input ref="customIconInputRef" v-model="customIconInput" type="text" maxlength="32" enterkeyhint="done" autocomplete="off" placeholder="输入或粘贴一个 emoji，例如 🦊" aria-label="输入要收藏的 emoji 图标" />
+            <button type="submit" :disabled="savingCustomIcons || !customIconInput.trim()">{{ savingCustomIcons ? '保存中…' : '添加' }}</button>
+          </form>
+        </Transition>
+        <div v-if="iconPickerError" class="emoji-picker-error" role="alert">{{ iconPickerError }}</div>
         <div class="emoji-grid" role="group" aria-label="常用分类图标">
-          <button v-for="emoji in iconOptions" :key="emoji" type="button" class="emoji-option" :class="{ active: form.icon === emoji, default: emoji === '📁' }" :aria-label="emoji === '📁' ? '选择默认文件夹图标' : `选择图标 ${emoji}`" :aria-pressed="form.icon === emoji" :title="emoji === '📁' ? '默认图标' : emoji" @click="chooseIcon(emoji)">{{ emoji }}</button>
+          <div v-for="emoji in iconOptions" :key="emoji" class="emoji-cell" :class="{ custom: customIcons.includes(emoji) }">
+            <button type="button" class="emoji-option" :class="{ active: form.icon === emoji, default: emoji === DEFAULT_CATEGORY_ICON }" :disabled="savingCustomIcons" :aria-label="emoji === DEFAULT_CATEGORY_ICON ? '选择默认文件夹图标' : `选择图标 ${emoji}`" :aria-pressed="form.icon === emoji" :title="emoji === DEFAULT_CATEGORY_ICON ? '系统默认图标' : emoji" @click="chooseIcon(emoji)">{{ emoji }}</button>
+            <button v-if="customIcons.includes(emoji)" type="button" class="emoji-delete-badge" :disabled="savingCustomIcons" :aria-label="`删除自定义图标 ${emoji}`" title="移除收藏" @click.stop="deleteCustomIcon(emoji)">×</button>
+          </div>
         </div>
       </div>
     </div>

@@ -2,6 +2,55 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DefaultCategoryService, DefaultMemoService } from '@/services';
 import type { DatabaseManager } from '@/database';
 import { createTestDatabase, type SqlJsDriver } from './helpers/sqlJsTestDb';
+import {
+  MAX_CUSTOM_CATEGORY_ICONS,
+  addCustomCategoryIcon,
+  normalizeCustomCategoryIcon,
+  parseCustomCategoryIcons,
+  removeCustomCategoryIcon,
+} from '@/constants/categoryIcons';
+import { APP_ICON_OPTIONS, DEFAULT_APP_ICON_STYLE, appIconUrl } from '@/constants/appIcons';
+
+describe('category emoji favorites and default app icon', () => {
+  it('accepts one complete emoji grapheme and rejects plain text or multiple emoji', () => {
+    expect(normalizeCustomCategoryIcon(' 🦊 ')).toBe('🦊');
+    expect(normalizeCustomCategoryIcon('❤️')).toBe('❤️');
+    expect(normalizeCustomCategoryIcon('👨‍👩‍👧')).toBe('👨‍👩‍👧');
+    expect(normalizeCustomCategoryIcon('1️⃣')).toBe('1️⃣');
+    expect(normalizeCustomCategoryIcon('abc')).toBeNull();
+    expect(normalizeCustomCategoryIcon('🦊🐼')).toBeNull();
+    expect(normalizeCustomCategoryIcon('   ')).toBeNull();
+  });
+
+  it('puts newly added favorites first, deduplicates them and preserves the limit', () => {
+    const first = addCustomCategoryIcon([], '🦊');
+    expect(first).toEqual({ ok: true, icon: '🦊', icons: ['🦊'] });
+    const second = addCustomCategoryIcon(['🦊'], '👨‍👩‍👧');
+    expect(second).toEqual({ ok: true, icon: '👨‍👩‍👧', icons: ['👨‍👩‍👧', '🦊'] });
+    expect(addCustomCategoryIcon(['🦊'], '🦊').ok).toBe(false);
+    expect(addCustomCategoryIcon([], '📁').ok).toBe(false);
+    expect(addCustomCategoryIcon([], 'not-an-emoji').ok).toBe(false);
+    const full = Array.from({ length: MAX_CUSTOM_CATEGORY_ICONS }, (_, index) => `icon-${index}`);
+    expect(addCustomCategoryIcon(full, '🐼').ok).toBe(false);
+  });
+
+  it('restores only valid unique custom emoji from persisted settings without preset duplicates', () => {
+    const raw = JSON.stringify(['🦊', '📁', 'invalid', '🦊', '👨‍👩‍👧', '🍀', 123]);
+    expect(parseCustomCategoryIcons(raw)).toEqual(['🦊', '👨‍👩‍👧', '🍀']);
+    expect(parseCustomCategoryIcons('{broken')).toEqual([]);
+    expect(parseCustomCategoryIcons('{}')).toEqual([]);
+  });
+
+  it('removes a favorite while preserving the newest-first order of the rest', () => {
+    expect(removeCustomCategoryIcon(['🐼', '🦊', '👨‍👩‍👧'], '🦊')).toEqual(['🐼', '👨‍👩‍👧']);
+  });
+
+  it('uses the brain checklist as the app default and fallback icon', () => {
+    expect(DEFAULT_APP_ICON_STYLE).toBe('brain');
+    expect(APP_ICON_OPTIONS[0]).toMatchObject({ style: 'brain', label: '思维清单' });
+    expect(appIconUrl(DEFAULT_APP_ICON_STYLE)).toBe(APP_ICON_OPTIONS[0]?.url);
+  });
+});
 
 describe('phase 2 memo and category services', () => {
   let manager: DatabaseManager;

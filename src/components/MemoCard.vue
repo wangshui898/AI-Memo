@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import type { MemoListItem } from '@/services';
 import type { Category } from '@/types/models';
 import { formatCreatedAt, formatDateTime, priorityLabel } from '@/utils/format';
-import { memoTimeState } from '@/utils/memoTimeState';
+import { memoTimeState, memoTimeUrgency } from '@/utils/memoTimeState';
 
 const props = defineProps<{ memo: MemoListItem; categories: Category[]; now?: number; completing?: boolean; alarmBusy?: boolean; categoryBusy?: boolean }>();
 const emit = defineEmits<{
@@ -16,7 +16,11 @@ const emit = defineEmits<{
 }>();
 
 const timeState = computed(() => memoTimeState(props.memo.status, props.memo.scheduledAt, props.now ?? Date.now()));
+const urgency = computed(() => memoTimeUrgency(props.memo.status, props.memo.scheduledAt, props.now ?? Date.now()));
 const upcoming = computed(() => timeState.value === 'upcoming');
+const slowPulse = computed(() => urgency.value === 'two-hour');
+const fastPulse = computed(() => urgency.value === 'one-hour');
+const imminent = computed(() => urgency.value === 'imminent');
 const dueNow = computed(() => timeState.value === 'due');
 const overdue = computed(() => timeState.value === 'overdue');
 const alarmOn = computed(() => props.memo.reminderStatus === 'scheduled');
@@ -46,7 +50,7 @@ const statusText = computed(() => {
     :to="{ name: 'memo-detail', params: { id: memo.id } }"
     draggable="false"
     class="memo-card"
-    :class="{ completed: memo.status === 'completed', deleted: memo.deletedAt !== null, upcoming, 'due-now': dueNow, overdue, pinned: memo.pinnedAt !== null, 'category-open': categoryMenuOpen }"
+    :class="{ completed: memo.status === 'completed', deleted: memo.deletedAt !== null, upcoming, 'pulse-slow': slowPulse, 'pulse-fast': fastPulse, imminent, 'due-now': dueNow, overdue, pinned: memo.pinnedAt !== null, 'category-open': categoryMenuOpen }"
     @dragstart.prevent
   >
     <div class="memo-card-top">
@@ -144,9 +148,13 @@ const statusText = computed(() => {
 .memo-card.completed { opacity: .72; }
 .memo-card.pinned { border-color: rgba(79,140,255,.35) !important; }
 .memo-card.upcoming, .memo-card.due-now { isolation: isolate; background: var(--upcoming-surface) !important; border-color: var(--upcoming-border) !important; }
-.memo-card.upcoming { animation: upcomingPulse 1s ease-in-out infinite; }
-.memo-card.upcoming::after { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: radial-gradient(circle at 18% 22%, rgba(255, 72, 90, .9), rgba(216, 48, 68, .62) 58%, rgba(190, 38, 58, .45)); content: ""; opacity: .06; pointer-events: none; animation: upcomingSurfacePulse 1s ease-in-out infinite; }
-.memo-card.due-now::after { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: radial-gradient(circle at 18% 22%, rgba(255, 72, 90, .9), rgba(216, 48, 68, .62) 58%, rgba(190, 38, 58, .45)); content: ""; opacity: .42; pointer-events: none; }
+.memo-card.upcoming::after { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: radial-gradient(circle at 18% 22%, rgba(255, 72, 90, .9), rgba(216, 48, 68, .62) 58%, rgba(190, 38, 58, .45)); content: ""; opacity: .06; pointer-events: none; }
+.memo-card.pulse-slow { --urgency-pulse-duration: 2s; animation: upcomingPulse var(--urgency-pulse-duration) ease-in-out infinite; }
+.memo-card.pulse-slow::after { animation: upcomingSurfacePulse var(--urgency-pulse-duration) ease-in-out infinite; }
+.memo-card.pulse-fast { --urgency-pulse-duration: 1s; animation: upcomingPulse var(--urgency-pulse-duration) ease-in-out infinite; }
+.memo-card.pulse-fast::after { animation: upcomingSurfacePulse var(--urgency-pulse-duration) ease-in-out infinite; }
+.memo-card.imminent { box-shadow: 0 14px 38px var(--upcoming-glow), 0 0 0 2px rgba(214, 66, 79, .16); }
+.memo-card.imminent::after, .memo-card.due-now::after { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: radial-gradient(circle at 18% 22%, rgba(255, 72, 90, .9), rgba(216, 48, 68, .62) 58%, rgba(190, 38, 58, .45)); content: ""; opacity: .42; pointer-events: none; }
 .memo-card.due-now { box-shadow: 0 14px 38px var(--upcoming-glow), 0 0 0 2px rgba(214, 66, 79, .16); }
 .memo-card.overdue { border-color: rgba(180, 138, 96, .32) !important; }
 [data-theme="dark"] .memo-card.overdue { border-color: rgba(201, 162, 126, .3) !important; }

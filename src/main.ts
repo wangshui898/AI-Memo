@@ -11,6 +11,7 @@ import { useAppStore } from '@/stores/app';
 import { usePreferencesStore } from '@/stores/preferences';
 import { useUiStore } from '@/stores/ui';
 import { consumeBack } from '@/utils/backHandler';
+import { iconBridge } from '@/native/iconBridge';
 import './styles/main.css';
 
 const app = createApp(App);
@@ -68,6 +69,7 @@ async function bootstrap(): Promise<void> {
     appStore.setDatabaseError(error instanceof Error ? error.message : '数据库初始化失败');
   }
   setupBackNavigation();
+  void iconBridge.syncNative().catch(() => undefined);
   app.mount('#app');
 }
 

@@ -4,6 +4,31 @@
 
 ## [未发布] - 2026-12-26
 
+### 默认思维清单图标、分类 Emoji 收藏与倒计时呼吸分级
+
+#### APP 默认图标
+
+- 默认图标统一改为 `brain`“思维清单”：新增 `DEFAULT_APP_ICON_STYLE='brain'`，`appIconUrl` 回退、`iconBridge.getStyle()` 无存储/非法值兜底均使用它，图标选择页初始勾选与设置页预览随之显示思维清单。
+- `AndroidManifest.xml` 交换启动别名默认状态：`MainActivityAlt`（`ic_launcher_brain`）`enabled=true`，蓝色 `MainActivityDefault` 关闭；Application 的 icon/roundIcon 也指向 `ic_launcher_brain`。`DynamicIconPlugin` 的 setIcon 默认与旧别名迁移 fallback 从 default 改为 brain。
+- `iconBridge.syncNative()` 在应用启动时把当前选择同步到原生：旧版本从未主动选过图标（localStorage 无记录）的用户迁移到思维清单；曾经明确保存过 `default` 蓝色或 `glow` 的用户仍保留自己的选择。设置页切换后仍写回 localStorage 与原生别名。
+
+#### 分类管理自定义 Emoji 收藏
+
+- 图标选择弹窗标题栏关闭 `×` 左侧新增 `＋` 按钮；点击展开输入条，可输入或粘贴一个 emoji 并点“添加/键盘完成”。支持变体选择符、keycap、国旗、肤色与 ZWJ 家庭组合；使用 `Intl.Segmenter` 限定一个 grapheme，拒绝普通文字、多个 emoji、与 72 个预设或已收藏项重复，以及超过 36 个的收藏。
+- 自定义收藏持久化到 SQLite `app_settings` 的 `category.custom_icons.v1`（随备份迁移），组件挂载读取、添加/删除后立即保存。每次新收藏 prepend 到 `customIcons` 最前，因此新增图标默认出现在图标网格第一位；随后才是 72 个预设和旧备忘录引用的非预设当前图标。
+- 每个自定义收藏图标右上角显示红色圆形 `×` 删除角标，点击只移除该收藏并保持其他收藏的新旧顺序；若当前正在编辑的分类选中了被删收藏，则表单图标回退到系统默认 📁。已保存分类的 icon 字符串不被改写，旧自定义图标仍兼容显示。收藏输入行可保持打开连续添加，关闭/返回会清空未提交输入与错误。
+
+#### 备忘录倒计时视觉分级
+
+- `memoTimeState` 兼容保留 normal/upcoming/due/overdue 供列表与统计使用；新增 `memoTimeUrgency` 把活动定时事项细分为 normal、two-hour、one-hour、imminent、due、overdue，仍由每秒响应的 `now` 计算，不依赖重新进入页面。
+- 距计划时间大于 2 小时为普通卡片；不超过 2 小时且大于 1 小时使用 2 秒周期呼吸（slow pulse）；不超过 1 小时且大于 30 分钟切换为 1 秒周期呼吸（fast pulse）；进入最后 30 分钟切换为深红常亮（imminent）；到达计划时间当分钟继续深红常驻并显示“到点提醒”，满 1 分钟归入已过期。呼吸同时作用于卡片光晕与内部深红渐变叠层，状态徽章/即将提醒统计红色保持。
+
+### 图标、收藏与倒计时验证
+
+- `npm run typecheck` 通过；Vitest 5 共 15 个测试文件、79 个用例全部通过；Vite 8.4.6 生产构建通过；Capacitor 9.2.1 `cap sync android` 成功。
+- 新增测试验证 emoji 单 grapheme（含 ❤️/ZWJ/1️⃣）、拒绝文字与多 emoji、新增置顶/去重/数量上限、持久化解析与删除保序，以及默认图标常量/选项/回退均指向 brain；倒计时测试覆盖 >2h、=2h、1h 边界、30m 边界、到点与满 60s 及原状态兼容。
+- 本地无 JDK/Android SDK，未运行 Gradle/Java 编译；Manifest 默认别名、升级迁移是否保留已选图标需 GitHub Runner/真机安装验证；收藏输入法 emoji、删除角标与 2s/1s 呼吸观感由用户真机确认。
+
 ### 自然语言输入点外丢弃与 AI 助手单行输入
 
 #### 备忘录自然语言输入条

@@ -36,8 +36,8 @@ public class DynamicIconPlugin extends Plugin {
 
     @PluginMethod
     public void setIcon(PluginCall call) {
-        String style = call.getString("style", "default");
-        if (!activeAliases.containsKey(style)) style = "default";
+        String style = call.getString("style", "brain");
+        if (!activeAliases.containsKey(style)) style = "brain";
         for (Map.Entry<String, String> entry : activeAliases.entrySet()) {
             setAlias(entry.getValue(), entry.getKey().equals(style));
         }
@@ -78,7 +78,7 @@ public class DynamicIconPlugin extends Plugin {
         }
         if (legacySelected) {
             for (Map.Entry<String, String> entry : activeAliases.entrySet()) {
-                setAlias(entry.getValue(), entry.getKey().equals("default"));
+                setAlias(entry.getValue(), entry.getKey().equals("brain"));
             }
             for (String alias : legacyAliases) setAlias(alias, false);
         }
