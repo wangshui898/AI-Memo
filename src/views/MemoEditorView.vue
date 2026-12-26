@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { getServiceRegistry } from '@/services/runtime';
 import { useMemoStore } from '@/stores/memo';
 import { useAssistantStore } from '@/stores/assistant';
-import VoiceMemoBubble from '@/components/VoiceMemoBubble.vue';
-import SwipeToSave from '@/components/SwipeToSave.vue';
+import NaturalLanguageMemoPrompt from '@/components/NaturalLanguageMemoPrompt.vue';
 import type { MemoPriority } from '@/types/models';
 import type { AlarmSettings, VoiceMemoDraft } from '@/services';
 import { fromDateTimeLocal, resolveTimezone, toDateTimeLocal } from '@/utils/format';
@@ -20,11 +19,12 @@ const loading = ref(true);
 const saving = ref(false);
 const error = ref('');
 const originalCategoryId = ref<string | null>(null);
-const voiceProcessing = ref(false);
-const voiceStatus = ref('');
-const voiceTranscript = ref('');
-const voiceDraft = ref<VoiceMemoDraft | null>(null);
+const extracting = ref(false);
+const extractionStatus = ref('');
+const naturalInputText = ref('');
+const aiDraft = ref<VoiceMemoDraft | null>(null);
 const defaultAlarmEnabled = ref(true);
+const saveActionsRef = ref<HTMLElement | null>(null);
 
 const form = reactive({
   title: '',
@@ -52,43 +52,47 @@ watch(() => form.scheduledAt, (value) => {
   if (!isEdit.value) form.reminderEnabled = Boolean(value) && defaultAlarmEnabled.value;
 });
 
-async function handleVoice(transcript: string) {
-  voiceTranscript.value = transcript.trim();
-  voiceDraft.value = null;
-  voiceProcessing.value = true;
-  voiceStatus.value = '备忘录智能体正在整理语音转写…';
+async function scrollToSaveActions() {
+  await nextTick();
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  saveActionsRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+async function handleNaturalLanguage(text: string) {
+  const clean = text.trim();
+  if (!clean || extracting.value) return;
+  naturalInputText.value = clean;
+  aiDraft.value = null;
+  extracting.value = true;
+  extractionStatus.value = '备忘录智能体正在理解你的自然语言…';
   error.value = '';
   try {
-    const draft = await getServiceRegistry().memoVoice.extract(transcript);
-    voiceDraft.value = draft;
+    const draft = await getServiceRegistry().memoVoice.extract(clean);
+    aiDraft.value = draft;
     form.title = draft.title;
     form.content = draft.content;
-    form.remarks = draft.remarks;
     form.categoryId = draft.categoryId ?? '';
     form.scheduledAt = toDateTimeLocal(draft.scheduledAt);
     form.priority = draft.priority;
     form.reminderEnabled = draft.reminderEnabled && Boolean(draft.scheduledAt) && defaultAlarmEnabled.value;
     form.repeatRule = draft.repeatRule ?? 'none';
-    voiceStatus.value = draft.warning || '已根据语音填好表单，你可以继续修改，然后滑动保存。';
+    extractionStatus.value = draft.warning || '已根据你的描述填好表单，可以继续修改后直接保存。';
+    await scrollToSaveActions();
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : '语音分析失败。';
-    voiceStatus.value = '';
+    error.value = cause instanceof Error ? cause.message : '自然语言识别失败。';
+    extractionStatus.value = '';
   } finally {
-    voiceProcessing.value = false;
+    extracting.value = false;
   }
 }
 
-function handleVoiceError(message: string) {
-  error.value = message;
-}
-
-async function persistVoiceConversation(memoIdValue: string, memoTitle: string, draft: VoiceMemoDraft) {
+async function persistAiDraftConversation(memoIdValue: string, memoTitle: string, draft: VoiceMemoDraft) {
   const services = getServiceRegistry();
   const agents = await services.agents.list();
   const agent = (draft.agentId ? await services.agents.findById(draft.agentId) : null) ?? agents[0] ?? null;
   if (!agent) return;
   const conversation = await services.conversations.create({
-    title: `语音备忘录：${memoTitle.slice(0, 18)}`,
+    title: `智能整理：${memoTitle.slice(0, 20)}`,
     agentId: agent.id,
     agentName: agent.name,
     modelId: draft.modelId,
@@ -97,13 +101,13 @@ async function persistVoiceConversation(memoIdValue: string, memoTitle: string, 
     promptVersionSnapshot: null,
   });
   await services.conversations.append(conversation.id, { role: 'user', content: draft.transcript });
-  const summary = `已根据语音整理并保存备忘录「${memoTitle}」。\n标题：${draft.title}\n内容：${draft.content || '无'}\n分类：${memoStore.categories.find((item) => item.id === draft.categoryId)?.name ?? '未分类'}\n计划时间：${draft.scheduledAt ? toDateTimeLocal(draft.scheduledAt).replace('T', ' ') : '未设置'}\n优先级：${draft.priority}\n提醒：${form.reminderEnabled ? '开启' : '关闭'}`;
+  const summary = `已根据自然语言整理并保存备忘录「${memoTitle}」。\n标题：${draft.title}\n内容：${draft.content || '无'}\n分类：${memoStore.categories.find((item) => item.id === draft.categoryId)?.name ?? '未分类'}\n计划时间：${draft.scheduledAt ? toDateTimeLocal(draft.scheduledAt).replace('T', ' ') : '未设置'}\n优先级：${draft.priority}\n提醒：${form.reminderEnabled ? '开启' : '关闭'}`;
   await services.conversations.append(conversation.id, { role: 'assistant', content: summary });
   const assistant = useAssistantStore();
   const voiceMessageAt = Date.now();
   assistant.messages = [
-    { id: `voice-u-${voiceMessageAt}`, role: 'user', content: draft.transcript, createdAt: voiceMessageAt },
-    { id: `voice-a-${voiceMessageAt + 1}`, role: 'assistant', content: summary, createdAt: voiceMessageAt },
+    { id: `ai-u-${voiceMessageAt}`, role: 'user', content: draft.transcript, createdAt: voiceMessageAt },
+    { id: `ai-a-${voiceMessageAt + 1}`, role: 'assistant', content: summary, createdAt: voiceMessageAt },
   ];
   assistant.conversationId = conversation.id;
   assistant.agentId = agent.id;
@@ -136,7 +140,7 @@ async function save() {
     };
     const saved = isEdit.value && memoId.value
       ? await memoStore.updateMemo(memoId.value, payload)
-      : await memoStore.createMemo({ ...payload, source: voiceDraft.value ? 'ai' : 'manual' });
+      : await memoStore.createMemo({ ...payload, source: aiDraft.value ? 'ai' : 'manual' });
     if (!saved) {
       error.value = '备忘录不存在或已被删除。';
       return;
@@ -150,8 +154,8 @@ async function save() {
     } else {
       try { await getServiceRegistry().reminder.cancelByMemoId(saved.id); } catch { /* a missing native task must not undo a saved memo */ }
     }
-    if (!isEdit.value && voiceDraft.value) {
-      await persistVoiceConversation(saved.id, saved.title, voiceDraft.value);
+    if (!isEdit.value && aiDraft.value) {
+      await persistAiDraftConversation(saved.id, saved.title, aiDraft.value);
     }
     await router.replace({ name: 'memo-detail', params: { id: saved.id }, query: reminderWarning ? { reminderWarning } : {} });
   } catch (cause) {
@@ -208,18 +212,13 @@ onMounted(async () => {
         <h1 class="page-title">{{ isEdit ? '编辑备忘录' : '新增备忘录' }}</h1>
         <p class="page-subtitle">标题必填，其余信息按需填写。</p>
       </div>
+      <NaturalLanguageMemoPrompt v-if="!isEdit && !loading" :processing="extracting" @recognize="handleNaturalLanguage" />
     </header>
 
-    <div v-if="error" class="error-banner">{{ error }}</div>
-    <div v-if="voiceTranscript || voiceStatus || voiceProcessing" class="voice-status glass-surface">
-      <template v-if="voiceTranscript">
-        <strong>你说</strong>
-        <span class="voice-transcript">{{ voiceTranscript }}</span>
-      </template>
-      <template v-if="voiceStatus || voiceProcessing">
-        <strong>备忘录智能体</strong>
-        <span>{{ voiceStatus }}</span>
-      </template>
+    <div v-if="error" class="error-banner" role="alert">{{ error }}</div>
+    <div v-if="naturalInputText || extractionStatus || extracting" class="extract-status" :class="{ warning: Boolean(aiDraft?.warning) }">
+      <span v-if="naturalInputText" class="extract-source" :title="naturalInputText">“{{ naturalInputText }}”</span>
+      <span>{{ extracting ? '备忘录智能体正在理解你的自然语言…' : extractionStatus }}</span>
     </div>
     <div v-if="loading" class="card">正在加载…</div>
 
@@ -231,7 +230,7 @@ onMounted(async () => {
 
       <label class="field">
         <span class="field-label">内容</span>
-        <textarea v-model="form.content" rows="5" placeholder="补充详细说明（可选）"></textarea>
+        <textarea v-model="form.content" rows="3" placeholder="补充简短说明（可选）"></textarea>
       </label>
 
       <div class="field-row">
@@ -270,35 +269,34 @@ onMounted(async () => {
         </select>
       </div>
 
-      <label class="field">
-        <span class="field-label">备注</span>
-        <textarea v-model="form.remarks" rows="3" placeholder="补充备注（可选）"></textarea>
-      </label>
-
-      <div class="form-actions">
+      <div ref="saveActionsRef" class="form-actions">
         <button type="button" class="button button-secondary" :disabled="saving" @click="goBack">取消</button>
-        <button v-if="isEdit" type="submit" class="button button-primary" :disabled="saving">{{ saving ? '保存中…' : '保存修改' }}</button>
+        <button type="submit" class="button button-primary" :disabled="saving || extracting">{{ saving ? '保存中…' : '保存' }}</button>
       </div>
-      <SwipeToSave v-if="!isEdit" :disabled="!form.title.trim() || saving" :loading="saving" label="滑动保存备忘录" @save="save" />
     </form>
-
-    <VoiceMemoBubble v-if="!isEdit && !loading" :processing="voiceProcessing" @result="handleVoice" @error="handleVoiceError" />
   </section>
 </template>
 
 <style scoped>
 .editor-page {
-  padding-bottom: calc(var(--nav-clearance) + 24px);
+  padding-top: calc(var(--safe-top) + 12px);
+  padding-bottom: calc(var(--nav-clearance) + 8px);
 }
 
 .editor-header {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
+}
+
+.editor-header > div:first-of-type {
+  flex: 1;
+  min-width: 0;
 }
 
 .back-button {
+  flex: none;
   width: 36px;
   height: 36px;
   margin-top: 2px;
@@ -311,47 +309,67 @@ onMounted(async () => {
   cursor: pointer;
 }
 
-.editor-header .page-subtitle {
-  margin-bottom: 0;
+.editor-header .page-title {
+  margin-bottom: 2px;
+  font-size: 22px;
 }
 
-.voice-status { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; padding: 11px 13px; border-radius: 18px; color: #3d537d; font-size: 12px; }
-.voice-status strong { color: var(--accent); font-size: 13px; }
-.voice-status .voice-transcript { color: var(--color-ink); font-size: 13px; font-weight: 550; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
-.reminder-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; }
-.check-line { display: flex; align-items: center; gap: 7px; color: var(--color-ink); font-size: 13px; }
-.reminder-row select { border: 1px solid var(--glass-border); border-radius: 10px; padding: 7px 9px; background: rgba(255,255,255,.55); color: var(--color-ink); }
+.editor-header .page-subtitle {
+  margin-bottom: 0;
+  font-size: 12px;
+}
+
+.extract-status {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 10px;
+  padding: 7px 9px;
+  border: 1px solid rgba(79, 110, 247, .16);
+  border-radius: 12px;
+  background: rgba(79, 110, 247, .07);
+  color: var(--color-muted);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+.extract-status.warning { border-color: rgba(217, 119, 6, .2); background: rgba(245, 158, 11, .09); color: #946200; }
+.extract-source { overflow: hidden; color: var(--color-ink); font-size: 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+[data-theme="dark"] .extract-status.warning { color: #f2c56b; }
+
 .error-banner {
-  margin-bottom: 12px;
-  padding: 10px 12px;
-  border: 1px solid #f3c1bc;
-  border-radius: 10px;
-  background: #fff3f2;
-  color: #b42318;
-  font-size: 13px;
+  margin-bottom: 10px;
+  padding: 9px 11px;
+  border: 1px solid rgba(224, 98, 107, .25);
+  border-radius: 12px;
+  background: var(--danger-surface);
+  color: var(--danger-ink);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .form-card {
   display: flex;
   flex-direction: column;
-  gap: 15px;
-  padding: 17px;
+  gap: 10px;
+  padding: 14px;
   border: 1px solid var(--color-line);
-  border-radius: 16px;
+  border-radius: 18px;
   background: var(--color-surface);
 }
 
 .field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
 }
 
 .field-label {
   color: var(--color-ink);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
+  line-height: 1.3;
 }
 
 .field-label em {
@@ -367,13 +385,16 @@ onMounted(async () => {
   border-radius: 10px;
   outline: 0;
   background: #fff;
-  padding: 10px 11px;
+  padding: 8px 10px;
   color: var(--color-ink);
+  font-size: 13px;
+  line-height: 1.45;
+  box-shadow: none;
 }
 
 .field textarea {
-  resize: vertical;
-  line-height: 1.55;
+  min-height: 72px;
+  resize: none;
 }
 
 .field input:focus,
@@ -386,23 +407,43 @@ onMounted(async () => {
 .field-row {
   display: grid;
   grid-template-columns: 1fr 0.7fr;
-  gap: 12px;
+  gap: 10px;
 }
 
-.reminder-note {
-  padding: 9px 11px;
-  border-radius: 9px;
-  background: var(--color-bg);
-  color: var(--color-muted);
+.reminder-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 30px;
+  padding: 0;
+}
+
+.check-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--color-ink);
   font-size: 12px;
-  line-height: 1.55;
+}
+
+.check-line input { accent-color: var(--accent); }
+
+.reminder-row select {
+  max-width: 42%;
+  padding: 6px 9px;
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  background: var(--field-bg);
+  color: var(--color-ink);
+  font-size: 12px;
 }
 
 .form-actions {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
-  padding-top: 3px;
+  padding-top: 1px;
 }
 
 .button {
@@ -414,7 +455,7 @@ onMounted(async () => {
 
 .button:disabled {
   cursor: not-allowed;
-  opacity: 0.65;
+  opacity: 0.6;
 }
 
 .button-primary {
@@ -426,5 +467,11 @@ onMounted(async () => {
   border-color: var(--color-line);
   background: #fff;
   color: var(--color-ink);
+}
+
+@media (max-width: 420px) {
+  .form-card { padding: 12px; gap: 9px; }
+  .editor-header .page-title { font-size: 20px; }
+  .field textarea { min-height: 68px; }
 }
 </style>

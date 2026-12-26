@@ -1,0 +1,114 @@
+<script setup lang="ts">
+import { computed, nextTick, ref } from 'vue';
+
+const props = defineProps<{ processing?: boolean }>();
+const emit = defineEmits<{ (event: 'recognize', text: string): void }>();
+
+const open = ref(false);
+const text = ref('');
+const inputRef = ref<HTMLInputElement | null>(null);
+const canSubmit = computed(() => Boolean(text.value.trim()) && !props.processing);
+
+async function toggle() {
+  if (props.processing) return;
+  open.value = !open.value;
+  if (open.value) {
+    await nextTick();
+    inputRef.value?.focus();
+  }
+}
+
+function close() {
+  if (props.processing) return;
+  open.value = false;
+}
+
+function submit() {
+  const clean = text.value.trim();
+  if (!clean || !canSubmit.value) return;
+  open.value = false;
+  text.value = '';
+  emit('recognize', clean);
+}
+</script>
+
+<template>
+  <div class="natural-language-helper">
+    <button
+      type="button"
+      class="natural-language-launcher"
+      :class="{ busy: props.processing }"
+      :disabled="props.processing"
+      :aria-expanded="open"
+      aria-controls="memo-natural-language-bar"
+      :aria-label="props.processing ? '正在识别自然语言' : '识别自然语言'"
+      @click="toggle"
+    >
+      <span class="natural-language-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24">
+          <path d="M4 6.2A2.7 2.7 0 0 1 6.7 3.5h7.6A2.7 2.7 0 0 1 17 6.2v3.6a2.7 2.7 0 0 1-2.7 2.7H9.8L6.9 15v-2.5A2.7 2.7 0 0 1 4 9.8V6.2Z" />
+          <path d="M17 8.7h.4a2.6 2.6 0 0 1 2.6 2.6v3.1a2.6 2.6 0 0 1-1.7 2.4v2L15.8 17h-3.1a2.6 2.6 0 0 1-2.3-1.4" />
+          <path d="M8 7.2h.01M11 7.2h.01M14 7.2h.01" />
+        </svg>
+      </span>
+      <span class="natural-language-label">识别自然语言</span>
+    </button>
+
+    <Transition name="natural-language-pop">
+      <div v-if="open" id="memo-natural-language-bar" class="natural-language-dock">
+        <form class="natural-language-bar" @submit.prevent="submit">
+          <div class="natural-language-field">
+            <input
+              ref="inputRef"
+              v-model="text"
+              type="text"
+              maxlength="500"
+              enterkeyhint="done"
+              autocomplete="off"
+              placeholder="输入一句话，例如：明天下午三点开会"
+              aria-label="输入需要识别的自然语言"
+            />
+            <button type="submit" class="natural-language-recognize" :disabled="!canSubmit" aria-label="识别自然语言并填入表单">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5c.6 4.5 2 5.9 6.5 6.5-4.5.6-5.9 2-6.5 6.5-.6-4.5-2-5.9-6.5-6.5 4.5-.6 5.9-2 6.5-6.5Z" /><path d="M18.2 15.2c.25 1.75.85 2.35 2.6 2.6-1.75.25-2.35.85-2.6 2.6-.25-1.75-.85-2.35-2.6-2.6 1.75-.25 2.35-.85 2.6-2.6Z" /></svg>
+            </button>
+          </div>
+          <div class="natural-language-meta">
+            <span>文字输入 · 自动填入表单，不会录音</span>
+            <button type="button" @click="close">取消</button>
+          </div>
+        </form>
+      </div>
+    </Transition>
+  </div>
+</template>
+
+<style scoped>
+.natural-language-helper { flex: none; }
+.natural-language-launcher { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0; border: 0; background: transparent; color: var(--accent); cursor: pointer; }
+.natural-language-launcher:disabled { cursor: wait; }
+.natural-language-icon { display: grid; place-items: center; width: 46px; height: 46px; border: 1px solid var(--glass-border); border-radius: 13px; background: var(--glass-bg-strong); box-shadow: 0 7px 18px rgba(38, 52, 96, .14); backdrop-filter: blur(18px) saturate(145%); -webkit-backdrop-filter: blur(18px) saturate(145%); transition: transform .16s ease, background .16s ease; }
+.natural-language-launcher:active .natural-language-icon { transform: scale(.94); }
+.natural-language-launcher.busy .natural-language-icon { opacity: .65; animation: naturalLanguagePulse 1.1s ease-in-out infinite; }
+.natural-language-icon svg { width: 27px; height: 27px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+.natural-language-label { color: var(--color-muted); font-size: 9.5px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
+.natural-language-dock { position: fixed; right: max(16px, calc((100vw - 760px) / 2 + 16px)); bottom: calc(var(--nav-clearance) + 6px); left: max(16px, calc((100vw - 760px) / 2 + 16px)); z-index: 42; }
+.natural-language-bar { display: flex; flex-direction: column; gap: 5px; width: 100%; padding: 7px; border: 1px solid var(--glass-border); border-radius: 19px; background: linear-gradient(145deg, rgba(238, 244, 255, .98), rgba(246, 242, 255, .98) 52%, rgba(234, 248, 247, .98)); box-shadow: 0 13px 34px rgba(38, 52, 96, .2); }
+[data-theme="dark"] .natural-language-bar { background: linear-gradient(145deg, rgba(15, 23, 42, .98), rgba(21, 28, 50, .98) 52%, rgba(17, 33, 36, .98)); box-shadow: 0 13px 34px rgba(0, 0, 0, .4); }
+.natural-language-field { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.natural-language-field input { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--glass-border); border-radius: 13px; outline: 0; background: var(--field-bg); color: var(--color-ink); font-size: 13px; caret-color: var(--accent); appearance: none; -webkit-appearance: none; box-shadow: none; }
+.natural-language-field input:focus { border-color: rgba(79, 110, 247, .42); box-shadow: none; }
+.natural-language-field input::placeholder { color: var(--color-muted); opacity: .72; }
+.natural-language-recognize { display: grid; place-items: center; flex: 0 0 auto; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 13px; background: var(--accent); color: #fff; box-shadow: 0 6px 14px rgba(79, 110, 247, .24); cursor: pointer; transition: transform .16s ease, opacity .16s ease; }
+.natural-language-recognize:active { transform: scale(.94); }
+.natural-language-recognize:disabled { opacity: .42; cursor: not-allowed; box-shadow: none; }
+.natural-language-recognize svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+.natural-language-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; color: var(--color-muted); font-size: 9.5px; line-height: 1.35; }
+.natural-language-meta button { border: 0; padding: 1px 3px; background: transparent; color: var(--accent); font-size: 10px; cursor: pointer; }
+.natural-language-pop-enter-active, .natural-language-pop-leave-active { transition: opacity .17s ease, transform .19s ease; }
+.natural-language-pop-enter-from, .natural-language-pop-leave-to { opacity: 0; transform: translateY(10px) scale(.985); }
+@keyframes naturalLanguagePulse { 0%, 100% { opacity: .55; transform: scale(.97); } 50% { opacity: .9; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .natural-language-launcher, .natural-language-icon, .natural-language-recognize, .natural-language-pop-enter-active, .natural-language-pop-leave-active { transition: none; }
+  .natural-language-launcher.busy .natural-language-icon { animation: none; }
+}
+</style>

@@ -47,7 +47,7 @@ export class MemoVoiceExtractionService {
 
   async extract(transcript: string): Promise<VoiceMemoDraft> {
     const clean = transcript.trim();
-    if (!clean) throw new Error('没有识别到语音内容。');
+    if (!clean) throw new Error('没有识别到可整理的内容。');
 
     await this.agents.ensureBuiltinAgents();
     const agents = await this.agents.list();
@@ -76,19 +76,19 @@ export class MemoVoiceExtractionService {
     };
 
     if (!model) {
-      fallback.warning = '尚未配置可用对话模型，已将语音转写填入标题和正文，可手动调整。';
+      fallback.warning = '尚未配置可用对话模型，已将输入内容填入标题和正文，可手动调整。';
       return fallback;
     }
     const apiKey = await getSecret(`model_api_key:${model.id}`);
     if (!apiKey) {
-      fallback.warning = '当前对话模型尚未配置 API Key，已将语音转写填入标题和正文，可手动调整。';
+      fallback.warning = '当前对话模型尚未配置 API Key，已将输入内容填入标题和正文，可手动调整。';
       return fallback;
     }
 
     try {
       const categories = await this.categories.listEnabled();
       const effectivePrompt = general ? await this.prompts.getEffective(general.id) : null;
-      // 与聊天共用同一套备忘录智能体协议；上传的只有系统识别后的文字，没有音频。
+      // 与聊天共用同一套备忘录智能体协议；这里只接收用户输入或语音转写后的文字。
       const systemPrompt = buildAssistantSystemPrompt({
         editablePrompt: effectivePrompt?.content || null,
         now: Date.now(),
@@ -154,7 +154,7 @@ export class MemoVoiceExtractionService {
         warning,
       };
     } catch (error) {
-      fallback.warning = `智能体整理失败（${error instanceof Error ? error.message : '未知错误'}），已将语音转写填入标题和正文。`;
+      fallback.warning = `智能体整理失败（${error instanceof Error ? error.message : '未知错误'}），已将输入内容填入标题和正文。`;
       return fallback;
     }
   }

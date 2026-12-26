@@ -63,7 +63,8 @@ const localError = computed(() => (store.error && !runtimeWarning.value ? store.
 const aiAvailable = computed(() => storeReady.value && !configurationWarning.value);
 const speechAvailable = computed(() => storeReady.value && store.speechAvailable);
 const speechWarning = computed(() => (storeReady.value ? store.speechWarning : null));
-const canSend = computed(() => inputMode.value === 'keyboard' && draft.value.trim().length > 0 && !store.streaming && voicePhase.value === 'idle');
+const usesVoiceInput = computed(() => speechAvailable.value && inputMode.value === 'voice');
+const canSend = computed(() => !usesVoiceInput.value && draft.value.trim().length > 0 && !store.streaming && voicePhase.value === 'idle');
 const voiceButtonLabel = computed(() => {
   if (voicePhase.value === 'starting') return '正在准备录音…';
   if (voicePhase.value === 'recording') return '正在录音 · 点按结束';
@@ -146,6 +147,7 @@ function clearAutoStopTimer() {
 
 function toggleInputMode() {
   if (store.streaming || voicePhase.value !== 'idle') return;
+  if (inputMode.value === 'keyboard' && !speechAvailable.value) return;
   speechError.value = '';
   inputMode.value = inputMode.value === 'voice' ? 'keyboard' : 'voice';
 }
@@ -383,17 +385,17 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="wechat-composer">
-      <button type="button" class="mode-toggle" :disabled="store.streaming || voicePhase !== 'idle'" :aria-label="inputMode === 'voice' ? '切换键盘' : '切换语音'" @click="toggleInputMode">
+      <button v-if="speechAvailable" type="button" class="mode-toggle" :disabled="store.streaming || voicePhase !== 'idle'" :aria-label="inputMode === 'voice' ? '切换键盘' : '切换语音'" @click="toggleInputMode">
         <svg v-if="inputMode === 'voice'" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="6" width="17" height="12" rx="2.5" /><path d="M7 10h.01M11 10h.01M15 10h.01M7.5 14h9" /></svg>
         <svg v-else viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7" /></svg>
       </button>
       <div class="input-area">
-        <button v-if="inputMode === 'voice'" type="button" class="voice-pad" :class="{ listening: voicePhase === 'recording', preparing: voicePhase === 'starting' || voicePhase === 'transcribing' }" :disabled="store.streaming || !speechAvailable || (voicePhase !== 'idle' && voicePhase !== 'recording')" :aria-pressed="voicePhase === 'recording' || voicePhase === 'starting'" @click="toggleVoice">
+        <button v-if="usesVoiceInput" type="button" class="voice-pad" :class="{ listening: voicePhase === 'recording', preparing: voicePhase === 'starting' || voicePhase === 'transcribing' }" :disabled="store.streaming || !speechAvailable || (voicePhase !== 'idle' && voicePhase !== 'recording')" :aria-pressed="voicePhase === 'recording' || voicePhase === 'starting'" @click="toggleVoice">
           {{ voiceButtonLabel }}
         </button>
         <textarea v-else v-model="draft" rows="1" :placeholder="aiAvailable ? '输入消息…' : '可先输入并留存消息；配置对话模型后由智能体处理'" @keydown="onKeydown"></textarea>
-        <div v-if="inputMode === 'voice' && speechWarning" class="speech-warning" role="alert">{{ speechWarning }}</div>
-        <div v-else-if="inputMode === 'voice' && speechHint && voicePhase === 'idle' && !speechError" class="speech-hint">{{ speechHint }}</div>
+        <div v-if="speechWarning" class="speech-warning" role="alert">{{ speechWarning }}</div>
+        <div v-else-if="usesVoiceInput && speechHint && voicePhase === 'idle' && !speechError" class="speech-hint">{{ speechHint }}</div>
         <div v-if="speechError" class="speech-error">{{ speechError }}</div>
       </div>
       <button type="button" class="send-button" :disabled="!store.streaming && !canSend" @click="store.streaming ? store.stop() : send()">
@@ -742,13 +744,19 @@ onBeforeUnmount(() => {
   border-radius: 14px;
   outline: 0;
   background: var(--field-bg);
+  background-image: none;
   color: var(--color-ink);
   font: inherit;
   line-height: 1.45;
   resize: none;
-  transition: border-color .16s ease, box-shadow .16s ease;
+  box-shadow: none;
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color .16s ease;
 }
-.input-area textarea:focus { border-color: rgba(79, 110, 247, .34); box-shadow: 0 0 0 3px rgba(79, 110, 247, .09); }
+.input-area textarea:focus,
+.input-area textarea:focus-visible { border-color: rgba(79, 110, 247, .4); outline: 0 !important; box-shadow: none !important; }
 .input-area textarea:disabled { opacity: .68; cursor: not-allowed; }
 .speech-hint { margin-top: 4px; padding: 0 3px; color: var(--color-muted); font-size: 9.5px; line-height: 1.4; }
 .speech-warning { margin-top: 5px; padding: 0 3px; color: var(--danger-ink); font-size: 10.5px; font-weight: 550; line-height: 1.5; }

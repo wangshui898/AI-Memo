@@ -66,7 +66,10 @@ describe('purpose-aware models and cloud speech input', () => {
   });
 
   it('reports missing speech configuration and validates configurable duration and language', async () => {
-    expect(await services.speechInput.availability()).toMatchObject({ available: false, modelId: null, maxDurationSeconds: 60 });
+    const missingModel = await services.speechInput.availability();
+    expect(missingModel).toMatchObject({ available: false, modelId: null, maxDurationSeconds: 60 });
+    expect(missingModel.reason).toContain('全局禁用');
+    expect(missingModel.reason).toContain('仅可使用键盘输入');
     await expect(services.speechInput.saveSettings({ maxDurationSeconds: 45 as never })).rejects.toThrow('30、60 或 120');
     const saved = await services.speechInput.saveSettings({ language: 'en', maxDurationSeconds: 120 });
     expect(saved).toEqual({ language: 'en', maxDurationSeconds: 120 });
@@ -76,6 +79,8 @@ describe('purpose-aware models and cloud speech input', () => {
     const noKey = await services.speechInput.availability();
     expect(noKey.available).toBe(false);
     expect(noKey.reason).toContain('API Key');
+    expect(noKey.reason).toContain('全局禁用');
+    expect(noKey.reason).toContain('仅可使用键盘输入');
   });
 
   it('posts a temporary WAV as multipart to the configured speech model and returns only text', async () => {

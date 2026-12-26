@@ -4,7 +4,7 @@
 > 基准：V4.3《AI 智能备忘录 APP — 产品需求与技术实施方案》
 > 说明：本表记录需求到实现位置的映射；实际构建、真机与真实账号验收状态以 [项目状态](PROJECT_STATUS.md) 为准。
 
-本表把 V4.3 的 P0/P1/P2 能力与当前实现逐项对应。代码开发已完成，并已按用户后续要求加入便签、统计、回收站、语音新建、三套新 APP 图标、语音气泡拖动修复与 NaviX 风格视觉优化；剩余工作为 GitHub Actions 构建和用户手动验收。
+本表把 V4.3 的 P0/P1/P2 能力与当前实现逐项对应。代码开发已完成，并已按用户后续要求加入便签、统计、回收站、备忘录手动表单精简、纯文字自然语言填表、三套新 APP 图标与 NaviX 风格视觉优化；剩余工作为 GitHub Actions 构建和用户手动验收。
 
 技术工具链按用户 2026-12-26 的最新指示整体升级，覆盖 V4.3 原文中的 Node 20 / JDK 21 / SDK 35 立项数值：当前为 Node.js 24 LTS、npm 12.2.3、JDK 25、Android SDK 37、Gradle 9.8.2、AGP 9.4.1、Capacitor 9.2.1、Vite 8.4.6、Vue Router 5.7.7、Pinia 4.1.1、TypeScript 6.0.3 与 Vitest 5.1.2。
 
@@ -18,9 +18,10 @@
 | 3 页面导航 | 四入口底部导航；备忘录 / AI 助手 / 闹钟 / 便签，头像进入设置；APP 图标设置位于统计前/倒数第三，列表行直接显示当前真实图标缩略图 | `BottomNav.vue`、`TopBar.vue`、`SettingsView.vue`、`AppIconPanel.vue`、`appIcons.ts`、`NotesView.vue` | 已按用户新版改版实现，真机桌面切换待复验 |
 | 3 / 6 体验细节 | 备忘录时间每秒响应：2小时内深红呼吸、到点60秒红色常驻、满60秒自动已过期并刷新列表/统计；底部导航完全不透明主题渐变；其余搜索38px/图标统一、不透明渐层、状态栏等保持 | `memoTimeState.ts`、`MemoCard.vue`、`MemoHomeView.vue`、`memo.ts`、`memoService.ts`、`BottomNav.vue`、`styles/main.css` | 状态机/边界测试通过；真机动态视觉与底部透字待复验 |
 | 3 / 6 助手页布局与状态 | 环形历史图标位于38px搜索栏前；移除页内标题；原位置为30px高迷你具体模型入口（品牌图标20px），248×190px下拉含22px刷新按钮；选择持久化到唯一智能体；无模型/缺Key/运行时失败红字提示仍可手记 | `TopBar.vue`、`AssistantView.vue`、`assistant.ts`、`assistantAvailability.ts`、`ModelBrandIcon.vue` | 已实现并通过模型切换/提示测试，迷你尺寸与真机视觉待确认 |
-| 3 / 6 语音输入 | 语音识别不新增第二个智能体，配置在“模型配置 → 语音识别模型”。点按开始/结束录音，原生 `AudioRecord` 只在内存生成临时 WAV；云端 `/audio/transcriptions` 返回文字后释放音频。AI 助手直接将识别文字作为普通用户消息显示并先写 SQLite，再交给备忘录智能体；对话失败仍保留用户原话。新建页先显示“你说：…”，复用同一 JSON 协议回填可编辑表单且不自动保存，保存后才写会话历史。气泡位置/拖动/点按逻辑保持 | `AudioRecorderPlugin.java`、`audioRecorderBridge.ts`、`speechInputService.ts`、`modelPresets.ts`、`VoiceMemoBubble.vue`、`memoVoiceService.ts`、`voiceBubble.ts`、`assistant.ts`、`AssistantView.vue`、`MemoEditorView.vue` | FormData/鉴权/错误/持久化/气泡几何测试通过；Java 编译、麦克风权限与真实云端转写待 Runner/真机/账号验收 |
+| 3 / 6 语音输入与输入方式门控 | 语音识别不新增第二个智能体，配置在“模型配置 → 语音识别模型”。仅模型启用且 Key 可用时 AI 助手才显示键盘/语音切换和录音控件；未配置或无 Key 时红字说明语音识别全局禁用、仅可使用键盘，`usesVoiceInput` 强制回退 textarea，不能进入语音模式。点按开始/结束录音，原生 `AudioRecord` 只在内存生成临时 WAV；云端转写返回文字后释放音频并先写 SQLite 再交给备忘录智能体。AI 输入框清除 WebView 原生外观、焦点轮廓和阴影，仅保留圆角边框色变化 | `AudioRecorderPlugin.java`、`audioRecorderBridge.ts`、`speechInputService.ts`、`modelPresets.ts`、`assistant.ts`、`AssistantView.vue` | FormData/鉴权/错误/可用性原因/持久化测试通过；全局门控模板与无方框影样式经类型检查和构建；Java 编译、麦克风权限与真实云端转写待 Runner/真机/账号验收 |
+| 3 / 6 备忘录自然语言快捷填表 | 手动新增页不再使用录音图标/语音气泡；标题右侧显示方形微信式双气泡图标并标注“识别自然语言”。点击后底部弹出单行横向输入条，尾部是 AI 星芒识别按钮，只接收输入法文字，不录音。识别结果直接填入标题、三行内容、分类、优先级、时间、重复与提醒，随后自动滚动到底部“取消 / 保存”；保存后才写输入文字与整理摘要历史。手动表单不再显示备注，旧备注值兼容保留 | `NaturalLanguageMemoPrompt.vue`、`MemoEditorView.vue`、`memoVoiceService.ts`、`tests/voice.spec.ts` | 类型检查/生产构建通过；自动填表复用现有智能体提取与回填测试；弹层位置、滚动落点与一屏效果待用户真机确认 |
 | 4 备忘录与分类 | 统计、分类筛选、搜索、列表、详情、CRUD；未分类卡片下拉选分类；分类管理紧凑设置行与弹窗：名称左侧显示当前图标，点击弹出 72 个工作/学习/生活 6 列大 Emoji，首项默认文件夹，点选回填，无图标/颜色横栏；文字完成/重启、闹钟喇叭；长按排序修复 | `memoService.ts`、`categoryService.ts`、`CategoryManager.vue`、`category-manager.css`、`MemoCard.vue`、`MemoHomeView.vue`、`useLongPressReorder.ts` | 代码与构建通过；分类图标弹窗触控/滚动待真机确认 |
-| 4.2 编辑 | 标题必填、分类、日期、优先级、备注，按 id 定位只改明确字段 | `memoService.ts` | 已实现 |
+| 4.2 新建与编辑 | 标题必填、简短三行内容、分类、日期、优先级；手动表单不显示备注但保留旧字段，按 id 定位只改明确字段。新增与编辑底部均为“取消 / 保存”，移除滑动保存和新增页语音气泡，压缩间距让内容尽量一屏显示 | `memoService.ts`、`MemoEditorView.vue`、`NaturalLanguageMemoPrompt.vue` | 已实现并通过类型检查/构建；一屏高度和真机软键盘避让由用户复验 |
 | 4.3 TimeParser | 模型禁止返回最终时间戳；APP 按固定 `now` 与本地时区换算，缺日期/时间、时间模糊或过去时追问，补齐后才写入 | `timeParser.ts`、`assistantProtocol.ts`、`chatService.ts`、`tests/assistant.spec.ts` | 已实现，按新协议验证 |
 | 5 智能分类 | 三路加权、阈值可配、三按钮确认、持久化倒计时 | `classificationService.ts`、`ClassificationCard.vue` | 已实现；Q-003、Q-004 已解决 |
 | 6 助手与对话 | 单一助手、单次非流式参数理解、固定 JSON 协议、缺参追问、取消时参考真实标题做语义匹配、时段收敛、多候选单选/全部取消、APP 真实结果回复 | `assistantProtocol.ts`、`chatService.ts`、`assistantOperationService.ts`、`AssistantView.vue` | 已按用户最新指示重构并优化取消语义 |
@@ -33,14 +34,14 @@
 | 10 数据库 | 12 张核心表及便签/统计/助手账本/闹钟真实触发历史/模型用途扩展，外键/唯一约束、版本化迁移 v1-v11 | `migrations.ts` | 已实现；v9 操作字段、v10 `reminder_fires`、v11 `ai_models.purpose` 与旧行默认 `chat` 均有迁移测试 |
 | 11 备份/WebDAV | JSON 备份、版本与完整性校验、PBKDF2+AES-256-GCM 加密恢复、WebDAV 基础与冲突比较 | `backupService.ts`、`webdavService.ts` | 已实现，真实账号联调由用户完成 |
 | 12 CI/CD | Node24 / npm12 / JDK25 / SDK37，Gradle 9.8.2 / AGP 9.4.1 / Capacitor 9.2.1；Actions 升级到 Node24 兼容稳定版，Release 固定签名 | `.github/workflows/android-build.yml`、`.github/workflows/generate-keystore.yml`、`android/`、`package.json` | 已完成升级，前端检查通过；Android Runner 结果由用户确认 |
-| 13 验收 | 实时备忘录时间/宽限分钟、不透明底栏、原生全屏闹钟与权限、便签/分类、模型用途与云端语音、用户消息先持久化、提示词、闹钟配置等 | `tests/` | 类型检查、15 个文件 73 个用例、Vite8 构建与 Capacitor 同步通过；Java 录音/全屏响铃、真实厂商接口/权限与真机结果由用户确认 |
+| 13 验收 | 实时备忘录时间/宽限分钟、不透明底栏、原生全屏闹钟与权限、便签/分类、模型用途与云端语音全局门控、自然语言新增表单、用户消息先持久化、AI 输入框无原生方框影、提示词、闹钟配置等 | `tests/` | 类型检查、15 个文件 73 个用例、Vite8 构建与 Capacitor 同步通过；新增表单/输入框/门控真机观感、Java 录音/全屏响铃、真实厂商接口/权限由用户确认 |
 
 ## 校验结论
 
 功能、视觉与单助手受控闭环代码已完成并通过本地自动化验证。尚未由当前开发会话完成的验证：
 
 - GitHub Actions 对最新模型用途/云端语音/原生 `AudioRecorderPlugin` 的 npm12 安装、类型检查、73 个测试、Vite8 Web 构建和 Gradle9/AGP9 签名 Release 构建结果。
-- 用户手动真机验收：通知、精确闹钟、开机恢复、麦克风授权与内存 WAV 录音、各家语音识别模型 API Key 与真实转写、对话模型失败时用户原话保留、三套 APP 图标显示与切换/升级迁移、语音气泡触屏拖动与点按结束、AI 助手模型切换/红字提示/品牌图标显示、签名升级安装。
+- 用户手动真机验收：通知、精确闹钟、开机恢复、未配语音模型时 AI 助手只有键盘、配好后语音/键盘切换、麦克风授权与内存 WAV 录音、各家语音识别模型 API Key 与真实转写、AI 输入框无系统方框影、备忘录新增三行内容/无备注/底部按钮、自然语言输入条/自动填表/滚动到保存位置、对话模型失败时用户原话保留、三套 APP 图标显示与切换/升级迁移、签名升级安装。
 - 用户使用真实 OpenAI 兼容模型验证“记得买牛奶进便签、有时间进备忘录、缺时间追问、取消饭局直接软删除、多候选选择、重复请求不重复写入”等实际对话；WebDAV 仍需真实账号联调。
 
 上述验收由用户执行，不因文档更新而视为已通过。

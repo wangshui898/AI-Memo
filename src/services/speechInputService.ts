@@ -128,7 +128,7 @@ export class SpeechInputService {
       return {
         ...base,
         available: false,
-        reason: '尚未配置语音识别模型，语音输入暂不可用。请在 设置 → 模型配置 → 语音识别模型 中添加并启用。',
+        reason: '尚未配置语音识别模型，语音识别已在全局禁用，当前仅可使用键盘输入。请在 设置 → 模型配置 → 语音识别模型 中添加并启用。',
         maxDurationSeconds: settings.maxDurationSeconds,
       };
     }
@@ -141,7 +141,7 @@ export class SpeechInputService {
         ...base,
         available: false,
         supportsLanguage,
-        reason: `语音识别模型「${model.name}」尚未配置 API Key，语音输入暂不可用。请在模型配置中补全密钥。`,
+        reason: `语音识别模型「${model.name}」尚未配置 API Key，语音识别已在全局禁用，当前仅可使用键盘输入。请在模型配置中补全密钥。`,
         maxDurationSeconds,
       };
     }
