@@ -140,4 +140,19 @@ describe('history cleanup', () => {
     await services.category.remove(life.id, { mode: 'uncategorize' });
     expect((await services.quickNotes.findById(active.id))?.categoryId).toBeNull();
   });
+
+  it('permanently deletes only explicitly selected soft-deleted quick notes', async () => {
+    const active = await services.quickNotes.create('仍在使用', '不能被批量永久删除');
+    const purgeTarget = await services.quickNotes.create('待永久删除', '已删除且被选中');
+    const keepDeleted = await services.quickNotes.create('继续保留在已删除', '未选中');
+    await services.quickNotes.remove(purgeTarget.id);
+    await services.quickNotes.remove(keepDeleted.id);
+
+    expect(await services.quickNotes.purgeDeleted([active.id, purgeTarget.id, 'missing-note'])).toBe(1);
+    expect(await services.quickNotes.findById(purgeTarget.id)).toBeNull();
+    expect((await services.quickNotes.findById(active.id))?.deletedAt).toBeNull();
+    expect((await services.quickNotes.findById(keepDeleted.id))?.deletedAt).not.toBeNull();
+    expect((await services.quickNotes.listDeleted()).map((note) => note.id)).toEqual([keepDeleted.id]);
+    expect(await services.quickNotes.purgeDeleted([])).toBe(0);
+  });
 });

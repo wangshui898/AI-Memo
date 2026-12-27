@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import HistoryClearButton from '@/components/HistoryClearButton.vue';
 import HistoryDeleteButton from '@/components/HistoryDeleteButton.vue';
 import GlassOptionPicker from '@/components/GlassOptionPicker.vue';
 import TopBar from '@/components/TopBar.vue';
@@ -32,6 +31,9 @@ const error = ref('');
 const completedClearing = ref(false);
 const recordsError = ref('');
 const recordBusyId = ref<string | null>(null);
+const batchMode = ref(false);
+const selectedDeletedIds = ref<string[]>([]);
+const batchBusy = ref(false);
 const copyNotice = ref('');
 const copyCandidate = ref<QuickNote | null>(null);
 let copyNoticeTimer: number | null = null;
@@ -59,6 +61,14 @@ function matchesRecordFilter(note: QuickNote): boolean {
 const visibleCompleted = computed(() => completedNotes.value.filter(matchesRecordFilter));
 const visibleDeleted = computed(() => deletedNotes.value.filter(matchesRecordFilter));
 const recordCount = computed(() => visibleCompleted.value.length + visibleDeleted.value.length);
+const allDeletedSelected = computed(() => visibleDeleted.value.length > 0 && visibleDeleted.value.every((note) => selectedDeletedIds.value.includes(note.id)));
+
+watch([recordCategoryFilter, search], () => {
+  if (batchMode.value) exitBatchDeleteMode();
+});
+watch(() => deletedNotes.value.map((note) => note.id), (ids) => {
+  if (batchMode.value) selectedDeletedIds.value = selectedDeletedIds.value.filter((id) => ids.includes(id));
+});
 
 function categoryFor(note: QuickNote): Category | null {
   return note.categoryId ? categoryMap.value.get(note.categoryId) ?? null : null;
@@ -88,9 +98,19 @@ async function load() {
 }
 
 async function toggleRecordsView() {
-  recordsOpen.value = !recordsOpen.value;
+  if (recordsOpen.value) {
+    closeRecords();
+    return;
+  }
+  recordsOpen.value = true;
   recordsError.value = '';
-  if (recordsOpen.value) await load();
+  await load();
+}
+
+function closeRecords() {
+  if (batchBusy.value) return;
+  exitBatchDeleteMode();
+  recordsOpen.value = false;
 }
 
 async function addNote() {
@@ -210,7 +230,7 @@ async function restoreDeletedNote(note: QuickNote) {
 }
 
 async function clearCompletedNotes() {
-  if (completedClearing.value || loading.value || completedNotes.value.length === 0) return;
+  if (batchMode.value || completedClearing.value || loading.value || completedNotes.value.length === 0) return;
   recordsError.value = '';
   if (!(await ui.confirm({
     title: '清空已完成便签',
@@ -229,11 +249,60 @@ async function clearCompletedNotes() {
   }
 }
 
+function enterBatchDeleteMode() {
+  if (batchBusy.value || completedClearing.value || visibleDeleted.value.length === 0) return;
+  recordsError.value = '';
+  selectedDeletedIds.value = [];
+  batchMode.value = true;
+}
+
+function exitBatchDeleteMode() {
+  if (batchBusy.value) return;
+  batchMode.value = false;
+  selectedDeletedIds.value = [];
+}
+
+function toggleDeletedSelection(note: QuickNote) {
+  if (!batchMode.value || batchBusy.value) return;
+  selectedDeletedIds.value = selectedDeletedIds.value.includes(note.id)
+    ? selectedDeletedIds.value.filter((id) => id !== note.id)
+    : [...selectedDeletedIds.value, note.id];
+}
+
+function toggleSelectAllDeleted() {
+  if (!batchMode.value || batchBusy.value) return;
+  selectedDeletedIds.value = allDeletedSelected.value ? [] : visibleDeleted.value.map((note) => note.id);
+}
+
+async function purgeSelectedDeleted() {
+  const ids = [...selectedDeletedIds.value];
+  if (!batchMode.value || batchBusy.value || ids.length === 0) return;
+  recordsError.value = '';
+  if (!(await ui.confirm({
+    title: '批量删除便签',
+    message: `将永久删除选中的 ${ids.length} 条已删除便签，删除后无法恢复。`,
+    confirmText: '永久删除',
+    danger: true,
+  }))) return;
+  batchBusy.value = true;
+  try {
+    await getServiceRegistry().quickNotes.purgeDeleted(ids);
+    batchBusy.value = false;
+    exitBatchDeleteMode();
+    await load();
+  } catch (cause) {
+    recordsError.value = cause instanceof Error ? cause.message : '批量删除便签失败。';
+  } finally {
+    batchBusy.value = false;
+  }
+}
+
 let disposeBack: (() => void) | null = null;
 onMounted(() => {
   disposeBack = setBackHandler(() => {
     if (copyCandidate.value) { copyCandidate.value = null; return true; }
     if (showForm.value) { showForm.value = false; return true; }
+    if (batchMode.value) { exitBatchDeleteMode(); return true; }
     if (recordsOpen.value) { recordsOpen.value = false; return true; }
     return false;
   });
@@ -296,25 +365,28 @@ onBeforeUnmount(() => {
       </div>
     </Transition>
 
-    <div v-if="recordsOpen" class="records-dismiss" @pointerdown.stop="recordsOpen = false"></div>
+    <div v-if="recordsOpen" class="records-dismiss" @pointerdown.stop="closeRecords"></div>
     <Transition name="records-pop">
       <aside v-if="recordsOpen" class="records-drawer" aria-label="便签记录">
         <div class="records-head">
           <div><strong>便签记录</strong><span>{{ recordCount }}</span></div>
-          <button type="button" aria-label="关闭便签记录" @click="recordsOpen = false">×</button>
+          <button type="button" aria-label="关闭便签记录" @click="closeRecords">×</button>
         </div>
         <div class="record-categories" role="tablist" aria-label="按分类筛选便签记录">
-          <button type="button" class="record-category-pill" :class="{ active: recordCategoryFilter === 'all' }" @click="recordCategoryFilter = 'all'">全部</button>
-          <button v-for="category in categories" :key="category.id" type="button" class="record-category-pill" :class="{ active: recordCategoryFilter === category.id }" @click="recordCategoryFilter = category.id"><span>{{ category.icon }}</span>{{ category.name }}</button>
-          <button type="button" class="record-category-pill" :class="{ active: recordCategoryFilter === 'uncategorized' }" @click="recordCategoryFilter = 'uncategorized'">未分类</button>
+          <button type="button" class="record-category-pill" :class="{ active: recordCategoryFilter === 'all' }" :disabled="batchBusy" @click="recordCategoryFilter = 'all'">全部</button>
+          <button v-for="category in categories" :key="category.id" type="button" class="record-category-pill" :class="{ active: recordCategoryFilter === category.id }" :disabled="batchBusy" @click="recordCategoryFilter = category.id"><span>{{ category.icon }}</span>{{ category.name }}</button>
+          <button type="button" class="record-category-pill" :class="{ active: recordCategoryFilter === 'uncategorized' }" :disabled="batchBusy" @click="recordCategoryFilter = 'uncategorized'">未分类</button>
         </div>
         <div v-if="recordsError" class="records-error">{{ recordsError }}</div>
         <div class="records-list">
           <div v-if="loading" class="records-empty">正在加载…</div>
           <div v-else-if="recordCount === 0" class="records-empty">{{ completedNotes.length + deletedNotes.length === 0 ? '还没有已完成或已删除的便签' : '当前筛选下没有匹配的便签记录' }}</div>
           <template v-else>
-            <section v-if="visibleCompleted.length" class="record-group">
-              <header class="record-group-head completed"><span aria-hidden="true"></span><strong>已完成</strong><small>{{ visibleCompleted.length }}</small></header>
+            <section v-if="!batchMode && visibleCompleted.length" class="record-group">
+              <header class="record-group-head completed">
+                <span class="group-dot" aria-hidden="true"></span><strong>已完成</strong><small>{{ visibleCompleted.length }}</small>
+                <button type="button" class="record-head-action clear" :disabled="loading || completedClearing || recordBusyId !== null || completedNotes.length === 0" @click="clearCompletedNotes">{{ completedClearing ? '清空中…' : '清空已完成' }}</button>
+              </header>
               <div v-for="note in visibleCompleted" :key="note.id" class="history-note" role="button" tabindex="0" @click="openDetail(note)" @keydown.enter.self="openDetail(note)">
                 <span class="history-note-icon completed" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3.8h8.8L19 7.8v12.4H6z" /><path d="M14.8 3.8v4h4.2M9 11.2h7M9 14.6h5" /></svg></span>
                 <span class="history-copy"><strong>{{ note.title }}</strong><small>{{ recordDetail(note, 'completed') }}</small></span>
@@ -325,21 +397,35 @@ onBeforeUnmount(() => {
               </div>
             </section>
             <section v-if="visibleDeleted.length" class="record-group">
-              <header class="record-group-head deleted"><span aria-hidden="true"></span><strong>已删除</strong><small>{{ visibleDeleted.length }}</small></header>
-              <div v-for="note in visibleDeleted" :key="note.id" class="history-note deleted">
-                <span class="history-note-icon deleted" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 10.5v6M14 10.5v6" /></svg></span>
+              <header class="record-group-head deleted">
+                <span class="group-dot" aria-hidden="true"></span><strong>已删除</strong><small>{{ visibleDeleted.length }}</small>
+                <button v-if="!batchMode" type="button" class="record-head-action" :disabled="loading || completedClearing || recordBusyId !== null || batchBusy" @click="enterBatchDeleteMode">批量操作</button>
+                <span v-else class="record-head-actions">
+                  <button type="button" class="record-head-action" :disabled="batchBusy" @click="toggleSelectAllDeleted">{{ allDeletedSelected ? '取消全选' : '全选' }}</button>
+                  <button type="button" class="record-head-action danger" :disabled="batchBusy || selectedDeletedIds.length === 0" @click="purgeSelectedDeleted">{{ batchBusy ? '处理中…' : `删除（${selectedDeletedIds.length}）` }}</button>
+                  <button type="button" class="record-head-action" :disabled="batchBusy" @click="exitBatchDeleteMode">完成</button>
+                </span>
+              </header>
+              <div
+                v-for="note in visibleDeleted"
+                :key="note.id"
+                class="history-note deleted"
+                :class="{ selectable: batchMode, selected: batchMode && selectedDeletedIds.includes(note.id) }"
+                :role="batchMode ? 'checkbox' : undefined"
+                :aria-checked="batchMode ? selectedDeletedIds.includes(note.id) : undefined"
+                :tabindex="batchMode ? 0 : undefined"
+                @click="batchMode && toggleDeletedSelection(note)"
+                @keydown.space.self.prevent="toggleDeletedSelection(note)"
+                @keydown.enter.self.prevent="toggleDeletedSelection(note)"
+              >
+                <span v-if="batchMode" class="history-select-check" :class="{ active: selectedDeletedIds.includes(note.id) }" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 7" /></svg></span>
+                <span v-else class="history-note-icon deleted" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 10.5v6M14 10.5v6" /></svg></span>
                 <span class="history-copy"><strong>{{ note.title }}</strong><small>{{ recordDetail(note, 'deleted') }}</small></span>
-                <button type="button" class="record-action restore" :disabled="recordBusyId !== null" @click="restoreDeletedNote(note)">{{ recordBusyId === note.id ? '处理中' : '恢复' }}</button>
+                <button v-if="!batchMode" type="button" class="record-action restore" :disabled="recordBusyId !== null" @click.stop="restoreDeletedNote(note)">{{ recordBusyId === note.id ? '处理中' : '恢复' }}</button>
               </div>
             </section>
           </template>
         </div>
-        <HistoryClearButton
-          :busy="completedClearing"
-          :disabled="loading || completedClearing || recordBusyId !== null || completedNotes.length === 0"
-          label="清空已完成"
-          @clear="clearCompletedNotes"
-        />
       </aside>
     </Transition>
 
@@ -410,7 +496,7 @@ onBeforeUnmount(() => {
 .copy-toast-enter-active, .copy-toast-leave-active { transition: opacity .16s ease, transform .16s ease; }
 .copy-toast-enter-from, .copy-toast-leave-to { opacity: 0; transform: translateY(6px) scale(.96); }
 .records-dismiss { position: fixed; inset: 0; z-index: 54; background: transparent; }
-.records-drawer { position: fixed; top: calc(var(--safe-top) + 12px); bottom: var(--nav-clearance); left: max(16px, calc((100vw - 760px) / 2 + 16px)); z-index: 55; display: flex; flex-direction: column; width: min(86vw, 348px); overflow: hidden; border: 1px solid var(--glass-border); border-radius: 0 20px 20px 0; background: linear-gradient(145deg, rgba(238, 244, 255, .97), rgba(246, 242, 255, .97) 52%, rgba(234, 248, 247, .97)); box-shadow: 12px 0 34px rgba(38, 52, 96, .18); backdrop-filter: blur(26px) saturate(140%); -webkit-backdrop-filter: blur(26px) saturate(140%); }
+.records-drawer { position: fixed; top: calc(var(--safe-top) + 14px); bottom: var(--nav-clearance); left: max(16px, calc((100vw - 760px) / 2 + 16px)); z-index: 55; display: flex; flex-direction: column; width: min(76vw, 320px); overflow: hidden; border: 1px solid var(--glass-border); border-radius: 0 20px 20px 0; background: linear-gradient(145deg, rgba(238, 244, 255, .97), rgba(246, 242, 255, .97) 52%, rgba(234, 248, 247, .97)); box-shadow: 12px 0 34px rgba(38, 52, 96, .18); backdrop-filter: blur(26px) saturate(140%); -webkit-backdrop-filter: blur(26px) saturate(140%); }
 [data-theme="dark"] .records-drawer { background: linear-gradient(145deg, rgba(15, 23, 42, .97), rgba(21, 28, 50, .97) 52%, rgba(17, 33, 36, .97)); box-shadow: 12px 0 34px rgba(0, 0, 0, .38); }
 .records-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; min-height: 46px; padding: 7px 8px 6px 12px; border-bottom: 1px solid var(--separator); }
 .records-head > div { display: flex; align-items: baseline; gap: 6px; }
@@ -421,20 +507,34 @@ onBeforeUnmount(() => {
 .record-categories::-webkit-scrollbar { display: none; }
 .record-category-pill { display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto; height: 25px; padding: 0 9px; border: 1px solid var(--glass-border); border-radius: 999px; background: var(--control-bg); color: var(--color-muted); font: inherit; font-size: 10.5px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: transform .15s ease, color .15s ease, background .15s ease; }
 .record-category-pill:active { transform: scale(.95); }
+.record-category-pill:disabled { opacity: .45; cursor: wait; }
 .record-category-pill.active { border-color: rgba(79, 110, 247, .28); background: rgba(79, 110, 247, .15); color: var(--accent); }
 .records-error { flex: none; margin: 7px 7px 0; padding: 7px 9px; border-radius: 10px; background: var(--danger-surface); color: var(--danger); font-size: 11px; line-height: 1.45; }
 .records-list { display: flex; flex: 1; flex-direction: column; gap: 3px; min-height: 0; padding: 6px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .records-empty { padding: 34px 10px; color: var(--color-muted); font-size: 12px; text-align: center; }
 .record-group { display: flex; flex-direction: column; gap: 2px; margin-bottom: 4px; }
-.record-group-head { display: flex; align-items: center; gap: 6px; padding: 4px 7px 3px; color: var(--color-muted); }
-.record-group-head > span { width: 6px; height: 6px; border-radius: 50%; }
-.record-group-head.completed > span { background: #10a38a; }
-.record-group-head.deleted > span { background: var(--danger); }
+.record-group-head { display: flex; align-items: center; gap: 5px; min-height: 29px; padding: 4px 7px 3px; color: var(--color-muted); }
+.record-group-head > .group-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; }
+.record-group-head.completed > .group-dot { background: #10a38a; }
+.record-group-head.deleted > .group-dot { background: var(--danger); }
 .record-group-head strong { font-size: 11px; font-weight: 700; }
-.record-group-head small { margin-left: auto; font-size: 9.5px; }
+.record-group-head small { font-size: 9.5px; font-weight: 650; }
+.record-group-head > .record-head-action { margin-left: auto; }
+.record-head-actions { display: inline-flex; align-items: center; flex: none; gap: 3px; margin-left: auto; }
+.record-head-action { display: inline-flex; align-items: center; justify-content: center; flex: none; height: 23px; padding: 0 7px; border: 1px solid rgba(79, 110, 247, .22); border-radius: 999px; background: rgba(79, 110, 247, .1); color: var(--accent); font: inherit; font-size: 9.5px; font-weight: 650; line-height: 1; white-space: nowrap; cursor: pointer; transition: transform .15s ease, opacity .15s ease; }
+.record-head-action:active:not(:disabled) { transform: scale(.94); }
+.record-head-action:disabled { opacity: .4; cursor: wait; }
+.record-head-action.clear, .record-head-action.danger { border-color: rgba(217, 83, 79, .24); background: var(--danger-surface); color: var(--danger); }
 .history-note { display: flex; flex: none; align-items: center; gap: 7px; min-height: 43px; padding: 6px 7px; border-radius: 11px; }
 .history-note[role="button"] { cursor: pointer; transition: background .15s ease; }
 .history-note[role="button"]:active { background: rgba(79, 140, 255, .08); }
+.history-note.selectable { cursor: pointer; border: 1px solid transparent; transition: background .15s ease, border-color .15s ease, box-shadow .15s ease; }
+.history-note.selectable:active { background: rgba(79, 140, 255, .08); }
+.history-note.selected { border-color: rgba(79, 110, 247, .42); background: rgba(79, 110, 247, .11); box-shadow: 0 3px 10px rgba(79, 110, 247, .1); }
+.history-note:focus-visible { outline: 2px solid rgba(79, 110, 247, .55); outline-offset: -1px; }
+.history-select-check { display: grid; place-items: center; flex: none; width: 25px; height: 25px; border: 1px solid var(--glass-border); border-radius: 8px; background: var(--control-bg); color: transparent; transition: background .15s ease, border-color .15s ease, color .15s ease; }
+.history-select-check.active { border-color: var(--accent); background: var(--accent); color: #fff; }
+.history-select-check svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .history-note-icon { display: grid; place-items: center; flex: none; width: 25px; height: 25px; border-radius: 8px; }
 .history-note-icon.completed { background: rgba(16, 155, 128, .13); color: #0f9b82; }
 .history-note-icon.deleted { background: var(--danger-surface); color: var(--danger); }

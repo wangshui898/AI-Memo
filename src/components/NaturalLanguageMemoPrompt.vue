@@ -34,6 +34,9 @@ function close() {
 function submit() {
   const clean = text.value.trim();
   if (!clean || !canSubmit.value) return;
+  // 移动端先失焦会改变可视区域并吞掉随后的一次 click；提交时主动收起输入法，由 pointerdown 一次完成识别。
+  inputRef.value?.blur();
+  if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) document.activeElement.blur();
   open.value = false;
   text.value = '';
   emit('recognize', clean);
@@ -77,7 +80,7 @@ function submit() {
               placeholder="输入一句话，例如：明天下午三点开会"
               aria-label="输入需要识别的自然语言"
             />
-            <button type="submit" class="natural-language-recognize" :disabled="!canSubmit" aria-label="识别自然语言并填入表单">
+            <button type="submit" class="natural-language-recognize" :disabled="!canSubmit" aria-label="识别自然语言并填入表单" @pointerdown.prevent.stop="submit" @click.stop="submit">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5c.6 4.5 2 5.9 6.5 6.5-4.5.6-5.9 2-6.5 6.5-.6-4.5-2-5.9-6.5-6.5 4.5-.6 5.9-2 6.5-6.5Z" /><path d="M18.2 15.2c.25 1.75.85 2.35 2.6 2.6-1.75.25-2.35.85-2.6 2.6-.25-1.75-.85-2.35-2.6-2.6 1.75-.25 2.35-.85 2.6-2.6Z" /></svg>
             </button>
           </div>

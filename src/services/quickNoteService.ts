@@ -145,6 +145,17 @@ export class DefaultQuickNoteService {
     return (result.changes ?? 0) > 0 ? this.findById(id) : null;
   }
 
+  /** 只永久删除已经软删除的便签；普通或已完成但未删除的记录不会被批量清理命中。 */
+  async purgeDeleted(ids: string[]): Promise<number> {
+    const unique = [...new Set(ids.filter(Boolean))];
+    if (!unique.length) return 0;
+    const result = await this.driver.execute(
+      `DELETE FROM quick_notes WHERE deleted_at IS NOT NULL AND id IN (${unique.map(() => '?').join(', ')})`,
+      unique,
+    );
+    return result.changes ?? 0;
+  }
+
   /** 清空全部已完成便签；与单条删除一致走软删除，普通便签不受影响。 */
   async removeArchived(now = Date.now()): Promise<number> {
     const result = await this.driver.execute(
