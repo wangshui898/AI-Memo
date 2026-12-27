@@ -123,7 +123,7 @@ async function toggleAlarm(id: string) {
   finally { alarmBusyId.value = null; }
 }
 
-async function setCategory(id: string, categoryId: string) {
+async function setCategory(id: string, categoryId: string | null) {
   if (categoryBusyId.value) return;
   categoryBusyId.value = id;
   memoStore.error = null;

@@ -11,7 +11,7 @@ const emit = defineEmits<{
   (event: 'toggle-pin', id: string): void;
   (event: 'toggle-complete', id: string): void;
   (event: 'toggle-reminder', id: string): void;
-  (event: 'set-category', id: string, categoryId: string): void;
+  (event: 'set-category', id: string, categoryId: string | null): void;
   (event: 'delete', id: string): void;
   (event: 'restore', id: string): void;
   (event: 'select', id: string): void;
@@ -41,7 +41,7 @@ const reminderLeadText = computed(() => {
 });
 const categoryMenuOpen = ref(false);
 
-function chooseCategory(categoryId: string) {
+function chooseCategory(categoryId: string | null) {
   categoryMenuOpen.value = false;
   emit('set-category', props.memo.id, categoryId);
 }
@@ -121,24 +121,32 @@ const statusText = computed(() => {
 
     <div class="memo-footer" :class="{ passive: props.selectable || Boolean(memo.deletedAt) }">
       <div class="memo-footer-meta">
-        <span v-if="memo.categoryName" class="category-tag"><span :style="{ color: memo.categoryColor || undefined }">{{ memo.categoryIcon }}</span>{{ memo.categoryName }}</span>
-        <div v-else-if="!props.selectable" class="category-picker">
-          <button type="button" class="category-tag muted category-trigger" :disabled="props.categoryBusy" :aria-expanded="categoryMenuOpen" aria-haspopup="listbox" aria-label="选择备忘录分类" @pointerdown.stop @click.prevent.stop="categoryMenuOpen = !categoryMenuOpen">
-            <span>{{ props.categoryBusy ? '保存中…' : '未分类' }}</span>
+        <div v-if="!props.selectable" class="category-picker">
+          <button type="button" class="category-tag category-trigger" :class="{ muted: !memo.categoryName }" :disabled="props.categoryBusy" :aria-expanded="categoryMenuOpen" aria-haspopup="listbox" :aria-label="`选择备忘录分类，当前：${memo.categoryName ?? '未分类'}`" @pointerdown.stop @click.prevent.stop="categoryMenuOpen = !categoryMenuOpen">
+            <template v-if="props.categoryBusy"><span class="category-name">保存中…</span></template>
+            <template v-else-if="memo.categoryName"><span :style="{ color: memo.categoryColor || undefined }">{{ memo.categoryIcon }}</span><span class="category-name">{{ memo.categoryName }}</span></template>
+            <span v-else class="category-name">未分类</span>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
           </button>
           <div v-if="categoryMenuOpen" class="category-dismiss" @pointerdown.stop="categoryMenuOpen = false" @click.prevent.stop></div>
           <Transition name="category-pop">
             <div v-if="categoryMenuOpen" class="category-menu" role="listbox" aria-label="选择分类" @pointerdown.stop @click.stop>
               <strong>选择分类</strong>
-              <button v-for="category in props.categories" :key="category.id" type="button" class="category-option" role="option" @click.prevent.stop="chooseCategory(category.id)">
+              <button type="button" class="category-option" :class="{ active: !memo.categoryId }" role="option" :aria-selected="!memo.categoryId" @click.prevent.stop="chooseCategory(null)">
+                <span class="category-option-icon">📁</span>
+                <span class="category-option-name">未分类</span>
+                <svg v-if="!memo.categoryId" class="category-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10" /></svg>
+              </button>
+              <button v-for="category in props.categories" :key="category.id" type="button" class="category-option" :class="{ active: memo.categoryId === category.id }" role="option" :aria-selected="memo.categoryId === category.id" @click.prevent.stop="chooseCategory(category.id)">
                 <span class="category-option-icon" :style="{ color: category.color }">{{ category.icon }}</span>
-                <span>{{ category.name }}</span>
+                <span class="category-option-name">{{ category.name }}</span>
+                <svg v-if="memo.categoryId === category.id" class="category-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10" /></svg>
               </button>
               <span v-if="props.categories.length === 0" class="category-empty">暂无可用分类</span>
             </div>
           </Transition>
         </div>
+        <span v-else-if="memo.categoryName" class="category-tag"><span :style="{ color: memo.categoryColor || undefined }">{{ memo.categoryIcon }}</span>{{ memo.categoryName }}</span>
         <span v-else class="category-tag muted">未分类</span>
         <span v-if="memo.priority !== 'normal'" class="priority-text">{{ priorityLabel(memo.priority) }}</span>
       </div>
@@ -259,6 +267,7 @@ const statusText = computed(() => {
 .category-trigger { border: 1px solid rgba(79, 110, 247, .18); font: inherit; cursor: pointer; }
 .category-trigger:disabled { opacity: .58; cursor: wait; }
 .category-trigger svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s ease; }
+.category-trigger .category-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .category-trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
 .category-dismiss { position: fixed; inset: 0; z-index: 1; background: transparent; }
 .category-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 3; display: flex; flex-direction: column; gap: 2px; width: max-content; min-width: 148px; max-width: min(70vw, 240px); max-height: 188px; padding: 6px; overflow-y: auto; border: 1px solid var(--glass-border); border-radius: 14px; background: linear-gradient(145deg, #eef4ff 0%, #f6f2ff 52%, #eaf8f7 100%); box-shadow: 0 12px 28px rgba(38, 52, 96, .2); }
@@ -266,7 +275,10 @@ const statusText = computed(() => {
 .category-menu > strong { padding: 3px 6px 4px; color: var(--color-muted); font-size: 10px; font-weight: 600; }
 .category-option { display: flex; align-items: center; gap: 7px; min-height: 32px; padding: 5px 7px; border: 0; border-radius: 9px; background: transparent; color: var(--color-ink); font-size: 12px; text-align: left; cursor: pointer; }
 .category-option:hover { background: rgba(79, 110, 247, .1); }
+.category-option.active { background: rgba(79, 110, 247, .1); color: var(--accent); font-weight: 650; }
 .category-option-icon { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 6px; background: var(--control-bg); font-size: 13px; }
+.category-option-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.category-check { flex: none; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .category-empty { padding: 10px 7px; color: var(--color-muted); font-size: 11px; white-space: nowrap; }
 .category-pop-enter-active, .category-pop-leave-active { transition: opacity .12s ease, transform .14s ease; transform-origin: top left; }
 .category-pop-enter-from, .category-pop-leave-to { opacity: 0; transform: translateY(-4px) scale(.97); }

@@ -4,6 +4,13 @@
 
 ## [未发布] - 2026-12-26
 
+### 备忘录卡片所有分类均可下拉切换
+
+- `MemoCard.vue` 不再把已有分类渲染为静态标签：普通卡片只要不处于批量选择态，就把当前分类图标/名称或“未分类”统一渲染为 `.category-trigger` 下拉按钮，带展开箭头、保存中状态和“当前分类”无障碍说明；批量选择态仍显示不可操作的分类标签，避免误触。
+- 分类菜单新增首项“未分类”和当前项高亮勾选，列出 `enabledCategories`；选择“未分类”发出 `null`，选择具体分类发出对应 ID。`MemoHomeView.setCategory` 类型同步接受 `string|null`，继续走 `MemoStore.updateMemo` 保存、操作日志与列表/统计刷新，不新增服务或数据库逻辑。
+- 菜单选项改为单行省略，分类名过长不会撑宽下拉；当前项用主题色和勾选图标标记，菜单仍可在分类较多时纵向滚动。
+- `npm run typecheck`、Vitest 5 共 24 个测试文件、136 个用例、Vite 生产构建与 Capacitor 同步通过；已分类/未分类下拉、清回未分类、当前项勾选、长分类省略、下拉滚动与批量态保护由用户真机验收。
+
 ### 修复备忘录底栏与时间卡重叠，改用正常流自适应高度
 
 - 根因：上一版把 `.memo-footer-meta` 和三个操作按钮都设为 `position:absolute; bottom:10px`，依赖 `.memo-card` 的 37px 底部内边距预留空间；但 `main.css` 的全局 `.memo-card { padding: var(--card-padding-y) 17px !important; }` 覆盖了 scoped padding，实际只预留普通内边距，时间卡结束后底栏仍按绝对坐标压上来，分类行就盖住了淡蓝时间卡。
