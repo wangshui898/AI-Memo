@@ -153,7 +153,7 @@ export {
   type RemotePromptSyncResult,
 } from './promptRemoteService';
 export { DefaultQuickNoteService, type QuickNote } from './quickNoteService';
-export { DefaultReminderService, type ReminderFireItem, type ReminderListItem } from './reminderService';
+export { DefaultReminderService, type ReminderFireItem, type ReminderListItem, type ReminderReconcileOptions } from './reminderService';
 export { DefaultSettingsService } from './settingsService';
 export {
   SpeechInputService,

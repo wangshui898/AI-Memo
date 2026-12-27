@@ -230,7 +230,7 @@ GitHub Raw / 自建 HTTPS（可拼接代理前缀或 {url} 模板）
 - 保存顺序为：先保存备忘录，再检查权限和系统能力，注册原生提醒，最后回写 `notification_id` 与 `scheduled`；注册失败只更新提醒为 `failed`，绝不删除已保存备忘录。
 - 原生注册的硬条件是精确闹钟能力；通知权限只影响通知栏和全屏视觉，不再阻止已授权的精确闹钟落库。`NativeReminderPlugin`、`ReminderReceiver` 与 `ReminderRescheduler` 在精确闹钟可用时使用系统 `AlarmManager.setAlarmClock` 与 `AlarmClockInfo`，使系统按闹钟优先级准点唤醒；不可用时原生注册仍明确拒绝，不以“已注册”冒充成功。忽略电池优化属于可选建议。
 - 手动新建选择未来计划时间后默认开启一次性提醒，用户可取消；AI 创建的有时间备忘录同样自动注册。删除、完成会取消原生任务，恢复或重新打开未来事项会重新注册。
-- 闹钟页打开及从系统设置恢复可见时运行 `reconcile`：为旧定时备忘录补建提醒，重试 `failed`，重注册 `scheduled`；不复活用户明确 `cancelled`、过去、已完成或已删除的事项。
+- 闹钟页打开及从系统设置恢复可见时先执行 `syncTriggered()` 拉取真实回传，再并行读取设置、卡片、历史和权限后立即展示；`reconcile()` 作为单飞后台补偿运行，只补齐没有 reminder 行的旧定时备忘录并重试 `failed`，不会重新注册已有 `scheduled`，完成后仅在 `synced>0` 时刷新卡片。备份恢复，或 `AlarmView.openPermission` 从系统权限设置返回时，显式通过 `reconcile(now, { includeScheduled: true })` 全量重建未来 `scheduled`，不复活用户明确 `cancelled`、过去、已完成或已删除的事项。常规开机与系统日期/时间/时区变化继续由原生 `ReminderRescheduleReceiver` / `ReminderRescheduler` 处理；`NativeReminderPlugin.rescheduleStored` 在 Android 原生冷启动时后台调用同一原生重排，用于强制停止后的系统任务恢复，JS 不等待结果。
 - 原生 Java 接收层处理 `BOOT_COMPLETED`、时区和系统时间变化，直接读取 SharedPreferences 并重排；重复规则从原计划时间推进到下一次未来时刻并持久化。
 - 接收器使用字符串集合 `triggered` 回传触发 ID，插件兼容旧布尔键；一次性提醒同步为 `triggered`，重复提醒继续为下一周期的 `scheduled`。
 - `ReminderNotifications` 为广播与前台服务共用一条高优先级 `CATEGORY_ALARM`/FullScreenIntent 通知；v4 通知渠道保持静音且不震动，只承担视觉与全屏入口。到点后 `ReminderReceiver` 通过 `ContextCompat.startForegroundService` 启动 `ReminderRingService`（manifest `foregroundServiceType=mediaPlayback`，声明 `FOREGROUND_SERVICE` 与 `FOREGROUND_SERVICE_MEDIA_PLAYBACK`），服务用 `MediaPlayer` + `USAGE_ALARM` 直接循环播放系统闹钟铃声并驱动原生 `Vibrator`，约15秒后停止发声但保留通知。`ReminderAlarmActivity` 是独立原生全屏提醒页，不依赖 WebView；关闭时停止铃声服务并取消通知，Android 14+ 需 `USE_FULL_SCREEN_INTENT`。第三方 APP 不能静默写入厂商系统“时钟”列表，APP 不宣称已创建时钟条目。

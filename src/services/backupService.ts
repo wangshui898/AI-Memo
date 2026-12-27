@@ -278,7 +278,7 @@ export class DefaultBackupService {
 
   private async rescheduleAfterRestore(oldReminderIds: string[]): Promise<void> {
     for (const id of oldReminderIds) { try { await reminderBridge.cancel(id); } catch { /* 旧原生任务取消失败不撤销已恢复的数据 */ } }
-    try { await new DefaultReminderService(this.driver).reconcile(); } catch { /* 提醒补偿失败时保留已恢复数据，可在闹钟页重试 */ }
+    try { await new DefaultReminderService(this.driver).reconcile(Date.now(), { includeScheduled: true }); } catch { /* 提醒补偿失败时保留已恢复数据，可在闹钟页重试 */ }
   }
 }
 

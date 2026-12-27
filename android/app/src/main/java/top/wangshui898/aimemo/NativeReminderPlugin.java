@@ -257,6 +257,16 @@ public class NativeReminderPlugin extends Plugin {
         call.resolve();
     }
 
+    @PluginMethod
+    public void rescheduleStored(PluginCall call) {
+        try {
+            ReminderRescheduler.reschedule(getContext());
+            call.resolve();
+        } catch (Exception error) {
+            call.reject("恢复系统闹钟失败。", error);
+        }
+    }
+
     private void storePending(String id, String title, String body, long triggerAt, String repeatRule,
                               int ringCount, long intervalMs, boolean soundEnabled, boolean vibrateEnabled,
                               int ringIndex, long originalTriggerAt) {

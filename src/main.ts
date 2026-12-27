@@ -12,6 +12,7 @@ import { usePreferencesStore } from '@/stores/preferences';
 import { useUiStore } from '@/stores/ui';
 import { consumeBack } from '@/utils/backHandler';
 import { iconBridge } from '@/native/iconBridge';
+import { reminderBridge } from '@/native/reminderBridge';
 import './styles/main.css';
 
 const app = createApp(App);
@@ -61,6 +62,8 @@ async function bootstrap(): Promise<void> {
     void services.promptRemote.syncOnOpen();
     void services.backupAutomation.start().catch((error) => console.warn('自动备份调度启动失败', error));
     if (Capacitor.isNativePlatform()) {
+      // Android 强制停止会清除 AlarmManager 任务但保留 SharedPreferences；冷启动时后台恢复，不阻塞界面。
+      void reminderBridge.rescheduleStored().catch((error) => console.warn('恢复系统闹钟失败', error));
       void CapacitorApp.addListener('appStateChange', ({ isActive }) => {
         if (isActive) {
           void services.promptRemote.syncOnOpen();

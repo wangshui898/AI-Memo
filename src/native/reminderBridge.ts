@@ -27,6 +27,7 @@ interface NativeReminderPlugin {
   requestMicrophonePermission(): Promise<void>;
   getTriggered(): Promise<{ ids: string[] }>;
   clearTriggered(): Promise<void>;
+  rescheduleStored(): Promise<void>;
 }
 
 const native = registerPlugin<NativeReminderPlugin>('NativeReminder');
@@ -88,5 +89,9 @@ export const reminderBridge = {
     if (this.isNative) {
       await native.clearTriggered();
     }
+  },
+  /** 冷启动时让原生层按已保存的待触发元数据恢复系统任务，不阻塞 WebView 首屏。 */
+  async rescheduleStored(): Promise<void> {
+    if (this.isNative) await native.rescheduleStored();
   },
 };

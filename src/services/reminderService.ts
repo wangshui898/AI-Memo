@@ -41,6 +41,11 @@ export interface ReminderReconcileResult {
   message: string | null;
 }
 
+export interface ReminderReconcileOptions {
+  /** 仅在备份恢复等原生日历确实丢失的场景重新注册已标记 scheduled 的任务。 */
+  includeScheduled?: boolean;
+}
+
 function mapRow(row: ReminderRow & { title?: string; content?: string }): ReminderListItem {
   return {
     id: row.id,
@@ -163,13 +168,16 @@ export class DefaultReminderService {
     return rows[0] ? mapRow(rows[0]) : null;
   }
 
-  /** Re-registers missing/failed active reminders and heals native registration after reboot, restore or permission grant. */
-  async reconcile(now = Date.now()): Promise<ReminderReconcileResult> {
+  /** 常规补偿只补缺失或 failed；已有 scheduled 由原生 AlarmManager 与开机/改时区广播维护。 */
+  async reconcile(now = Date.now(), options: ReminderReconcileOptions = {}): Promise<ReminderReconcileResult> {
+    const reminderCondition = options.includeScheduled
+      ? "r.status IN ('scheduled', 'failed')"
+      : "r.status = 'failed'";
     const rows = await this.driver.query<{ memo_id: string; scheduled_at: number; remind_before_minutes: number; remind_after_minutes: number; repeat_rule: string | null; ring_count: number | null }>(
       `SELECT m.id AS memo_id, m.scheduled_at, m.remind_before_minutes, m.remind_after_minutes, r.repeat_rule, r.ring_count
        FROM memo m LEFT JOIN reminder r ON r.memo_id = m.id
        WHERE m.deleted_at IS NULL AND m.status = 'active' AND m.scheduled_at IS NOT NULL
-         AND (r.id IS NULL OR r.status IN ('scheduled', 'failed'))`,
+         AND (r.id IS NULL OR ${reminderCondition})`,
       [],
     );
     const candidates = rows
@@ -269,12 +277,19 @@ export class DefaultReminderService {
   }
 
   async permissionState() {
+    const [notification, exactAlarm, fullScreenIntent, batteryOptimization, microphone] = await Promise.all([
+      reminderBridge.hasNotificationPermission(),
+      reminderBridge.hasExactAlarmPermission(),
+      reminderBridge.hasFullScreenIntentPermission(),
+      reminderBridge.isIgnoringBatteryOptimizations(),
+      reminderBridge.hasMicrophonePermission(),
+    ]);
     return {
-      notification: await reminderBridge.hasNotificationPermission(),
-      exactAlarm: await reminderBridge.hasExactAlarmPermission(),
-      fullScreenIntent: await reminderBridge.hasFullScreenIntentPermission(),
-      batteryOptimization: await reminderBridge.isIgnoringBatteryOptimizations(),
-      microphone: await reminderBridge.hasMicrophonePermission(),
+      notification,
+      exactAlarm,
+      fullScreenIntent,
+      batteryOptimization,
+      microphone,
     };
   }
 }

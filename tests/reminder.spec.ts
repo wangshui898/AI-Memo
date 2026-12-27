@@ -59,6 +59,23 @@ describe('native reminder scheduling chain', () => {
     expect((await services.reminder.list()).map((item) => item.memoId)).not.toContain(deleted.id);
   });
 
+  it('skips already scheduled native alarms during routine reconcile and only forces them after restore', async () => {
+    const remindAt = Date.now() + 3_600_000;
+    const memo = await services.memo.create({ title: '已注册的会议', scheduledAt: remindAt });
+    const scheduleSpy = vi.spyOn(reminderBridge, 'schedule').mockResolvedValue({ scheduled: true, notificationId: 11223 });
+    await services.reminder.schedule(memo.id, remindAt);
+    scheduleSpy.mockClear();
+
+    const routine = await services.reminder.reconcile();
+    expect(routine).toMatchObject({ total: 0, synced: 0, failed: 0 });
+    expect(scheduleSpy).not.toHaveBeenCalled();
+
+    const afterRestore = await services.reminder.reconcile(Date.now(), { includeScheduled: true });
+    expect(afterRestore).toMatchObject({ total: 1, synced: 1, failed: 0 });
+    expect(scheduleSpy).toHaveBeenCalledTimes(1);
+    expect(scheduleSpy).toHaveBeenCalledWith(expect.objectContaining({ id: expect.any(String), triggerAt: remindAt }));
+  });
+
   it('pulls native triggered ids into SQLite and clears the native queue', async () => {
     const remindAt = Date.now() + 3_600_000;
     const memo = await services.memo.create({ title: '已触发测试', scheduledAt: remindAt });

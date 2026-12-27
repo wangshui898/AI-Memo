@@ -4,6 +4,13 @@
 
 ## [未发布] - 2026-12-26
 
+### 闹钟页进入时不再重复注册全部原生闹钟
+
+- 根因是 `AlarmView.load()` 原本等待 `reconcile()` 完成后才关闭加载态，而 `ReminderService.reconcile()` 的常规查询同时包含所有 `scheduled` 和 `failed` 提醒，并逐条串行调用 Android `setAlarmClock` 再写回 SQLite。每条已有提醒都被无意义地重新注册，耗时随提醒数量线性增长，因此备忘录多时“正在加载提醒”明显停留。开机、系统日期/时间/时区变化已经由原生 `ReminderRescheduleReceiver` 读取 SharedPreferences 自动重排，普通进页无需重复注册。
+- 常规 `reconcile()` 现在只处理没有 `reminder` 行的旧定时事项和 `failed` 重试；备份恢复 `BackupService.rescheduleAfterRestore` 以及用户从权限设置返回后显式传入 `{ includeScheduled: true }`，只在这两种原生日志可能丢失的场景重建 `scheduled` 任务。`NativeReminderPlugin.rescheduleStored` 还会在原生冷启动时把修复调用投递到后台，用于 Android 强制停止清除 AlarmManager 但保留 SharedPreferences 的情况，WebView 首屏不等待它。`tests/reminder.spec.ts` 新增用例验证常规补偿对已注册任务零调用，而恢复模式会调用一次，原失败重试与缺行补齐用例继续通过。
+- `AlarmView` 现在只先同步真实触发回传，再并行读取闹钟设置、卡片、提醒历史和权限状态，立即关闭加载态展示列表；缺失/失败补偿改为单飞的后台任务，完成后只在确有补齐时刷新列表，失败则以页内提示呈现。`permissionState()` 的五项原生查询也由串行改为并发。展示顺序和提醒数据不变，不新增数据库迁移。
+- `npm run typecheck`、Vitest 5 共 24 个测试文件、136 个用例、Vite 生产构建与 Capacitor 同步通过；真机上大量提醒时首屏速度、后台补齐与闹钟实际触发由用户验收。
+
 ### 备份与恢复内新增“重置与初始化”
 
 - 设置仍只保留“备份与恢复”一个入口，在其底部新增 `InitializationPanel`“重置与初始化”区域，分为“配置初始化”和“数据初始化”两张卡片。点击后不会立即执行：先进入 5 秒倒计时，倒计时期间确认按钮禁用且可取消，归零后仍需再点一次对应的“确认配置初始化 / 确认数据初始化”；滚动无关、离开页面自动清理计时器，成功或失败结果均在页内显示。

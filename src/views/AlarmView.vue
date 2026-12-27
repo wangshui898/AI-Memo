@@ -25,6 +25,10 @@ const updatingRingId = ref<string | null>(null);
 const ringOptions = [1, 3] as const;
 const alarmNow = ref(Date.now());
 let statusTimer: number | null = null;
+let reconcileTask: Promise<void> | null = null;
+let pendingScheduledReconcile = false;
+let reconcileAllOnNextLoad = false;
+let disposed = false;
 const search = ref('');
 const RING_MENU_GAP = 8;
 const RING_MENU_ESTIMATED_HEIGHT = 84;
@@ -143,22 +147,57 @@ async function chooseRingCount(item: ReminderListItem, value: 1 | 3) {
 async function load() {
   loading.value = true;
   error.value = '';
+  reconcileMessage.value = '';
   try {
     alarmNow.value = Date.now();
     const service = getServiceRegistry().reminder;
     await service.syncTriggered();
-    const reconciled = await service.reconcile();
-    const settings = await getServiceRegistry().alarmSettings.get();
+    const [settings, cards, history, permissionState] = await Promise.all([
+      getServiceRegistry().alarmSettings.get(),
+      service.listCards(),
+      service.triggeredHistory(),
+      service.permissionState(),
+    ]);
     defaultRingMode.value = settings.ringMode;
-    [reminders.value, triggeredHistory.value] = await Promise.all([service.listCards(), service.triggeredHistory()]);
-    permission.value = await service.permissionState();
-    reconcileMessage.value = reconciled.failed > 0 ? (reconciled.message || `有 ${reconciled.failed} 条提醒尚未注册。`) : '';
+    reminders.value = cards;
+    triggeredHistory.value = history;
+    permission.value = permissionState;
+    // 先展示已落库的卡片；缺失/failed 的任务在后台补偿，不再阻塞进页。
+    const includeScheduled = reconcileAllOnNextLoad;
+    reconcileAllOnNextLoad = false;
+    void reconcileReminders(includeScheduled);
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '加载提醒失败。';
   } finally {
     loading.value = false;
     historyLoading.value = false;
   }
+}
+
+function reconcileReminders(includeScheduled = false): Promise<void> {
+  if (includeScheduled) pendingScheduledReconcile = true;
+  if (reconcileTask) return reconcileTask;
+  reconcileTask = (async () => {
+    try {
+      const service = getServiceRegistry().reminder;
+      do {
+        const forceScheduled = pendingScheduledReconcile;
+        pendingScheduledReconcile = false;
+        const reconciled = await service.reconcile(Date.now(), forceScheduled ? { includeScheduled: true } : undefined);
+        if (disposed) return;
+        reconcileMessage.value = reconciled.failed > 0 ? (reconciled.message || `有 ${reconciled.failed} 条提醒尚未注册。`) : '';
+        if (reconciled.synced > 0) {
+          alarmNow.value = Date.now();
+          [reminders.value, triggeredHistory.value] = await Promise.all([service.listCards(), service.triggeredHistory()]);
+        }
+      } while (pendingScheduledReconcile && !disposed);
+    } catch (cause) {
+      if (!disposed) reconcileMessage.value = cause instanceof Error ? cause.message : '部分提醒未能注册，请稍后重试。';
+    } finally {
+      reconcileTask = null;
+    }
+  })();
+  return reconcileTask;
 }
 
 async function refreshStatuses() {
@@ -221,6 +260,8 @@ async function clearTriggeredEntries() {
 }
 
 async function openPermission(key: PermissionKey) {
+  // 从系统设置返回后重新注册已标记 scheduled 的任务，修复精确闹钟授权被撤销/恢复时系统清除的任务。
+  reconcileAllOnNextLoad = true;
   try {
     if (key === 'notification') await reminderBridge.requestNotificationPermission();
     else if (key === 'exactAlarm') await reminderBridge.requestExactAlarmPermission();
@@ -245,6 +286,7 @@ onMounted(() => {
   statusTimer = window.setInterval(() => { void refreshStatuses(); }, 2500);
 });
 onBeforeUnmount(() => {
+  disposed = true;
   document.removeEventListener('visibilitychange', onVisibilityChange);
   window.removeEventListener('resize', closeRingMenu);
   window.removeEventListener('scroll', closeRingMenu, true);
