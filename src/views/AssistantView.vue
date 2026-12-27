@@ -451,7 +451,7 @@ onBeforeUnmount(() => {
 <template>
   <section class="page assistant-page" :style="assistantViewportHeight > 0 ? { height: `${assistantViewportHeight}px` } : undefined">
     <div class="assistant-workspace">
-      <div v-if="historyOpen" class="history-dismiss" @pointerdown.stop="historyOpen = false"></div>
+      <div v-if="historyOpen" class="history-dismiss" aria-hidden="true" @pointerdown.stop @click.prevent.stop="historyOpen = false"></div>
       <Transition name="history-pop">
         <aside v-if="historyOpen" class="history-drawer" aria-label="最近会话">
           <div class="history-head">

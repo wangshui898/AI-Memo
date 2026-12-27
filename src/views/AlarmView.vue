@@ -304,7 +304,7 @@ onBeforeUnmount(() => {
       </template>
     </TopBar>
 
-    <div v-if="historyOpen" class="history-dismiss" @pointerdown.stop="historyOpen = false"></div>
+    <div v-if="historyOpen" class="history-dismiss" aria-hidden="true" @pointerdown.stop @click.prevent.stop="historyOpen = false"></div>
     <Transition name="history-pop">
       <aside v-if="historyOpen" class="alarm-history-drawer" aria-label="闹钟记录">
         <div class="history-head">
@@ -398,7 +398,7 @@ onBeforeUnmount(() => {
 .alarm-history-toggle:active { transform: scale(.94); }
 .alarm-history-toggle.active { background: rgba(16, 155, 128, .14) !important; color: #0f9b82; }
 .alarm-history-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.history-dismiss { position: fixed; inset: 0; z-index: 54; background: transparent; }
+.history-dismiss { position: fixed; inset: 0; z-index: 54; background: transparent; touch-action: none; }
 .alarm-history-drawer { position: fixed; top: calc(var(--safe-top) + 14px); bottom: var(--nav-clearance); left: max(16px, calc((100vw - 760px) / 2 + 16px)); z-index: 55; display: flex; flex-direction: column; width: min(76vw, 320px); overflow: hidden; border: 1px solid var(--glass-border); border-radius: 0 20px 20px 0; background: linear-gradient(145deg, rgba(238, 244, 255, .97), rgba(246, 242, 255, .97) 52%, rgba(234, 248, 247, .97)); box-shadow: 12px 0 34px rgba(38, 52, 96, .18); backdrop-filter: blur(26px) saturate(140%); -webkit-backdrop-filter: blur(26px) saturate(140%); }
 [data-theme="dark"] .alarm-history-drawer { background: linear-gradient(145deg, rgba(15, 23, 42, .97), rgba(21, 28, 50, .97) 52%, rgba(17, 33, 36, .97)); box-shadow: 12px 0 34px rgba(0, 0, 0, .38); }
 .history-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; min-height: 46px; padding: 7px 8px 6px 12px; border-bottom: 1px solid var(--separator); }

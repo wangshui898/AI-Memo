@@ -85,5 +85,6 @@
 | 备忘录卡片与详情双时间展示 | 列表不显示正文摘要或创建时间；标题下红字提前/延后→淡蓝双时间卡→正常流Flex底栏。普通卡片已分类/未分类都可下拉，菜单含未分类、启用分类和当前勾选，选择null/ID走`updateMemo`；批量态静态。底栏左侧分类/优先级、右侧完成/喇叭/删除，按钮27px；卡片自适应零重叠，长分类/选项省略、菜单滚动，回收站/批量态22px被动行。详情显示正文，计划/提醒置顶、创建时间最后 | `MemoCard.vue`、`MemoHomeView.vue`、`MemoDetailView.vue`；类型检查、24文件136用例、生产构建与Cap同步通过；分类下拉切换/清空、勾选省略滚动、批量保护、底栏零重叠与真机触控由用户确认 |
 | 备忘录切回闪现同步中 | 已初始化store返回列表时`initialize()`改走静默`refreshAll({silent:true})`，缓存立即显示、loading不切换；仅首次无缓存显示“加载中…”。分类查询后统计/列表/时间监听Promise.all并行。BottomNav跨页签进入不重复load，当前页重复点击仍恢复默认筛选 | `MemoStore`、`MemoHomeView.vue`、`BottomNav.vue`、`tests/memoCompletion.spec.ts`；类型检查、24文件137用例、生产构建与Cap同步通过；新增缓存先显/外部新增后台补齐断言；真机切页首屏、首次提示与后台更新由用户确认 |
 | 分类下拉点旁白/当前卡片误操作 | Teleport z44遮罩先拦截其他卡片/顶栏/底栏；当前卡片z45自带`click.capture`，菜单开时仅放行菜单项和分类trigger，正文/优先级/完成喇叭删除首次只关闭菜单，第二下才导航或执行；批量选择逻辑合并；touch-action:none防误滚 | `MemoCard.vue`；类型检查、24文件137用例、构建与Cap同步通过；当前正文/三按钮首下只收菜单次下生效，菜单项/分类按钮/其他卡片/空白/批量选择/滚动由用户真机确认 |
+| 记录侧栏点外部误触下层 | 便签/闹钟/AI历史遮罩统一不在pointerdown自删：pointerdown.stop后由click.prevent.stop关闭并完整消费首次点击，第二下才命中便签详情/删除/恢复、闹钟控件或AI消息；touch-action:none防滚，抽屉内部功能不变 | `NotesView.vue`、`AlarmView.vue`、`AssistantView.vue`；类型检查、24文件137用例、构建与Cap同步通过；三类面板旁白/删除/卡片首下只收回、次下生效与内部操作由用户真机确认 |
 
 上述验收由用户执行，不因文档更新而视为已通过。
