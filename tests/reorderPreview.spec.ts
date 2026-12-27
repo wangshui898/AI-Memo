@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { reorderPreviewOffsets, type ReorderBox } from '@/composables/useLongPressReorder';
+import { NOTE_SWIPE_REVEAL_WIDTH, noteSwipeOffset, shouldOpenNoteSwipe } from '@/utils/noteSwipe';
 
 const boxes: ReorderBox[] = [
   { index: 0, top: 0, height: 60, centerY: 30 },
@@ -20,5 +21,18 @@ describe('live drag reorder preview', () => {
   it('keeps cards in place before the target changes', () => {
     expect(reorderPreviewOffsets(boxes, 1, 1)).toEqual({});
     expect(reorderPreviewOffsets([], 0, 1)).toEqual({});
+  });
+});
+
+describe('note swipe reveal thresholds', () => {
+  it('clamps horizontal travel between closed and fully revealed, then settles by distance', () => {
+    expect(noteSwipeOffset(0, 30)).toBe(0);
+    expect(noteSwipeOffset(0, -40)).toBe(-40);
+    expect(noteSwipeOffset(0, -200)).toBe(-NOTE_SWIPE_REVEAL_WIDTH);
+    expect(noteSwipeOffset(-NOTE_SWIPE_REVEAL_WIDTH, 35)).toBe(-47);
+    expect(shouldOpenNoteSwipe(-30)).toBe(false);
+    expect(shouldOpenNoteSwipe(-40)).toBe(true);
+    expect(shouldOpenNoteSwipe(-NOTE_SWIPE_REVEAL_WIDTH)).toBe(true);
+    expect(noteSwipeOffset(0, Number.NaN)).toBe(0);
   });
 });

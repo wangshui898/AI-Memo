@@ -4,6 +4,15 @@
 
 ## [未发布] - 2026-12-26
 
+### 便签卡片复制按钮、左滑删除与移除 2 秒复制手势
+
+- 便签卡片操作区最右侧由红色删除图标改为蓝色复制图标，点击调用现有 `copyNote`：复制正文（空正文回退标题）、震动并显示“已复制便签内容”轻提示，不会打开详情。原先按住 2 秒弹出的复制按钮层、`copyCandidate`、相关模板/CSS 及 `useLongPressReorder` 的 `copyDelay/onLongPressCopy` 分支全部移除；长按手势仅保留 0.6 秒进入拖动排序与四点手柄即时拖动。
+- 删除改为卡片左滑露出红色“删除”按钮：`NotesView` 用 `.note-swipe-shell` 包裹卡片与底层按钮，卡片横向 `translate3d` 实时跟随手指，最大露出 `82px`；松手位移超过阈值 `42%` 保持打开，否则吸附关闭。红按钮在未露出时为透明且不可聚焦/点击、不透过半透明毛玻璃卡片泛红；露出后显示红底白字，点击仍走原有确认并软删除到“已删除”，可恢复。
+- 新增纯函数 `src/utils/noteSwipe.ts`：`noteSwipeOffset` 将位移夹在 `[-82, 0]`，`shouldOpenNoteSwipe` 决定吸附方向。手势按主方向区分：横向位移占优才进入左滑并 `preventDefault`，纵向占优立即退出滑动以保留原生滚动；600ms 长按成立进入拖动时关闭并取消滑动，纵向拖动/四点手柄不受影响。已打开卡片可向右滑回关闭，也可点卡片/其他区域/返回键关闭；只有一个卡片处于打开状态。
+- `.note-swipe-shell` 使用 `overflow-x: clip; overflow-y: visible`，避免旧 `overflow:hidden` 裁掉纵向拖动和卡片放大；拖动中的 shell 提升层级并临时横向可见。复制/置顶/完成/删除、列表刷新移除该便签时都会关闭滑动状态，卸载清理 window/document 监听与延时器。
+- 新建便签弹层底部按钮同步参考 `MemoEditorView`：原 `.modal-actions/.modal-button` 改为独立的 `.note-form-actions/.note-form-button`，避免命中全局弹窗按钮样式；取消与保存统一 `min-width:88px`、`padding:11px 18px`、`border-radius:15px`、`font-size:13px`、`font-weight:650`、10px 间距，取消为描边毛玻璃次按钮、保存为主题主色按钮并带相同阴影，保存文案统一为“保存”。
+- `tests/reorderPreview.spec.ts` 新增左滑边界/吸附阈值用例，覆盖向右回弹、夹紧、部分回滑和非法位移；`npm run typecheck`、Vitest 5 共 23 个测试文件、130 个用例、生产构建与 Capacitor 同步通过。Android WebView 横向手势与 `pan-y` 滚动竞争、红按钮露出触控和复制反馈由用户真机确认。
+
 ### 闹钟次数下拉配色回调与 App 自动递增版本
 
 - 按用户最新视觉要求调整 `AlarmView` 次数控件，覆盖此前短暂使用的蓝色锁定态：未手动选择时保持白底跟随全局；点击下拉展开时，原来的次数触发按钮加 `.open` 强制白底黑字，下方 `.alarm-ring-menu` 与所有 `.alarm-ring-option`（含当前选中项）也统一为白底黑字，不再使用蓝紫渐变或深色渐变菜单。选择次数收起后显式 `ringCount=1/3` 的 `.alarm-count-select.locked` 显示为灰底 `#e5e7eb`、黑字 `#111827` 与浅灰边框；重新展开又回白底，收起继续灰底黑字。深色主题的下拉本体同样按要求白底黑字，确保选中值清晰。

@@ -10,9 +10,6 @@ export interface ReorderBox {
 export interface LongPressReorderOptions {
   /** 卡片主体按住多久进入“可拖动”状态；四点手柄不受此延迟限制。 */
   delay?: number;
-  /** 便签主体从按下开始按住多久复制；期间拖动或滚动会取消复制。 */
-  copyDelay?: number;
-  onLongPressCopy?: (index: number) => void;
 }
 
 /** 计算拖动预览时其他卡片应平移的距离，供纯函数测试和换位动画共用。 */
@@ -48,7 +45,6 @@ export function useLongPressReorder(
   options: LongPressReorderOptions = {},
 ) {
   const delay = options.delay ?? 600;
-  const copyDelay = options.copyDelay ?? 2000;
   const draggingIndex = ref<number | null>(null);
   const armedIndex = ref<number | null>(null);
   const dropIndex = ref<number | null>(null);
@@ -57,7 +53,6 @@ export function useLongPressReorder(
   const suppressClick = ref(false);
 
   let holdTimer: number | null = null;
-  let copyTimer: number | null = null;
   let suppressTimer: number | null = null;
   let pressedIndex: number | null = null;
   let startX = 0;
@@ -67,19 +62,13 @@ export function useLongPressReorder(
   let capturedElement: HTMLElement | null = null;
   let dragBoxes: ReorderBox[] = [];
   let finalizing = false;
-  let copyTriggered = false;
 
   function clearHoldTimer() {
     if (holdTimer !== null) { window.clearTimeout(holdTimer); holdTimer = null; }
   }
 
-  function clearCopyTimer() {
-    if (copyTimer !== null) { window.clearTimeout(copyTimer); copyTimer = null; }
-  }
-
   function clearTimers() {
     clearHoldTimer();
-    clearCopyTimer();
   }
 
   function releaseCapture() {
@@ -169,19 +158,6 @@ export function useLongPressReorder(
       return;
     }
 
-    if (options.onLongPressCopy) {
-      copyTimer = window.setTimeout(() => {
-        if (pressedIndex !== index || armedIndex.value !== index || draggingIndex.value !== null) return;
-        clearTimers();
-        pressedIndex = null;
-        armedIndex.value = null;
-        dragBoxes = [];
-        releaseCapture();
-        copyTriggered = true;
-        lockClickUntilRelease();
-        options.onLongPressCopy?.(index);
-      }, copyDelay);
-    }
     holdTimer = window.setTimeout(() => {
       holdTimer = null;
       armFromCard(index);
@@ -202,7 +178,6 @@ export function useLongPressReorder(
     if (armedIndex.value !== null) {
       if (distance <= 4) return;
       prevent();
-      clearCopyTimer();
       lockClickUntilRelease();
       draggingIndex.value = armedIndex.value;
       dropIndex.value = armedIndex.value;
@@ -255,13 +230,7 @@ export function useLongPressReorder(
     const wasPending = pressedIndex !== null || armedIndex.value !== null || draggingIndex.value !== null;
     pressedIndex = null;
     releaseCapture();
-    if (!wasPending) {
-      if (copyTriggered) {
-        copyTriggered = false;
-        suppressNextClick();
-      }
-      return;
-    }
+    if (!wasPending) return;
     const from = draggingIndex.value;
     const to = dropIndex.value;
     if (cancelled || from === null || to === null || from === to) {

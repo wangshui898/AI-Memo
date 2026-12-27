@@ -10,6 +10,7 @@ import { setBackHandler } from '@/utils/backHandler';
 import { useUiStore } from '@/stores/ui';
 import { formatCreatedAt } from '@/utils/format';
 import { copyTextToClipboard } from '@/utils/clipboard';
+import { NOTE_SWIPE_REVEAL_WIDTH, noteSwipeOffset, shouldOpenNoteSwipe } from '@/utils/noteSwipe';
 import type { QuickNote } from '@/services';
 import type { Category } from '@/types/models';
 
@@ -35,7 +36,11 @@ const batchMode = ref(false);
 const selectedDeletedIds = ref<string[]>([]);
 const batchBusy = ref(false);
 const copyNotice = ref('');
-const copyCandidate = ref<QuickNote | null>(null);
+const openSwipeId = ref<string | null>(null);
+const swipeDrag = ref<{ id: string; offset: number } | null>(null);
+let swipeTrack: { id: string; pointerId: number; startX: number; startY: number; baseOffset: number; axis: 'x' | null } | null = null;
+let swipeSuppressClick = false;
+let swipeSuppressTimer: number | null = null;
 let copyNoticeTimer: number | null = null;
 const listRef = ref<HTMLElement | null>(null);
 
@@ -98,6 +103,7 @@ async function load() {
 }
 
 async function toggleRecordsView() {
+  closeNoteSwipe();
   if (recordsOpen.value) {
     closeRecords();
     return;
@@ -147,21 +153,115 @@ const { draggingIndex, armedIndex, dropIndex, dragOffsetY, itemOffsets, onPointe
       error.value = cause instanceof Error ? cause.message : '调整便签顺序失败。';
     }
   },
-  { delay: 600, copyDelay: 2000, onLongPressCopy: (index) => showCopyAction(index) },
+  { delay: 600 },
 );
 
-function showCopyAction(index: number) {
-  const note = visibleNotes.value[index];
-  if (!note) return;
-  copyCandidate.value = note;
-  navigator.vibrate?.(20);
+function closeNoteSwipe() {
+  openSwipeId.value = null;
+  swipeDrag.value = null;
+  swipeTrack = null;
 }
 
-async function confirmCopyAction() {
-  const note = copyCandidate.value;
-  copyCandidate.value = null;
-  if (note) await copyNote(note);
+function suppressNoteSwipeClick() {
+  swipeSuppressClick = true;
+  if (swipeSuppressTimer !== null) window.clearTimeout(swipeSuppressTimer);
+  swipeSuppressTimer = window.setTimeout(() => { swipeSuppressClick = false; swipeSuppressTimer = null; }, 120);
 }
+
+function noteRowStyle(note: QuickNote, index: number): Record<string, string> | undefined {
+  const swipeX = swipeDrag.value?.id === note.id
+    ? swipeDrag.value.offset
+    : openSwipeId.value === note.id ? -NOTE_SWIPE_REVEAL_WIDTH : 0;
+  let offsetY = 0;
+  let scale = '';
+  if (draggingIndex.value === index) {
+    offsetY = dragOffsetY.value;
+    scale = ' scale(1.02)';
+  } else if (itemOffsets.value[index] !== undefined) {
+    offsetY = itemOffsets.value[index]!;
+  }
+  if (swipeX === 0 && offsetY === 0 && !scale) return undefined;
+  return { transform: `translate3d(${swipeX}px, ${offsetY}px, 0)${scale}` };
+}
+
+function onNotePointerDown(event: PointerEvent, note: QuickNote, index: number) {
+  onPointerDown(event, index);
+  const target = event.target as Element | null;
+  if ((event.pointerType === 'mouse' && event.button !== 0)
+    || target?.closest('button, input, textarea, select, [data-reorder-handle]')
+    || draggingIndex.value !== null || armedIndex.value !== null) return;
+  swipeDrag.value = null;
+  swipeTrack = {
+    id: note.id, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY,
+    baseOffset: openSwipeId.value === note.id ? -NOTE_SWIPE_REVEAL_WIDTH : 0, axis: null,
+  };
+}
+
+function onNotePointerMove(event: PointerEvent) {
+  const track = swipeTrack;
+  if (!track || event.pointerId !== track.pointerId) return;
+  if (draggingIndex.value !== null || armedIndex.value !== null) {
+    swipeTrack = null;
+    swipeDrag.value = null;
+    return;
+  }
+  const deltaX = event.clientX - track.startX;
+  const deltaY = event.clientY - track.startY;
+  if (Math.abs(deltaX) < 8 && Math.abs(deltaY) < 8) return;
+  if (track.axis === null) {
+    if (Math.abs(deltaY) >= Math.abs(deltaX)) {
+      swipeTrack = null;
+      swipeDrag.value = null;
+      return;
+    }
+    track.axis = 'x';
+    if (openSwipeId.value && openSwipeId.value !== track.id) openSwipeId.value = null;
+  }
+  event.preventDefault();
+  swipeDrag.value = { id: track.id, offset: noteSwipeOffset(track.baseOffset, deltaX) };
+}
+
+function finishNoteSwipe(cancelled = false) {
+  const track = swipeTrack;
+  if (!track) return;
+  const drag = swipeDrag.value?.id === track.id ? swipeDrag.value : null;
+  swipeTrack = null;
+  swipeDrag.value = null;
+  if (!drag) return;
+  if (!cancelled) {
+    if (shouldOpenNoteSwipe(drag.offset)) openSwipeId.value = track.id;
+    else if (openSwipeId.value === track.id) openSwipeId.value = null;
+    suppressNoteSwipeClick();
+  }
+}
+
+function onNotePointerUp(event: PointerEvent) {
+  if (swipeTrack && event.pointerId === swipeTrack.pointerId) finishNoteSwipe(false);
+}
+
+function onNotePointerCancel(event: PointerEvent) {
+  if (swipeTrack && event.pointerId === swipeTrack.pointerId) finishNoteSwipe(true);
+}
+
+function onOutsideNotePointerDown(event: PointerEvent) {
+  if (!openSwipeId.value && !swipeDrag.value) return;
+  const target = event.target as Element | null;
+  if (!target?.closest('.note-swipe-shell')) closeNoteSwipe();
+}
+
+function handleNoteClick(note: QuickNote) {
+  if (swipeSuppressClick) { swipeSuppressClick = false; return; }
+  if (openSwipeId.value) { closeNoteSwipe(); return; }
+  openDetail(note);
+}
+
+watch([armedIndex, draggingIndex], ([armed, dragging]) => {
+  if (armed !== null || dragging !== null) closeNoteSwipe();
+});
+watch(() => visibleNotes.value.map((note) => note.id), (ids) => {
+  if (openSwipeId.value && !ids.includes(openSwipeId.value)) closeNoteSwipe();
+  if (swipeDrag.value && !ids.includes(swipeDrag.value.id)) closeNoteSwipe();
+});
 
 function showCopyNotice(message: string) {
   copyNotice.value = message;
@@ -170,6 +270,7 @@ function showCopyNotice(message: string) {
 }
 
 async function copyNote(note: QuickNote) {
+  closeNoteSwipe();
   try {
     await copyTextToClipboard(note.content.trim() || note.title);
     navigator.vibrate?.(28);
@@ -180,17 +281,20 @@ async function copyNote(note: QuickNote) {
 }
 
 async function togglePin(note: QuickNote) {
+  closeNoteSwipe();
   await getServiceRegistry().quickNotes.setPinned(note.id, note.pinnedAt === null);
   await load();
 }
 
 async function archiveCard(note: QuickNote) {
+  closeNoteSwipe();
   await getServiceRegistry().quickNotes.archive(note.id, note.archivedAt === null);
   await load();
 }
 
 async function deleteCard(note: QuickNote) {
   if (recordBusyId.value) return;
+  closeNoteSwipe();
   if (!(await ui.confirm({ title: '删除便签', message: `确定删除便签“${note.title}”吗？删除后可在左上角便签图标的“已删除”中恢复。`, confirmText: '删除', danger: true }))) return;
   recordBusyId.value = note.id;
   recordsError.value = '';
@@ -299,9 +403,13 @@ async function purgeSelectedDeleted() {
 
 let disposeBack: (() => void) | null = null;
 onMounted(() => {
+  window.addEventListener('pointermove', onNotePointerMove, { passive: false });
+  window.addEventListener('pointerup', onNotePointerUp);
+  window.addEventListener('pointercancel', onNotePointerCancel);
+  document.addEventListener('pointerdown', onOutsideNotePointerDown);
   disposeBack = setBackHandler(() => {
-    if (copyCandidate.value) { copyCandidate.value = null; return true; }
     if (showForm.value) { showForm.value = false; return true; }
+    if (openSwipeId.value) { closeNoteSwipe(); return true; }
     if (batchMode.value) { exitBatchDeleteMode(); return true; }
     if (recordsOpen.value) { recordsOpen.value = false; return true; }
     return false;
@@ -310,6 +418,11 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   disposeBack?.();
+  window.removeEventListener('pointermove', onNotePointerMove);
+  window.removeEventListener('pointerup', onNotePointerUp);
+  window.removeEventListener('pointercancel', onNotePointerCancel);
+  document.removeEventListener('pointerdown', onOutsideNotePointerDown);
+  if (swipeSuppressTimer !== null) window.clearTimeout(swipeSuppressTimer);
   if (copyNoticeTimer !== null) window.clearTimeout(copyNoticeTimer);
 });
 </script>
@@ -327,43 +440,40 @@ onBeforeUnmount(() => {
     <div v-if="loading" class="glass-empty glass-surface">正在加载便签…</div>
     <div v-else-if="visibleNotes.length === 0" class="glass-empty glass-surface">还没有便签，写下第一条主题和内容吧。</div>
     <div v-else class="note-list" ref="listRef" @click.capture="onClickCapture">
-      <article
+      <div
         v-for="(note, index) in visibleNotes"
         :key="note.id"
-        class="note-row glass-surface"
-        :class="{ dragging: draggingIndex === index, 'drag-ready': armedIndex === index, 'drop-target': dropIndex === index && draggingIndex !== null && dropIndex !== draggingIndex, pinned: note.pinnedAt !== null }"
-        :style="draggingIndex === index ? { transform: `translate3d(0, ${dragOffsetY}px, 0) scale(1.02)` } : itemOffsets[index] !== undefined ? { transform: `translate3d(0, ${itemOffsets[index]}px, 0)` } : undefined"
-        role="button"
-        tabindex="0"
-        @click="openDetail(note)"
-        @keydown.enter="openDetail(note)"
-        @pointerdown="onPointerDown($event, index)"
-        @contextmenu.prevent
+        class="note-swipe-shell"
+        :class="{ revealed: openSwipeId === note.id || swipeDrag?.id === note.id, dragging: draggingIndex === index }"
       >
-        <span class="reorder-handle" data-reorder-handle draggable="false" aria-hidden="true" title="按住四点立即拖动" @dragstart.prevent @contextmenu.prevent>
-          <svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="2" /><circle cx="15" cy="9" r="2" /><circle cx="9" cy="15" r="2" /><circle cx="15" cy="15" r="2" /></svg>
-        </span>
-        <div class="note-main"><div class="note-head"><h2>{{ note.title }}</h2><time class="note-time" :datetime="new Date(note.updatedAt).toISOString()">{{ formatCreatedAt(note.updatedAt) }}</time></div><p><span v-if="categoryFor(note)" class="note-category">{{ categoryFor(note)?.icon }} {{ categoryFor(note)?.name }}</span><span class="note-preview">{{ note.content || '没有正文内容' }}</span></p></div>
-        <div class="note-actions">
-          <button type="button" class="note-text-action pin" :class="{ active: note.pinnedAt !== null }" :aria-label="note.pinnedAt !== null ? '取消置顶便签' : '置顶便签'" @pointerdown.stop @click.stop="togglePin(note)">{{ note.pinnedAt !== null ? '已置顶' : '置顶' }}</button>
-          <button type="button" class="note-text-action complete" aria-label="完成便签" @pointerdown.stop @click.stop="archiveCard(note)">完成</button>
-          <button type="button" class="note-action delete" aria-label="删除便签" @pointerdown.stop @click.stop="deleteCard(note)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 10.5v6M14 10.5v6" /></svg></button>
-        </div>
-      </article>
+        <button type="button" class="note-swipe-delete" :tabindex="openSwipeId === note.id ? 0 : -1" :aria-hidden="openSwipeId !== note.id" :aria-label="`删除便签：${note.title}`" @pointerdown.stop @click.stop="deleteCard(note)">删除</button>
+        <article
+          class="note-row glass-surface"
+          :class="{ dragging: draggingIndex === index, 'drag-ready': armedIndex === index, 'drop-target': dropIndex === index && draggingIndex !== null && dropIndex !== draggingIndex, pinned: note.pinnedAt !== null, swiping: swipeDrag?.id === note.id, 'swipe-open': openSwipeId === note.id }"
+          :style="noteRowStyle(note, index)"
+          role="button"
+          tabindex="0"
+          @click="handleNoteClick(note)"
+          @keydown.enter.self="handleNoteClick(note)"
+          @pointerdown="onNotePointerDown($event, note, index)"
+          @contextmenu.prevent
+        >
+          <span class="reorder-handle" data-reorder-handle draggable="false" aria-hidden="true" title="按住四点立即拖动" @dragstart.prevent @contextmenu.prevent>
+            <svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="2" /><circle cx="15" cy="9" r="2" /><circle cx="9" cy="15" r="2" /><circle cx="15" cy="15" r="2" /></svg>
+          </span>
+          <div class="note-main"><div class="note-head"><h2>{{ note.title }}</h2><time class="note-time" :datetime="new Date(note.updatedAt).toISOString()">{{ formatCreatedAt(note.updatedAt) }}</time></div><p><span v-if="categoryFor(note)" class="note-category">{{ categoryFor(note)?.icon }} {{ categoryFor(note)?.name }}</span><span class="note-preview">{{ note.content || '没有正文内容' }}</span></p></div>
+          <div class="note-actions">
+            <button type="button" class="note-text-action pin" :class="{ active: note.pinnedAt !== null }" :aria-label="note.pinnedAt !== null ? '取消置顶便签' : '置顶便签'" @pointerdown.stop @click.stop="togglePin(note)">{{ note.pinnedAt !== null ? '已置顶' : '置顶' }}</button>
+            <button type="button" class="note-text-action complete" aria-label="完成便签" @pointerdown.stop @click.stop="archiveCard(note)">完成</button>
+            <button type="button" class="note-action copy" aria-label="复制便签内容" title="复制便签内容" @pointerdown.stop @click.stop="copyNote(note)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2" /></svg></button>
+          </div>
+        </article>
+      </div>
     </div>
 
     <button type="button" class="notes-fab" aria-label="新增便签" @click="showForm = true">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13" /></svg>
     </button>
-
-    <Transition name="copy-action">
-      <div v-if="copyCandidate" class="copy-action-layer" @pointerdown.self="copyCandidate = null">
-        <button type="button" class="copy-action-button" @pointerdown.stop @click.stop="confirmCopyAction">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2" /></svg>
-          <span>复制便签内容</span>
-        </button>
-      </div>
-    </Transition>
 
     <div v-if="recordsOpen" class="records-dismiss" @pointerdown.stop="closeRecords"></div>
     <Transition name="records-pop">
@@ -442,7 +552,10 @@ onBeforeUnmount(() => {
           <label><span>内容</span><textarea v-model="content" rows="5" placeholder="写下你想记住的内容…"></textarea></label>
           <div class="note-field"><span>分类</span><GlassOptionPicker v-model="formCategoryId" :options="categoryPickerOptions" title="选择便签分类" placeholder="未分类" /></div>
         </div>
-        <div class="modal-actions"><button type="button" class="modal-button" @click="showForm = false">取消</button><button type="submit" class="modal-button primary">保存便签</button></div>
+        <div class="note-form-actions">
+          <button type="button" class="note-form-button secondary" @click="showForm = false">取消</button>
+          <button type="submit" class="note-form-button primary">保存</button>
+        </div>
       </form>
     </div>
 
@@ -460,8 +573,14 @@ onBeforeUnmount(() => {
 .records-toggle.active { border-color: rgba(79, 110, 247, .28); background: rgba(79, 110, 247, .13) !important; color: var(--accent); }
 .glass-empty { padding: 26px 16px; border-radius: 20px; color: var(--color-muted); text-align: center; font-size: 13px; }
 .note-list { display: flex; flex-direction: column; gap: 8px; }
-.note-row { display: flex; align-items: flex-start; gap: 7px; padding: 10px 11px 10px 9px !important; border-radius: 18px !important; cursor: pointer; transition: transform .22s cubic-bezier(.2, .8, .2, 1), opacity .16s ease, border-color .22s ease, box-shadow .22s ease; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.note-swipe-shell { position: relative; overflow-x: clip; overflow-y: visible; border-radius: 18px; isolation: isolate; }
+.note-swipe-shell.dragging { z-index: 38; overflow-x: visible; }
+.note-swipe-delete { position: absolute; top: 0; right: 0; bottom: 0; z-index: 0; display: flex; align-items: center; justify-content: center; width: 82px; padding: 0; border: 0; border-radius: 0 18px 18px 0; background: transparent; color: transparent; font: inherit; font-size: 13px; font-weight: 700; pointer-events: none; transition: background .15s ease, color .15s ease, filter .15s ease; }
+.note-swipe-shell.revealed .note-swipe-delete { background: #e04545; color: #fff; pointer-events: auto; box-shadow: inset 1px 0 0 rgba(255, 255, 255, .15); }
+.note-swipe-delete:active { filter: brightness(.93); }
+.note-row { position: relative; z-index: 1; display: flex; align-items: flex-start; gap: 7px; width: 100%; padding: 10px 11px 10px 9px !important; border-radius: 18px !important; cursor: pointer; transition: transform .22s cubic-bezier(.2, .8, .2, 1), opacity .16s ease, border-color .22s ease, box-shadow .22s ease; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .note-row > .reorder-handle { margin-top: 1px; }
+.note-row.swiping { transition: none; will-change: transform; }
 .note-row.drag-ready { border-color: rgba(79, 140, 255, .46) !important; box-shadow: 0 14px 34px rgba(79, 140, 255, .22); transform: translateY(-2px) scale(1.012); }
 .note-row.drag-ready, .note-row.dragging { touch-action: none; }
 .note-row.dragging { z-index: 38; opacity: .94; box-shadow: 0 16px 36px rgba(79,140,255,.28); transition: none; will-change: transform; }
@@ -482,16 +601,11 @@ onBeforeUnmount(() => {
 .note-text-action:active { transform: scale(.94); }
 .note-text-action.pin.active { background: rgba(79, 140, 255, .14); color: var(--accent); font-weight: 650; }
 .note-text-action.complete { border-color: rgba(16, 155, 128, .25); background: rgba(16, 155, 128, .14); color: #0f9b82; font-weight: 650; }
-.note-action.delete { color: var(--danger); background: var(--danger-surface); }
+.note-action.copy { color: var(--accent); background: rgba(79, 110, 247, .11); }
 [data-theme="dark"] .note-text-action.complete { color: #6fd8c4; }
 .notes-fab { position: fixed; right: max(18px, calc((100vw - 760px) / 2 + 18px)); bottom: var(--fab-bottom); z-index: 20; display: grid; place-items: center; width: var(--fab-size); height: var(--fab-size); padding: 0; border: 1px solid var(--glass-border); border-radius: 50%; background: var(--glass-bg-strong); box-shadow: var(--glass-shadow-float), 0 10px 24px rgba(79, 110, 247, .16); color: var(--accent); cursor: pointer; backdrop-filter: blur(var(--glass-blur)) saturate(150%); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%); transition: transform .16s ease; }
 .notes-fab:active { transform: scale(.92); }
 .notes-fab svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
-.copy-action-layer { position: fixed; inset: 0; z-index: 59; display: flex; align-items: flex-end; justify-content: center; padding: 0 18px calc(var(--fab-bottom) + var(--fab-size) + 16px); background: transparent; }
-.copy-action-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 1px solid rgba(255, 255, 255, .32); border-radius: 999px; background: linear-gradient(135deg, #4f8cff 0%, #756cf5 58%, #5d8df7 100%); color: #fff; font-size: 13px; font-weight: 650; box-shadow: 0 12px 30px rgba(66, 87, 190, .32), inset 0 1px 0 rgba(255, 255, 255, .26); cursor: pointer; }
-.copy-action-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.copy-action-enter-active, .copy-action-leave-active { transition: opacity .16s ease, transform .18s cubic-bezier(.2, .8, .2, 1); }
-.copy-action-enter-from, .copy-action-leave-to { opacity: 0; transform: translateY(8px) scale(.94); }
 .copy-toast { position: fixed; right: 16px; bottom: calc(var(--fab-bottom) + var(--fab-size) + 12px); left: 16px; z-index: 58; width: fit-content; max-width: calc(100vw - 32px); margin: 0 auto; padding: 9px 14px; border-radius: 999px; color: var(--color-ink); font-size: 12px; font-weight: 600; text-align: center; pointer-events: none; }
 .copy-toast-enter-active, .copy-toast-leave-active { transition: opacity .16s ease, transform .16s ease; }
 .copy-toast-enter-from, .copy-toast-leave-to { opacity: 0; transform: translateY(6px) scale(.96); }
@@ -567,6 +681,9 @@ onBeforeUnmount(() => {
 .note-modal input { font-size: 14px; font-weight: 600; }
 .note-modal textarea { min-height: 112px; resize: vertical; }
 .form-error { margin-bottom: 10px; padding: 8px 10px; border-radius: 11px; background: var(--danger-surface); color: var(--danger-ink); font-size: 12px; }
-.modal-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 14px; }
-.modal-actions .modal-button { flex: 0 1 104px; cursor: pointer; }
+.note-form-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; padding-top: 2px; }
+.note-form-button { min-width: 88px; padding: 11px 18px; border: 1px solid transparent; border-radius: 15px; font: inherit; font-size: 13px; font-weight: 650; line-height: 1.2; cursor: pointer; box-shadow: var(--glass-shadow); transition: transform .15s ease, opacity .15s ease, background .15s ease; }
+.note-form-button:active { transform: scale(.965); }
+.note-form-button.primary { background: var(--color-brand); color: #fff; box-shadow: 0 8px 20px rgba(79, 110, 247, .26); }
+.note-form-button.secondary { border-color: var(--color-line); background: var(--glass-bg-strong); color: var(--color-ink); }
 </style>
