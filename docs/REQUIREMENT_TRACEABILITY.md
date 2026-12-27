@@ -12,7 +12,7 @@
 | 便签 | 分类、置顶、完成、复制、恢复/批量删除、详情、记录浮层 | `NotesView`、`NoteDetailView`、`quickNoteService` | 服务/清理回归通过；真机手势/浮层验收 |
 | 分类/统计 | CRUD、转移/未分类、72 Emoji、收藏、分类与统计联动 | `CategoryManager`、`CategoryNav`、`StatisticsPanel` | 服务/统计用例通过；真机外观验收 |
 | 单一备忘录智能体 | 无路由、固定 JSON、时间/口语、候选、追问、幂等、回读、确认/撤回 | `assistantProtocol.ts`、`chatService.ts`、`assistantOperationService.ts`、`promptService.ts` | 单测/集成通过；真实模型语义外部验收 |
-| AI 结果卡 | 回读构造 create/update/delete/duplicate；按钮确认/撤回；兼容旧消息 | `AssistantActionCard.vue`、`assistantCards.ts`、`assistant.ts` | `assistantCards` 等通过；真机视觉验收 |
+| AI 结果卡 | 回读构造 create/update/delete/duplicate；修改立即生效，仅黄色“撤回本次修改”；旧confirmed只读兼容/reverted持久化 | `AssistantActionCard.vue`、`assistantCards.ts`、`assistant.ts`、`AssistantView.vue` | `assistantCards` 3用例通过；真机视觉/撤回触控验收 |
 | 手动自然语言 | 单次点按识别、表单回填、保存写“自然语言识别”历史卡 | `NaturalLanguageMemoPrompt`、`MemoEditorView` | voice/assistantCards 通过；真机 IME 验收 |
 | 模型配置 | 对话/语音分 purpose；27图标；刷新/测试；SecureStorage | `ModelManager`、`modelService.ts`、`modelPresets.ts` | 服务/可用性通过；真实厂商接口外部验收 |
 | 语音输入 | 内存 WAV、可配置云端转写、文字先落库后智能体 | `AudioRecorderPlugin`、`speechInputService`、`speechBridge` | 请求/门控测试通过；麦克风/真实转写真机验收 |

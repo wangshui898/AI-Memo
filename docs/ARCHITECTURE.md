@@ -70,7 +70,7 @@ View/Service → OkHttp/Android 原生插件 → AlarmManager、通知、铃声�
 
 ### 4.4 结果卡
 
-`AssistantActionCard` 仅由 APP 回读构造。create 绿、update 黄、delete 红、duplicate/reverted 中性。字段含 title/content/plan/reminder/offset/changes/reminderStatus/notice。metadata v15 存卡与 feedback；确认只写展示，撤销走安全回滚并更新原消息。
+`AssistantActionCard` 仅由 APP 回读构造。create 绿、update 黄、delete 红、duplicate/reverted 中性。字段含 title/content/plan/reminder/offset/changes/reminderStatus/notice。metadata v15 存卡与 feedback；新修改成功后默认立即生效，只提供黄色“撤回本次修改”，撤回走安全回滚并更新原消息；旧 confirmed 元数据只兼容读取。
 
 ## 5. 原生提醒
 

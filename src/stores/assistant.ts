@@ -300,23 +300,6 @@ export const useAssistantStore = defineStore('assistant', {
         return null;
       }
     },
-    async confirmActionCard(messageId: string): Promise<boolean> {
-      const message = this.messages.find((item) => item.id === messageId && item.role === 'assistant');
-      if (!message?.card || message.card.action !== 'update' || message.card.feedback !== 'pending') return false;
-      const previous = message.card;
-      const next: AssistantActionCard = { ...previous, feedback: 'confirmed', confirmedAt: Date.now() };
-      message.card = next;
-      if (!message.storedId) return true;
-      try {
-        const updated = await getServiceRegistry().conversations.updateMessageMetadata(message.storedId, serializeAssistantActionCard(next));
-        if (!updated) throw new Error('消息不存在');
-        return true;
-      } catch {
-        message.card = previous;
-        this.error = '确认状态保存失败，请稍后重试。';
-        return false;
-      }
-    },
     async markActionCardReverted(operationId: string): Promise<void> {
       const message = this.messages.find((item) => item.role === 'assistant' && item.card?.action === 'update' && item.card.operationId === operationId);
       if (!message?.card) return;

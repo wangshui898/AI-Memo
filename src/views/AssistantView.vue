@@ -44,7 +44,6 @@ const historyLoading = ref(false);
 const historyConversations = ref<AiConversation[]>([]);
 const historyMutating = ref(false);
 const historyClearing = ref(false);
-const feedbackBusyMessageId = ref<string | null>(null);
 const selectedModel = computed(() => store.models.find((model) => model.id === store.selectedModelId) ?? null);
 const selectedProvider = computed(() => (selectedModel.value ? providerForModelRecord(selectedModel.value) : null));
 const concreteModels = computed(() => store.models.flatMap((model) => {
@@ -246,14 +245,6 @@ function sendCorrection() {
   if (!actionableActionCardId.value || store.streaming) return;
   clearSpeechNotice();
   void store.send('撤回本次修改');
-}
-
-async function confirmCorrection(messageId: string) {
-  if (store.streaming || feedbackBusyMessageId.value) return;
-  feedbackBusyMessageId.value = messageId;
-  clearSpeechNotice();
-  try { await store.confirmActionCard(messageId); }
-  finally { feedbackBusyMessageId.value = null; }
 }
 
 async function beginVoice() {
@@ -558,8 +549,7 @@ onBeforeUnmount(() => {
               v-if="message.role === 'assistant' && message.card"
               :card="message.card"
               :show-feedback-actions="message.id === actionableActionCardId"
-              :feedback-busy="store.streaming || feedbackBusyMessageId === message.id"
-              @confirm="confirmCorrection(message.id)"
+              :feedback-busy="store.streaming"
               @undo="sendCorrection"
             />
             <div v-else class="bubble">

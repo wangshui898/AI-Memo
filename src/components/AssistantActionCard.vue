@@ -9,7 +9,7 @@ const props = withDefaults(defineProps<{
   feedbackBusy?: boolean;
 }>(), { showFeedbackActions: false, feedbackBusy: false });
 
-const emit = defineEmits<{ (event: 'confirm'): void; (event: 'undo'): void }>();
+const emit = defineEmits<{ (event: 'undo'): void }>();
 
 const reverted = computed(() => props.card.action === 'update' && props.card.feedback === 'reverted');
 const tone = computed(() => {
@@ -74,13 +74,9 @@ function reminderOffsetLabel(item: AssistantActionCardItem): string {
     <p v-if="card.notice" class="action-notice">{{ card.notice }}</p>
 
     <footer v-if="card.action === 'update' && card.feedback === 'pending' && showFeedbackActions" class="action-feedback">
-      <button type="button" class="feedback-button confirm" :disabled="feedbackBusy" @click="emit('confirm')">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.2 4.2L19 7" /></svg>
-        <span>确认</span>
-      </button>
       <button type="button" class="feedback-button undo" :disabled="feedbackBusy" @click="emit('undo')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 8 4.5 12.5 9 17M5 12.5h8.2a5 5 0 0 1 5 5V19" /></svg>
-        <span>撤销</span>
+        <span>撤回本次修改</span>
       </button>
     </footer>
     <footer v-else-if="card.action === 'update' && card.feedback === 'confirmed'" class="action-state confirmed">
@@ -144,13 +140,12 @@ function reminderOffsetLabel(item: AssistantActionCardItem): string {
 .reminder-time-row dd { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; }
 .reminder-offset { padding: 2px 6px; border-radius: 999px; background: rgba(245, 158, 11, .13); color: #9a5b08; font-size: 9.5px; font-style: normal; font-weight: 700; white-space: nowrap; }
 .action-notice { margin: 8px 0 0; padding: 6px 8px; border-radius: 9px; background: rgba(245, 158, 11, .1); color: #9a5b08; font-size: 10.5px; line-height: 1.45; }
-.action-feedback { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--separator); }
+.action-feedback { display: flex; justify-content: flex-end; margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--separator); }
 .feedback-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 34px; padding: 0 12px; border-radius: 999px; font: inherit; font-size: 12px; font-weight: 700; line-height: 1; cursor: pointer; transition: transform .15s ease, filter .15s ease, opacity .15s ease; }
 .feedback-button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .feedback-button:active:not(:disabled) { transform: scale(.95); }
 .feedback-button:disabled { opacity: .5; cursor: wait; }
-.feedback-button.confirm { border: 1px solid rgba(15, 155, 130, .45); background: #0f9b82; color: #fff; box-shadow: 0 5px 13px rgba(15, 155, 130, .2); }
-.feedback-button.undo { border: 1px solid rgba(210, 138, 22, .42); background: rgba(245, 158, 11, .17); color: #9a5b08; }
+.feedback-button.undo { min-width: 118px; border: 1px solid rgba(210, 138, 22, .42); background: rgba(245, 158, 11, .17); color: #9a5b08; }
 .action-state { display: flex; align-items: center; gap: 5px; margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--separator); font-size: 11px; font-weight: 650; }
 .action-state svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .action-state.confirmed { color: #0f9b82; }

@@ -4,6 +4,12 @@
 
 ## [未发布] - 2026-12-26
 
+### AI 修改默认生效，移除无业务意义的确认按钮
+
+- 修改操作原本就在 `ChatService/AssistantOperationService` 回读成功后立即写入 memo 并同步提醒；旧绿色“确认”只把 `ai_messages.metadata.feedback` 从 pending 改 confirmed，不再次执行业务。现从 `AssistantActionCard` 删除确认按钮和 confirm emit，仅保留黄色“撤回本次修改”。
+- `AssistantView` 删除 confirmCorrection/feedbackBusyMessageId 与 `@confirm`；`AssistantStore.confirmActionCard` 移除。点按钮仍通过 `sendCorrection()` 发送自然语言撤回，走安全回滚并更新原卡 reverted。旧 confirmed 元数据、解析与只读状态 footer 保留兼容。
+- `tests/assistantCards.spec.ts` 改为直接构造旧版 confirmed 卡片验证兼容读取，同时继续验证 pending 修改可安全撤回与元数据持久化；类型检查与3个卡片用例通过。
+
 ### 文档基线 V5.0 全量对齐
 
 - 新增 `docs/requirements/AI智能备忘录产品与开发基线v5.0.md` 作为唯一当前需求与重建基线，覆盖产品定位、技术栈、信息架构、16表数据库与v15迁移、备忘录/便签/分类、视觉与手势、单一AI协议/结果卡、模型与云语音、原生提醒、备份/WebDAV/初始化、GitHub Release/App更新、隐私、验收、重建顺序与限制。

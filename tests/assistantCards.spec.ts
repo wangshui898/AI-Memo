@@ -114,7 +114,7 @@ describe('assistant action card runtime and persistence', () => {
     });
   });
 
-  it('persists confirmed and reverted feedback on the original assistant message while keeping plain chat text unchanged', async () => {
+  it('persists reverted feedback while still reading legacy confirmed cards and keeping plain chat unchanged', async () => {
     await services.agents.ensureBuiltinAgents();
     const agent = (await services.agents.list())[0]!;
     const conversation = await services.conversations.create({ title: '卡片确认', agentId: agent.id, agentName: agent.name, modelId: null, modelName: null, promptVersionId: null });
@@ -122,7 +122,8 @@ describe('assistant action card runtime and persistence', () => {
       version: 1, action: 'update', occurredAt: NOW, operationId, feedback: 'pending',
       items: [{ targetType: 'memo', title: '修改后的标题', changes: ['标题已更新'] }],
     });
-    const confirmStored = await services.conversations.append(conversation.id, { role: 'assistant', content: '已修改备忘录', metadata: serializeAssistantActionCard(makeCard('op-confirm')) });
+    const legacyConfirmed = { ...makeCard('op-legacy-confirm'), feedback: 'confirmed' as const, confirmedAt: NOW };
+    const confirmStored = await services.conversations.append(conversation.id, { role: 'assistant', content: '旧版已确认备忘录', metadata: serializeAssistantActionCard(legacyConfirmed) });
     const revertStored = await services.conversations.append(conversation.id, { role: 'assistant', content: '已修改另一条', metadata: serializeAssistantActionCard(makeCard('op-revert')) });
     const plainStored = await services.conversations.append(conversation.id, { role: 'assistant', content: '这是普通聊天回复' });
     expect(plainStored.metadata).toBeNull();
@@ -132,15 +133,13 @@ describe('assistant action card runtime and persistence', () => {
       { id: confirmStored.id, storedId: confirmStored.id, role: 'assistant', content: confirmStored.content, createdAt: NOW, card: parseAssistantActionCard(confirmStored.metadata) ?? undefined },
       { id: revertStored.id, storedId: revertStored.id, role: 'assistant', content: revertStored.content, createdAt: NOW, card: parseAssistantActionCard(revertStored.metadata) ?? undefined },
     ];
-    expect(await store.confirmActionCard(confirmStored.id)).toBe(true);
     expect(store.messages[0]?.card).toMatchObject({ feedback: 'confirmed', confirmedAt: NOW });
-    expect(await store.confirmActionCard(confirmStored.id)).toBe(false);
 
     await store.markActionCardReverted('op-revert');
     expect(store.messages[1]?.card).toMatchObject({ feedback: 'reverted', revertedAt: NOW });
 
     const reloaded = await services.conversations.messages(conversation.id);
-    expect(reloaded.find((message) => message.id === confirmStored.id)).toMatchObject({ content: '已修改备忘录' });
+    expect(reloaded.find((message) => message.id === confirmStored.id)).toMatchObject({ content: '旧版已确认备忘录' });
     expect(parseAssistantActionCard(reloaded.find((message) => message.id === confirmStored.id)?.metadata)).toMatchObject({ feedback: 'confirmed', confirmedAt: NOW });
     expect(parseAssistantActionCard(reloaded.find((message) => message.id === revertStored.id)?.metadata)).toMatchObject({ feedback: 'reverted', revertedAt: NOW });
     expect(reloaded.find((message) => message.id === plainStored.id)?.metadata).toBeNull();
