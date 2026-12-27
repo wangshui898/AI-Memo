@@ -146,5 +146,6 @@
 - [x] 双时间配色回调：时间区改成一张淡蓝色小卡，计划与提醒两行都在卡内；提醒开启且时刻不同时仅提醒行用柔蓝文字加粗，详情同步淡蓝强调，均去除红色背景。提前/延后提醒文字移回卡片底部原信息行的分类后、创建前并保持红字；其他卡片区域和提醒逻辑不变。
 - [x] 卡片正文收口与标题下提醒：`MemoCard`删除正文摘要渲染和`.memo-summary`，完整正文仅在详情页；把提前/延后红字独立成`.memo-reminder-lead`，置于标题正下方、淡蓝双时间卡上方。无提醒时标题与底部meta保留8px间距，其余分类、双时间、状态、操作与提醒逻辑不变。
 - [x] 卡片底栏合并：`MemoCard`删除创建时间与`.memo-meta`，分类/未分类下拉和优先级放入左侧`.memo-footer-meta`，与右侧完成/喇叭/删除同一行；统一按钮27px高、bottom10px，常规卡37px底内边距，删除/批量态取消预留并恢复普通流。淡蓝时间卡压缩行高23px、间距3px、内边距7px并去掉底margin，卡片整体更紧凑。
+- [x] 底栏重叠修复：绝对定位预留37px被全局`.memo-card padding !important`覆盖导致分类行压住时间卡。现改为正常流`.memo-footer` Flex：左侧分类/优先级，右侧完成/喇叭/删除，移除按钮absolute与所有固定padding特判，由内容自然撑高；时间卡结束后margin-top10排底栏，passive态22px。
 - [x] 闹钟进页性能优化：定位 `AlarmView.load` 阻塞等待 `reconcile` 且常规 SQL 把所有 `scheduled` 都逐条重新注册为根因。`reconcile(now, {includeScheduled:true})` 仅用于备份恢复和从权限设置返回；默认只补无 reminder 行的定时事项并重试 failed，已有 scheduled 继续由原生 AlarmManager、开机/时间广播与冷启动 `rescheduleStored` 后台维护。闹钟页先 `syncTriggered` 后并行取设置/卡片/历史/权限并立即展示，权限五项并发，reconcile 改为单飞后台任务并在 synced>0 时刷新列表；新用例验证 routine 零次 native schedule、restore 一次。
 - [x] 四点手柄防误触：`LongPressReorderOptions` 新增 `handleDelay=180ms`，手柄pointerdown不再preventDefault、setPointerCapture或直接进入dragging，只启动确认计时并屏蔽本次click。静止满180ms后走`armFromCard`进入drag-ready/轻震/捕获，之后超过4px才拖动；确认前移动超过8px则清计时、释放状态和点击抑制，把纵滑完整交给原生滚动。`.reorder-handle`静止态改为`touch-action:pan-y`，仅父卡片drag-ready/dragging时为none；主体600ms与备忘录/便签共用逻辑不变。

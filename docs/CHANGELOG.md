@@ -4,6 +4,13 @@
 
 ## [未发布] - 2026-12-26
 
+### 修复备忘录底栏与时间卡重叠，改用正常流自适应高度
+
+- 根因：上一版把 `.memo-footer-meta` 和三个操作按钮都设为 `position:absolute; bottom:10px`，依赖 `.memo-card` 的 37px 底部内边距预留空间；但 `main.css` 的全局 `.memo-card { padding: var(--card-padding-y) 17px !important; }` 覆盖了 scoped padding，实际只预留普通内边距，时间卡结束后底栏仍按绝对坐标压上来，分类行就盖住了淡蓝时间卡。
+- `MemoCard.vue` 改为一个正常文档流的 `.memo-footer` Flex 行：左侧 `.memo-footer-meta` 放分类/未分类下拉和优先级，右侧 `.memo-actions` 放完成、喇叭、删除；移除所有底栏按钮的 `position:absolute/right/bottom` 和常规卡 37px 预留、回收站/批量态 padding 特判。即使全局毛玻璃 padding 带 `!important`、卡片高度模式变化或提醒/时间块高度不同，底栏也会在内容之后自然排版，不再依赖固定数值对齐。
+- 底栏 `margin-top:10px; min-height:27px`，回收站与批量态无操作按钮时仅保留 22px 分类信息行；分类仍可在剩余宽度内裁切，操作按钮保持 27px 高和 6px 间距，本次修复不改变任何内容或提醒数据。
+- `npm run typecheck`、Vitest 5 共 24 个测试文件、136 个用例、Vite 生产构建与 Capacitor 同步通过；分类/优先级与时间卡零重叠、长分类、紧凑/标准/舒适卡片高度、回收站/批量态及按钮触控由用户真机复验。
+
 ### 备忘录卡片底栏合并分类与操作，移除创建时间
 
 - `MemoCard.vue` 移除创建时间渲染与 `formatCreatedAt` 依赖；原 `.memo-meta` 行取消。分类/未分类下拉与优先级改放入底部 `.memo-footer-meta`，固定在卡片左侧并垂直居中，与右侧“完成 / 喇叭 / 删除”按钮同一行；分类过长时在剩余宽度内裁切，不挤压操作按钮。
