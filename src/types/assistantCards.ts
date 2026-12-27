@@ -1,3 +1,5 @@
+import { reminderTriggerAt } from '@/utils/reminderTime';
+
 export type AssistantActionCardAction = 'create' | 'update' | 'delete';
 
 export type AssistantActionCardTarget = 'memo' | 'note';
@@ -72,4 +74,39 @@ export function parseAssistantActionCard(raw: string | null | undefined): Assist
 export function serializeAssistantActionCard(card: AssistantActionCard): string {
   const metadata: AssistantMessageMetadata = { assistantCard: card };
   return JSON.stringify(metadata);
+}
+
+export interface MemoCreatedCardInput {
+  title: string;
+  content: string;
+  scheduledAt: number | null;
+  createdAt: number;
+  operationId?: string | null;
+  duplicate: boolean;
+  remindBeforeMinutes: number;
+  remindAfterMinutes: number;
+  reminderScheduled: boolean;
+  reminderDisabled: boolean;
+  reminderWarning: string | null;
+}
+
+/** AI 对话创建与手动页自然语言识别保存共用同一备忘录新增卡片结构。 */
+export function buildMemoCreatedActionCard(input: MemoCreatedCardInput): AssistantActionCard {
+  const reminderAt = input.scheduledAt !== null && input.reminderScheduled
+    ? reminderTriggerAt(input.scheduledAt, input.remindBeforeMinutes, input.remindAfterMinutes)
+    : null;
+  return {
+    version: 1,
+    action: 'create',
+    occurredAt: input.createdAt,
+    duplicate: input.duplicate,
+    operationId: input.operationId ?? null,
+    notice: input.reminderWarning,
+    items: [{
+      targetType: 'memo', title: input.title, content: input.content, scheduledAt: input.scheduledAt,
+      reminderAt,
+      reminderStatus: input.reminderScheduled ? 'scheduled' : input.reminderDisabled ? 'disabled' : 'failed',
+      remindBeforeMinutes: input.remindBeforeMinutes, remindAfterMinutes: input.remindAfterMinutes,
+    }],
+  };
 }

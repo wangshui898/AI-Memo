@@ -7,8 +7,9 @@ import { useAssistantStore } from '@/stores/assistant';
 import NaturalLanguageMemoPrompt from '@/components/NaturalLanguageMemoPrompt.vue';
 import GlassDateTimePicker from '@/components/GlassDateTimePicker.vue';
 import GlassOptionPicker from '@/components/GlassOptionPicker.vue';
-import type { MemoPriority } from '@/types/models';
+import type { Memo, MemoPriority } from '@/types/models';
 import type { AlarmSettings, VoiceMemoDraft } from '@/services';
+import { buildMemoCreatedActionCard, serializeAssistantActionCard } from '@/types/assistantCards';
 import { formatDateTime, fromDateTimeLocal, resolveTimezone, toDateTimeLocal } from '@/utils/format';
 import { reminderTriggerAt } from '@/utils/reminderTime';
 
@@ -137,13 +138,29 @@ async function handleNaturalLanguage(text: string) {
   }
 }
 
-async function persistAiDraftConversation(memoIdValue: string, memoTitle: string, draft: VoiceMemoDraft) {
+async function persistAiDraftConversation(saved: Memo, draft: VoiceMemoDraft, reminderWarning: string | null) {
   const services = getServiceRegistry();
   const agents = await services.agents.list();
   const agent = (draft.agentId ? await services.agents.findById(draft.agentId) : null) ?? agents[0] ?? null;
   if (!agent) return;
+  const reminder = await services.reminder.findByMemoId(saved.id);
+  const reminderScheduled = reminder?.status === 'scheduled';
+  const reminderDisabled = !form.reminderEnabled;
+  const card = buildMemoCreatedActionCard({
+    title: saved.title,
+    content: saved.content,
+    scheduledAt: saved.scheduledAt,
+    createdAt: saved.createdAt,
+    operationId: null,
+    duplicate: false,
+    remindBeforeMinutes: saved.remindBeforeMinutes,
+    remindAfterMinutes: saved.remindAfterMinutes,
+    reminderScheduled,
+    reminderDisabled,
+    reminderWarning,
+  });
   const conversation = await services.conversations.create({
-    title: `智能整理：${memoTitle.slice(0, 20)}`,
+    title: `自然语言识别：${saved.title.slice(0, 20)}`,
     agentId: agent.id,
     agentName: agent.name,
     modelId: draft.modelId,
@@ -151,14 +168,15 @@ async function persistAiDraftConversation(memoIdValue: string, memoTitle: string
     promptVersionId: null,
     promptVersionSnapshot: null,
   });
-  await services.conversations.append(conversation.id, { role: 'user', content: draft.transcript });
-  const summary = `已根据自然语言整理并保存备忘录「${memoTitle}」。\n标题：${draft.title}\n内容：${draft.content || '无'}\n分类：${memoStore.categories.find((item) => item.id === draft.categoryId)?.name ?? '未分类'}\n计划时间：${draft.scheduledAt ? toDateTimeLocal(draft.scheduledAt).replace('T', ' ') : '未设置'}\n优先级：${draft.priority}\n提醒：${form.reminderEnabled ? '开启' : '关闭'}`;
-  await services.conversations.append(conversation.id, { role: 'assistant', content: summary });
+  const userStored = await services.conversations.append(conversation.id, { role: 'user', content: draft.transcript });
+  const summary = `已通过自然语言识别并保存到备忘录：${saved.title}`;
+  const assistantStored = await services.conversations.append(conversation.id, {
+    role: 'assistant', content: summary, metadata: serializeAssistantActionCard(card),
+  });
   const assistant = useAssistantStore();
-  const voiceMessageAt = Date.now();
   assistant.messages = [
-    { id: `ai-u-${voiceMessageAt}`, role: 'user', content: draft.transcript, createdAt: voiceMessageAt },
-    { id: `ai-a-${voiceMessageAt + 1}`, role: 'assistant', content: summary, createdAt: voiceMessageAt },
+    { id: userStored.id, storedId: userStored.id, role: 'user', content: draft.transcript, createdAt: Number(userStored.createdAt) },
+    { id: assistantStored.id, storedId: assistantStored.id, role: 'assistant', content: summary, createdAt: Number(assistantStored.createdAt), card },
   ];
   assistant.conversationId = conversation.id;
   assistant.agentId = agent.id;
@@ -166,7 +184,6 @@ async function persistAiDraftConversation(memoIdValue: string, memoTitle: string
   assistant.historyLoaded = true;
   assistant.error = null;
   assistant.pendingSuggestions = [];
-  return memoIdValue;
 }
 async function save() {
   error.value = '';
@@ -208,7 +225,7 @@ async function save() {
       try { await getServiceRegistry().reminder.cancelByMemoId(saved.id); } catch { /* a missing native task must not undo a saved memo */ }
     }
     if (!isEdit.value && aiDraft.value) {
-      await persistAiDraftConversation(saved.id, saved.title, aiDraft.value);
+      await persistAiDraftConversation(saved, aiDraft.value, reminderWarning || null);
     }
     await router.replace({ name: 'memo-detail', params: { id: saved.id }, query: reminderWarning ? { reminderWarning } : {} });
   } catch (cause) {

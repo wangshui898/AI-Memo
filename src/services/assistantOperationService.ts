@@ -2,7 +2,7 @@ import type { SqliteDriver } from '@/database';
 import type { Memo, MemoPriority, Reminder, ReminderStatus } from '@/types/models';
 import { formatDateTime } from '@/utils/format';
 import type { AssistantTarget } from '@/ai/assistantProtocol';
-import type { AssistantActionCard } from '@/types/assistantCards';
+import { buildMemoCreatedActionCard, type AssistantActionCard } from '@/types/assistantCards';
 import type { DefaultClassificationService } from './classificationService';
 import type { DefaultMemoService } from './memoService';
 import type { DefaultQuickNoteService } from './quickNoteService';
@@ -420,20 +420,11 @@ export class AssistantOperationService {
       duplicate,
       reminderScheduled,
       reminderWarning,
-      card: {
-        version: 1,
-        action: 'create',
-        occurredAt: createdAt,
+      card: buildMemoCreatedActionCard({
+        title, content, scheduledAt, createdAt, operationId,
         duplicate,
-        operationId,
-        notice: reminderWarning,
-        items: [{
-          targetType: 'memo', title, content, scheduledAt,
-          reminderAt: reminderScheduled ? reminderTriggerAt(scheduledAt, remindBeforeMinutes, remindAfterMinutes) : null,
-          reminderStatus: reminderScheduled ? 'scheduled' : reminderDisabled ? 'disabled' : 'failed',
-          remindBeforeMinutes, remindAfterMinutes,
-        }],
-      },
+        remindBeforeMinutes, remindAfterMinutes, reminderScheduled, reminderDisabled, reminderWarning,
+      }),
     };
   }
 

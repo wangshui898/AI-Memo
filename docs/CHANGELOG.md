@@ -4,6 +4,13 @@
 
 ## [未发布] - 2026-12-26
 
+### 自然语言识别保存复用操作结果卡片
+
+- 新增 `MemoCreatedCardInput` 与 `buildMemoCreatedActionCard`，把新增备忘录结果卡的标题、正文、计划时间、实际提醒时间、提前/延后分钟数、提醒状态与警告收敛到同一构造入口；AI 对话创建和手动新增页的自然语言识别保存现在共用该入口，避免两处展示规则漂移。
+- `MemoEditorView.save` 保存并注册提醒后，从回读的 `Memo` 与 `reminder.findByMemoId` 获取真实标题、内容、计划时间、偏移和提醒状态，再生成绿色新增结果卡；识别失败或提醒注册失败不会被伪装成成功卡。
+- 手动自然语言保存会创建标题为 `自然语言识别：<备忘录标题>` 的会话：用户消息保留识别原话，助手消息正文保留纯文本回退，`metadata.assistantCard` 写入完整卡片；内存中的助手 store 同步写入同一条会话和两张消息，切到 AI 助手即可直接看到，重新载入历史时也会从数据库恢复卡片。
+- `npm run typecheck`、Vitest 5 共 23 个测试文件、132 个用例、Vite 生产构建与 Capacitor 同步通过；共享卡片构造继续由现有 `tests/assistantCards.spec.ts` 的新增/修改/删除/确认撤回及元数据往返用例覆盖；真实 Android 真机上的保存后历史卡片观感由用户验收。
+
 ### 便签删除/详情、自然语言入口、提醒时间表达、统计精简与次数配色回调
 
 - 便签恢复卡片内独立删除按钮：`NotesView` 移除 `.note-swipe-shell` 包装、左滑指针跟踪、吸附状态和红色底层删除按钮，卡片回归直接 `.note-row`；操作区顺序为置顶、完成、复制图标、删除图标。复制仍直接写剪贴板并toast；删除仍确认后软删除到已删除。删除 `src/utils/noteSwipe.ts` 及 `tests/reorderPreview.spec.ts` 的左滑阈值用例；`useLongPressReorder` 继续仅保留0.6秒拖动/四点手柄，不含2秒复制。
