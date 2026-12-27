@@ -4,6 +4,13 @@
 
 ## [未发布] - 2026-12-26
 
+### AI 修改卡的确认/撤销按钮不再落在输入条下方
+
+- 根因：`AssistantView` 的自动滚动监听只跟踪会话、消息数量、最后一条正文和建议数量，没有跟踪 `store.streaming` 结束及 `actionableActionCardId` 变化。修改回复写入时先按“尚无确认/撤销 footer”的高度滚到底；随后 `finally` 把 `streaming` 置为 false，`showFeedbackActions` 才成立并渲染约 50px 高的按钮区。由于聊天滚动区是 `overflow-y:auto` 的独立视口，增加的高度被裁在输入条上方边界之外，看起来就是按钮被输入框挡住。
+- 自动滚动监听现同时跟踪最后消息 `streaming`、store 全局 `streaming` 与 `actionableActionCardId`。普通流式更新继续平滑跟随；当流式结束且出现可操作修改卡时，调用 `restoreLatestPosition()`，等待 `nextTick` 和下一帧 DOM/布局稳定后按包含按钮的最终 `scrollHeight` 自动贴底。确认、撤回或保存失败恢复 pending 时 ID 变化也会重新校正。
+- `.chat-stream` 底部内边距由 18px 调为 28px，`scroll-padding-bottom` 由 20px 调为 30px，为最末操作卡保留清晰间距；输入条继续是 Flex 独立占位，不覆盖聊天内容。卡片确认/撤回、消息持久化和模型协议均未改动，无数据库迁移。
+- `npm run typecheck`、Vitest 5 共 24 个测试文件、136 个用例、Vite 生产构建与 Capacitor 同步通过；修改回复后按钮完整可见、确认/撤销触控、键盘弹出后再次贴底及不同屏高观感由用户真机验收。
+
 ### 四点手柄改为短按确认，避免起手滚动误触排序
 
 - `useLongPressReorder` 新增 `handleDelay`（默认180ms）：四点手柄不再在 `pointerdown` 时 `preventDefault`、捕获指针并立即进入拖动，而是像卡片主体一样等待确认窗。按下手柄只锁定本次 click，不上抛详情；180ms 内任意方向移动超过原有 8px 阈值即清除计时、取消各层拖动状态并释放点击抑制，本次手势完整交给系统原生上下滚动。

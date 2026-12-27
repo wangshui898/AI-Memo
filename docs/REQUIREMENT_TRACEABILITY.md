@@ -81,5 +81,6 @@
 | 自然语言入口增强、计划/提醒双时间与AI卡片偏移、统计精简、详情单排、更浅次数锁态 | 新增页自然语言入口改蓝紫青渐变白色扁平图标胶囊；MemoEditor预览并播报计划/提醒时间及提前延后，显式偏移覆盖默认关闭；AI卡片写before/after，新增卡去掉添加时间而展示计划/提醒时间与提前/延后胶囊；统计只留汇总卡和模型统计；便签详情四按钮单排；次数锁定背景调浅#f3f4f6 | `NaturalLanguageMemoPrompt.vue`、`MemoEditorView.vue`、`AssistantActionCard.vue`、`assistantCards.ts`、`assistantOperationService.ts`、`chatService.ts`、`StatisticsPanel.vue`、`NoteDetailView.vue`、`AlarmView.vue`、`tests/assistantCards.spec.ts`；23文件132用例、类型检查/构建通过；assistantCards验证18:00计划/17:30提醒/提前30；真机视觉与交互由用户确认 |
 | AI 助手文字发送一次点按并收起输入法 | `AssistantView.vue` 发送按钮可发送时 `pointerdown` 阻止默认焦点转移并直接 `send()`，方法主动 blur 输入框及当前焦点；草稿清空使后续 click 幂等，回车发送也收键盘；streaming 时按钮仍为停止 | 类型检查、23文件132用例、生产构建与 Capacitor 同步通过；不改消息/模型数据；Android WebView 真机首次点按、收键盘和停止触控由用户确认 |
 | AI 助手输入法弹出时最新内容保持在键盘上方 | `assistantViewportHeight` 按 `visualViewport.height` 绑定助手页高度并监听 resize；输入框 focus 立即及键盘动画多个时点调用 `restoreLatestPosition`，resize 后下一帧在聚焦/键盘可见时贴底；blur/卸载清理任务，键盘稳定后仍可手动上滑历史 | 类型检查、23文件132用例、生产构建与 Capacitor 同步通过；不改数据/模型；Android 各厂商输入法覆盖与滚动落点由用户真机确认 |
+| AI 修改卡的确认/撤销被输入条挡住 | footer 在 streaming 结束后才渲染，旧自动滚动未追踪该变化，按钮增高落到裁剪边界外。自动跟随现跟踪最后消息/全局 streaming 与 actionableActionCardId；可操作修改卡出现后 nextTick+RAF 按最终高度 auto 贴底，聊天底部留白28px、scroll-padding30px；Flex输入条不覆盖内容 | `AssistantView.vue`、`AssistantActionCard.vue`；24文件136用例、类型检查、生产构建与Cap同步通过；真实修改回复后按钮完整显示、确认/撤销触控与键盘态贴底由用户确认 |
 
 上述验收由用户执行，不因文档更新而视为已通过。

@@ -398,8 +398,22 @@ async function restoreLatestPosition() {
 }
 
 watch(
-  () => [store.conversationId, store.messages.length, store.messages.at(-1)?.content ?? '', store.pendingSuggestions.length],
+  () => [
+    store.conversationId,
+    store.messages.length,
+    store.messages.at(-1)?.content ?? '',
+    store.messages.at(-1)?.streaming ?? false,
+    store.streaming,
+    actionableActionCardId.value,
+    store.pendingSuggestions.length,
+  ],
   async () => {
+    // 修改卡在请求结束后才显示确认/撤销，footer 会让滚动内容突然增高；
+    // 此时再按最终高度贴底，避免按钮落在输入条下方。
+    if (!store.streaming && actionableActionCardId.value) {
+      await restoreLatestPosition();
+      return;
+    }
     await nextTick();
     scrollToLatest('smooth');
   },
@@ -762,11 +776,11 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 12px;
   min-height: 0;
-  padding: 4px 2px 18px;
+  padding: 4px 2px 28px;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scroll-padding-bottom: 20px;
+  scroll-padding-bottom: 30px;
   -webkit-overflow-scrolling: touch;
 }
 .message-list { display: flex; flex: 1 0 auto; flex-direction: column; gap: 14px; }
