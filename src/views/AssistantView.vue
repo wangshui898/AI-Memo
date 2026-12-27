@@ -19,6 +19,7 @@ const store = useAssistantStore();
 const ui = useUiStore();
 const router = useRouter();
 const draft = ref('');
+const composerInputRef = ref<HTMLInputElement | null>(null);
 const voicePhase = ref<'idle' | 'starting' | 'recording' | 'transcribing'>('idle');
 const speechError = ref('');
 let autoStopTimer: ReturnType<typeof setTimeout> | null = null;
@@ -180,10 +181,25 @@ async function clearHistoryConversations() {
 
 async function send() {
   if (!canSend.value) return;
+  // 与备忘录自然语言输入一致：提交时主动失焦收起输入法，避免移动端第一次点发送只收键盘。
+  composerInputRef.value?.blur();
+  if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) document.activeElement.blur();
   clearSpeechNotice();
   const text = draft.value;
   draft.value = '';
   await store.send(text);
+}
+
+function onSendPointerDown(event: PointerEvent) {
+  if (store.streaming || !canSend.value) return;
+  event.preventDefault();
+  event.stopPropagation();
+  void send();
+}
+
+function onSendClick() {
+  if (store.streaming) store.stop();
+  else void send();
 }
 
 function onKeydown(event: KeyboardEvent) {
@@ -493,8 +509,8 @@ onBeforeUnmount(() => {
           <svg v-if="voicePhase === 'recording'" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" /></svg>
           <svg v-else viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7" /></svg>
         </button>
-        <input v-model="draft" class="composer-input" type="text" maxlength="2000" enterkeyhint="send" autocomplete="off" :disabled="voicePhase !== 'idle'" :placeholder="composerPlaceholder" @input="onDraftInput" @keydown="onKeydown" />
-        <button type="button" class="send-button" :disabled="!store.streaming && !canSend" @click="store.streaming ? store.stop() : send()">
+        <input ref="composerInputRef" v-model="draft" class="composer-input" type="text" maxlength="2000" enterkeyhint="send" autocomplete="off" :disabled="voicePhase !== 'idle'" :placeholder="composerPlaceholder" @input="onDraftInput" @keydown="onKeydown" />
+        <button type="button" class="send-button" :disabled="!store.streaming && !canSend" @pointerdown="onSendPointerDown" @click="onSendClick">
           {{ store.streaming ? '停止' : '发送' }}
         </button>
       </div>
