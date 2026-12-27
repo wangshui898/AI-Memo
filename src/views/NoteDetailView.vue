@@ -185,5 +185,4 @@ onMounted(loadNote);
 .button-danger { border-color: rgba(224, 98, 107, .25); background: var(--danger-surface); color: var(--danger-ink); }
 .button:disabled { opacity: .55; cursor: wait; }
 [data-theme="dark"] .status-badge.done { color: #6fd8c4; }
-@media (max-width: 390px) { .action-grid { grid-template-columns: repeat(2, 1fr); } }
 </style>

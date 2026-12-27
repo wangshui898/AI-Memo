@@ -13,6 +13,8 @@ export interface AssistantActionCardItem {
   scheduledAt?: number | null;
   reminderAt?: number | null;
   reminderStatus?: AssistantReminderDisplayStatus;
+  remindBeforeMinutes?: number;
+  remindAfterMinutes?: number;
   changes?: string[];
 }
 

@@ -9,7 +9,7 @@ import GlassDateTimePicker from '@/components/GlassDateTimePicker.vue';
 import GlassOptionPicker from '@/components/GlassOptionPicker.vue';
 import type { MemoPriority } from '@/types/models';
 import type { AlarmSettings, VoiceMemoDraft } from '@/services';
-import { fromDateTimeLocal, resolveTimezone, toDateTimeLocal } from '@/utils/format';
+import { formatDateTime, fromDateTimeLocal, resolveTimezone, toDateTimeLocal } from '@/utils/format';
 import { reminderTriggerAt } from '@/utils/reminderTime';
 
 const route = useRoute();
@@ -77,6 +77,19 @@ const repeatPickerOptions: GlassPickerOption[] = [
   { value: 'FREQ=MONTHLY', label: '每月', icon: '📅', description: '每月同一日期提醒' },
 ];
 
+function reminderOffsetText(before: number, after: number): string {
+  if (before > 0) return `提前 ${before} 分钟`;
+  if (after > 0) return `延后 ${after} 分钟`;
+  return '到点提醒';
+}
+
+const reminderPreview = computed(() => {
+  const scheduledAt = fromDateTimeLocal(form.scheduledAt);
+  if (scheduledAt === null || !form.reminderEnabled) return null;
+  const remindAt = reminderTriggerAt(scheduledAt, form.remindBeforeMinutes, form.remindAfterMinutes);
+  return { scheduledAt, remindAt, offsetLabel: reminderOffsetText(form.remindBeforeMinutes, form.remindAfterMinutes) };
+});
+
 watch(() => form.scheduledAt, (value) => {
   if (!value) form.reminderEnabled = false;
   else if (!isEdit.value) form.reminderEnabled = defaultAlarmEnabled.value;
@@ -106,9 +119,15 @@ async function handleNaturalLanguage(text: string) {
     form.remindBeforeMinutes = draft.remindBeforeMinutes;
     form.remindAfterMinutes = draft.remindAfterMinutes;
     form.priority = draft.priority;
-    form.reminderEnabled = draft.reminderEnabled && Boolean(draft.scheduledAt) && defaultAlarmEnabled.value;
+    const explicitReminder = draft.remindBeforeMinutes > 0 || draft.remindAfterMinutes > 0;
+    form.reminderEnabled = draft.reminderEnabled && Boolean(draft.scheduledAt) && (defaultAlarmEnabled.value || explicitReminder);
     form.repeatRule = draft.repeatRule ?? 'none';
-    extractionStatus.value = draft.warning || '已根据你的描述填好表单，可以继续修改后直接保存。';
+    const reminderAt = draft.scheduledAt !== null && form.reminderEnabled
+      ? reminderTriggerAt(draft.scheduledAt, draft.remindBeforeMinutes, draft.remindAfterMinutes)
+      : null;
+    extractionStatus.value = draft.warning || (draft.scheduledAt !== null
+      ? `已填入表单：计划时间 ${formatDateTime(draft.scheduledAt)}${reminderAt !== null ? `，提醒时间 ${formatDateTime(reminderAt)}（${reminderOffsetText(draft.remindBeforeMinutes, draft.remindAfterMinutes)}）` : ''}。可以继续调整后保存。`
+      : '已根据你的描述填好表单，可以继续修改后直接保存。');
     await scrollToSaveActions();
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '自然语言识别失败。';
@@ -289,6 +308,10 @@ onMounted(async () => {
           <label class="check-line"><input v-model="form.reminderEnabled" type="checkbox" :disabled="!form.scheduledAt" /><span>开启原生提醒</span></label>
           <GlassOptionPicker v-if="form.reminderEnabled" v-model="form.repeatRule" class="repeat-picker" :options="repeatPickerOptions" title="选择重复提醒" />
         </div>
+        <div v-if="reminderPreview" class="reminder-preview">
+          <div><span>计划时间</span><strong>{{ formatDateTime(reminderPreview.scheduledAt) }}</strong></div>
+          <div><span>提醒时间</span><strong>{{ formatDateTime(reminderPreview.remindAt) }}<em>{{ reminderPreview.offsetLabel }}</em></strong></div>
+        </div>
       </section>
 
       <div ref="saveActionsRef" class="form-actions">
@@ -415,6 +438,12 @@ onMounted(async () => {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
+.reminder-preview { display: flex; flex-direction: column; gap: 5px; margin-top: 7px; padding: 8px 10px; border: 1px solid rgba(79, 110, 247, .16); border-radius: 12px; background: rgba(79, 110, 247, .06); }
+.reminder-preview > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.reminder-preview span { flex: none; color: var(--color-muted); font-size: 10.5px; }
+.reminder-preview strong { display: inline-flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 5px; color: var(--color-ink); font-size: 11.5px; font-weight: 650; text-align: right; }
+.reminder-preview em { padding: 2px 6px; border-radius: 999px; background: rgba(245, 158, 11, .14); color: #9a5b08; font-size: 9.5px; font-style: normal; font-weight: 700; white-space: nowrap; }
+[data-theme="dark"] .reminder-preview em { color: #fbbf24; }
 
 .field {
   display: flex;

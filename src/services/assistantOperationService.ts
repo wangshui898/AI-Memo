@@ -431,6 +431,7 @@ export class AssistantOperationService {
           targetType: 'memo', title, content, scheduledAt,
           reminderAt: reminderScheduled ? reminderTriggerAt(scheduledAt, remindBeforeMinutes, remindAfterMinutes) : null,
           reminderStatus: reminderScheduled ? 'scheduled' : reminderDisabled ? 'disabled' : 'failed',
+          remindBeforeMinutes, remindAfterMinutes,
         }],
       },
     };

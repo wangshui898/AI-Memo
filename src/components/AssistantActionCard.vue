@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { formatDateTime } from '@/utils/format';
-import type { AssistantActionCard } from '@/types/assistantCards';
+import type { AssistantActionCard, AssistantActionCardItem } from '@/types/assistantCards';
 
 const props = withDefaults(defineProps<{
   card: AssistantActionCard;
@@ -39,6 +39,12 @@ function reminderLabel(action: AssistantActionCard['action'], status: string | u
   if (status === 'disabled') return action === 'update' ? '已关闭' : '未开启';
   return '未开启';
 }
+
+function reminderOffsetLabel(item: AssistantActionCardItem): string {
+  if ((item.remindBeforeMinutes ?? 0) > 0) return `提前 ${item.remindBeforeMinutes} 分钟`;
+  if ((item.remindAfterMinutes ?? 0) > 0) return `延后 ${item.remindAfterMinutes} 分钟`;
+  return '到点提醒';
+}
 </script>
 
 <template>
@@ -56,9 +62,9 @@ function reminderLabel(action: AssistantActionCard['action'], status: string | u
           <span v-for="change in item.changes" :key="change">{{ change }}</span>
         </div>
         <dl class="action-meta">
-          <div><dt>{{ primaryTimeLabel }}</dt><dd>{{ formatDateTime(card.occurredAt) }}</dd></div>
+          <div v-if="card.action !== 'create'"><dt>{{ primaryTimeLabel }}</dt><dd>{{ formatDateTime(card.occurredAt) }}</dd></div>
           <div v-if="(card.action === 'create' || card.action === 'update') && item.scheduledAt"><dt>计划时间</dt><dd>{{ formatDateTime(item.scheduledAt) }}</dd></div>
-          <div v-if="item.reminderAt"><dt>提醒时间</dt><dd>{{ formatDateTime(item.reminderAt) }}</dd></div>
+          <div v-if="item.reminderAt" class="reminder-time-row"><dt>提醒时间</dt><dd><span>{{ formatDateTime(item.reminderAt) }}</span><em v-if="card.action === 'create' || card.action === 'update'" class="reminder-offset">{{ reminderOffsetLabel(item) }}</em></dd></div>
           <div v-else-if="card.action === 'create' && item.reminderStatus"><dt>提醒</dt><dd>{{ reminderLabel(card.action, item.reminderStatus) }}</dd></div>
           <div v-else-if="card.action === 'update' && item.reminderStatus === 'disabled'"><dt>提醒</dt><dd>{{ reminderLabel(card.action, item.reminderStatus) }}</dd></div>
         </dl>
@@ -135,6 +141,8 @@ function reminderLabel(action: AssistantActionCard['action'], status: string | u
 .action-meta > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .action-meta dt { flex: none; color: var(--color-muted); font-size: 10.5px; }
 .action-meta dd { margin: 0; color: var(--color-ink); font-size: 11px; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.reminder-time-row dd { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; }
+.reminder-offset { padding: 2px 6px; border-radius: 999px; background: rgba(245, 158, 11, .13); color: #9a5b08; font-size: 9.5px; font-style: normal; font-weight: 700; white-space: nowrap; }
 .action-notice { margin: 8px 0 0; padding: 6px 8px; border-radius: 9px; background: rgba(245, 158, 11, .1); color: #9a5b08; font-size: 10.5px; line-height: 1.45; }
 .action-feedback { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--separator); }
 .feedback-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 34px; padding: 0 12px; border-radius: 999px; font: inherit; font-size: 12px; font-weight: 700; line-height: 1; cursor: pointer; transition: transform .15s ease, filter .15s ease, opacity .15s ease; }
@@ -155,6 +163,7 @@ function reminderLabel(action: AssistantActionCard['action'], status: string | u
 [data-theme="dark"] .assistant-action-card.tone-duplicate, [data-theme="dark"] .assistant-action-card.tone-reverted { --tone: #cbd5e1; }
 [data-theme="dark"] .action-changes { border-color: rgba(251, 191, 36, .18); background: rgba(245, 158, 11, .1); color: #f5cc7a; }
 [data-theme="dark"] .action-notice { color: #f5cc7a; }
+[data-theme="dark"] .reminder-offset { color: #fbbf24; }
 [data-theme="dark"] .feedback-button.undo { border-color: rgba(251, 191, 36, .32); color: #fbbf24; }
 [data-theme="dark"] .action-state.confirmed { color: #6fd8c4; }
 </style>

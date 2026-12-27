@@ -735,6 +735,7 @@ export class ChatService {
           targetType: 'memo', title: memo.title, content: memo.content,
           scheduledAt: memo.scheduledAt, reminderAt,
           reminderStatus,
+          remindBeforeMinutes: memo.remindBeforeMinutes, remindAfterMinutes: memo.remindAfterMinutes,
           changes: changes.filter((change) => !change.startsWith('提醒处理提示：')),
         }],
       };

@@ -76,11 +76,11 @@ describe('assistant action card runtime and persistence', () => {
 
   it('builds cards from verified create, update, duplicate, delete and revert results without involving the model in display fields', async () => {
     const conversationId = 'conversation-cards';
-    replies.push(JSON.stringify({ action: 'create', title: '买牛奶', content: '两盒低脂牛奶', date_expr: 'tomorrow', time_expr: '18:00', schedule_requested: true }));
-    const memoReply = await new ChatService().send({ conversationId, userMessage: '明天下午六点提醒我买牛奶，内容两盒低脂牛奶' });
+    replies.push(JSON.stringify({ action: 'create', title: '买牛奶', content: '两盒低脂牛奶', date_expr: 'tomorrow', time_expr: '18:00', schedule_requested: true, remind_before_minutes: 30 }));
+    const memoReply = await new ChatService().send({ conversationId, userMessage: '明天下午六点提醒我买牛奶，提前半小时，内容两盒低脂牛奶' });
     expect(memoReply.card).toMatchObject({
       version: 1, action: 'create', occurredAt: NOW, duplicate: false, operationId: memoReply.operationId,
-      items: [{ targetType: 'memo', title: '买牛奶', content: '两盒低脂牛奶', scheduledAt: TOMORROW_EVENING, reminderAt: TOMORROW_EVENING, reminderStatus: 'scheduled' }],
+      items: [{ targetType: 'memo', title: '买牛奶', content: '两盒低脂牛奶', scheduledAt: TOMORROW_EVENING, reminderAt: TOMORROW_EVENING - 30 * 60_000, reminderStatus: 'scheduled', remindBeforeMinutes: 30, remindAfterMinutes: 0 }],
     });
 
     replies.push(JSON.stringify({ action: 'create', title: '周末灵感', content: '做一张回复卡片' }));
@@ -97,7 +97,7 @@ describe('assistant action card runtime and persistence', () => {
     const updateReply = await new ChatService().send({ conversationId, userMessage: '把买牛奶改成买牛奶和面包，设为重要' });
     expect(updateReply.card).toMatchObject({
       action: 'update', feedback: 'pending', operationId: updateReply.operationId, occurredAt: NOW, notice: null,
-      items: [{ targetType: 'memo', title: '买牛奶和面包', content: '两盒低脂牛奶', scheduledAt: TOMORROW_EVENING, reminderAt: TOMORROW_EVENING }],
+      items: [{ targetType: 'memo', title: '买牛奶和面包', content: '两盒低脂牛奶', scheduledAt: TOMORROW_EVENING, reminderAt: TOMORROW_EVENING - 30 * 60_000, remindBeforeMinutes: 30, remindAfterMinutes: 0 }],
     });
     expect(updateReply.card?.items[0]?.changes).toEqual(expect.arrayContaining(['标题改为「买牛奶和面包」', '优先级改为「重要」']));
 

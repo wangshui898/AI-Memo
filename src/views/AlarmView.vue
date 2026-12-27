@@ -386,7 +386,7 @@ onBeforeUnmount(() => {
 .alarm-count-select, .alarm-status { display: inline-flex; align-items: center; justify-content: center; height: 25px; padding: 0 8px; border: 1px solid transparent; border-radius: 999px; font-size: 11px; font-weight: 650; line-height: 1; white-space: nowrap; }
 .alarm-count-select { gap: 1px; padding-left: 5px; border-color: var(--glass-border); background: var(--control-bg); color: var(--color-ink); cursor: pointer; transition: background .18s ease, color .18s ease, border-color .18s ease, transform .15s ease; }
 .alarm-count-select:disabled { opacity: .56; cursor: wait; }
-.alarm-count-select.locked { border-color: rgba(17, 24, 39, .12); background: #e5e7eb; color: #111827; }
+.alarm-count-select.locked { border-color: rgba(17, 24, 39, .09); background: #f3f4f6; color: #111827; }
 .alarm-count-select.open { border-color: rgba(17, 24, 39, .16); background: #fff; color: #111827; box-shadow: 0 2px 7px rgba(30, 45, 82, .1); }
 .count-chevron { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .16s ease; }
 .alarm-count-select.open .count-chevron { transform: rotate(180deg); }
