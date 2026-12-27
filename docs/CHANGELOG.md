@@ -4,6 +4,13 @@
 
 ## [未发布] - 2026-12-26
 
+### 文档基线 V5.0 全量对齐
+
+- 新增 `docs/requirements/AI智能备忘录产品与开发基线v5.0.md` 作为唯一当前需求与重建基线，覆盖产品定位、技术栈、信息架构、16表数据库与v15迁移、备忘录/便签/分类、视觉与手势、单一AI协议/结果卡、模型与云语音、原生提醒、备份/WebDAV/初始化、GitHub Release/App更新、隐私、验收、重建顺序与限制。
+- 重写 `docs/AGENTS.md`、`docs/ARCHITECTURE.md`、`docs/PROJECT_STATUS.md`、`docs/REQUIREMENT_TRACEABILITY.md`、`docs/planning/DEVELOPMENT_PROGRESS.md`、`docs/OPEN_QUESTIONS.md`，移除六智能体/Tool Calling/系统语音/旧SDK等已失效的当前口径；历史 CHANGELOG 保留。V4.3 Markdown 标记历史归档，旧 DOCX 不手改。
+- 统一当前自动化事实：数据库 v15、27个测试文件147用例、Vue3.5.48/TS6.0.3/Vite8.4.6/Capacitor9、Node24/npm12/JDK25/SDK37；真机/真实账号/Actions发布继续明确列为外部待验收。
+- README 文档索引新增 V5.0、决策记录并注明 V4.3 归档；本次仅文档调整，类型检查、147用例、生产构建和 Capacitor 同步结果沿用当前代码基线。
+
 ### 排序默认方向与菜单顺序调整
 
 - `MemoHomeView` 排序菜单顺序改为“到期时间”在上、“优先级”在下。到期时间首次点击为 `due asc`（计划时刻从近到远，即剩余时间短→长），第二次为剩余时间长→短；优先级首次点击改为 `priority desc`（紧急→重要→普通），第二次才为低→高；两字段均为第三次恢复默认。

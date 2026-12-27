@@ -1,62 +1,53 @@
-# AI-Memo 协作规范
+# AI-Memo 开发协作规范
 
-本文件面向接手仓库的开发者与 AI 助手。开始修改前先读 [项目状态](PROJECT_STATUS.md)、[待确认决策](OPEN_QUESTIONS.md) 和 [架构基线](ARCHITECTURE.md)。
+开始工作前先读 [V5.0 产品与开发基线](requirements/AI智能备忘录产品与开发基线v5.0.md)、[架构](ARCHITECTURE.md)、[当前状态](PROJECT_STATUS.md)。V4.3 及历史 DOCX 只用于追溯，不再指导开发。
 
-## 项目是什么
+## 权威顺序
 
-AI备忘录是一个本地优先的 Android 应用。用户可用自然语言或手动表单管理备忘录、分类、提醒和完成状态。应用负责持久化、权限、操作确认和原生提醒；模型只负责把自然语言理解成受约束的结构化参数，由 APP 校验并执行。
-
-## 权威来源
-
-发生冲突时按以下顺序处理，并在 [待确认决策](OPEN_QUESTIONS.md) 登记：
-
-1. 用户在当前会话中的最新明确指示。
-2. [V4.3 产品需求](requirements/AI智能备忘录开发需求v4.3.md) 的产品范围、交互和验收标准。
-3. [架构基线](ARCHITECTURE.md) 中已经确认的实现边界。
-4. [开发进度](planning/DEVELOPMENT_PROGRESS.md) 的任务拆分。
-
-如果高优先级来源本身互相冲突，先提出问题，不静默选择。V4.3 与原始进度表的阶段编号冲突已登记为 Q-001。
+1. 用户当前最新明确指示。
+2. V5.0 产品与开发基线。
+3. ARCHITECTURE 中的不变量与接口边界。
+4. PROJECT_STATUS / REQUIREMENT_TRACEABILITY 的验证状态。
 
 ## 技术红线
 
-- 技术栈固定为 Vue 3、TypeScript、Vite、Capacitor、SQLite；不得换成 Flutter、React Native 或其他容器。
-- Capacitor 的 `core`、`android`、`cli` 主版本保持一致，精确版本以锁文件为准。
-- SQLite 是唯一结构化业务存储。UI 和 AI 不直接访问数据库，业务写入统一经过 Service。
-- 所有结构变更使用版本化 SQL 迁移，不通过运行时临时改表绕过迁移。
-- 只保留单一“备忘录智能体”，设置入口与页面标题为“智能体设置”，不得恢复多智能体路由、自由工具循环或独立提示词配置入口。模型只返回受约束的 JSON 意图参数，由 APP 校验 schema、时间、待补充状态与候选归属；模型不执行 SQL、不写库、不宣布操作成功。
-- 模型输出结构化的日期、时间与重复描述，应用端 TimeParser 结合系统时钟和时区换算，模型不直接产出最终时间戳。
-- Android 提醒必须由原生通知和精确闹钟完成，并支持重启、时区与时间变更恢复；禁止用 JS 定时器冒充可靠提醒。缺少通知或精确闹钟权限时必须明确失败，不得静默降级或返回已注册；注册失败保留备忘录，授权后由闹钟页重试/补偿。
-- AI 删除按 APP 解析的真实候选执行：唯一精确匹配直接软删除到回收站，多条必须先让用户从持久化候选 UUID 中选择；取消提醒不得误删事项。模型声明、未实现的提醒/批量工具与未经回读的结果都不算成功证据。
-- 每次 AI 写操作由 APP 生成操作 UUID 并写入 `assistant_operations`，业务记录关联同一 UUID；执行后必须回读校验，重试必须幂等，相同内容不得重复写入。
-- API Key、WebDAV 密码和其他密钥只进入安全存储，不写入源码、配置文件、Pinia 持久化、普通备份、日志或提交记录。
+- 技术栈：Vue 3、TypeScript、Vite、Pinia、Capacitor、SQLite；不更换跨端框架或数据层。
+- SQLite 是唯一结构化业务存储；UI/AI 不直接访问数据库，写入经 Service。
+- 结构修改必须增迁移；当前最新 v15，不运行时改表。
+- 唯有 `builtin-general`“备忘录智能体”。不得恢复多智能体路由、自由 Tool Calling 循环或独立提示词管理设置。
+- 模型只返回固定 JSON 意图参数；不返回最终时间戳，不执行 SQL，不自行宣布成功。APP 负责 TimeParser、schema、业务校验、追问、候选、UUID、回读与回滚。
+- AI 写操作必须写 `assistant_operations`、关联业务 operation ID、写入后回读、失败可解释；重复请求幂等。
+- 提醒必须由 Android 原生 AlarmManager/通知/前台铃声服务完成；重启、时区与改时由原生广播恢复。注册失败保留备忘录并明确提示。
+- API Key、WebDAV 密码只进入 SecureStorage；不进仓库、日志、普通备份或 Pinia 持久化。
+- 更新只接受 HTTPS；APK 必须校验大小/SHA/包名/更高 versionCode，最终由系统安装器校验签名，不尝试绕过系统确认。
+- 历史和现有交互中的产品边界以 V5.0 为准，例如：单一智能体、云端语音输入服务、便签独立详情、分类/优先级可在卡片底栏修改、更新由 GitHub Release 驱动。
 
-## 工作方式
+## 文档维护
 
-1. 开始一个阶段前，确认相关待决项已有结论，并检查工作区已有改动。
-2. 先写清接口、状态和不变量，再实现；每个阶段只交付可验证的闭环。
-3. 用自动化测试验证业务规则、迁移和边界条件。原生能力需要 Android 构建或真机证据的，不凭 TypeScript 单测声称已经验收。
-4. 每次修改或体验优化都要主动同步对应文档，不得等用户提醒：至少按影响更新 [项目状态](PROJECT_STATUS.md)、[开发进度](planning/DEVELOPMENT_PROGRESS.md)、[变更日志](CHANGELOG.md)；涉及架构不变量时同步 [架构基线](ARCHITECTURE.md)，涉及需求落地或验收口径时同步 [需求追踪](REQUIREMENT_TRACEABILITY.md) 与 [README](../README.md)。未执行或未通过的验证必须如实写明，不能因代码推送而提前标记通过。
-5. 文档状态统一使用 `[ ]` 未完成、`[/]` 进行中、`[x]` 已完成、`[!]` 阻塞；不要用模糊的“基本完成”代替验收证据。
+- `docs/requirements/…v5.0.md`：当前产品/重建基线；功能或行为变更先更新此基线。
+- `docs/ARCHITECTURE.md`：当前技术结构、数据模型、服务/原生桥和不变量。
+- `docs/PROJECT_STATUS.md`：当前完成范围、自动化验证、外部验收待办。
+- `docs/REQUIREMENT_TRACEABILITY.md`：当前需求编号到实现/验证映射。
+- `docs/planning/DEVELOPMENT_PROGRESS.md`：阶段任务与当前验收边界。
+- `docs/CHANGELOG.md`：历史记录，只追加，不改写旧版本经历。
+- `docs/OPEN_QUESTIONS.md`：产品决策和当前限制；已解决项保留结论。
+- `README.md`：面向使用者的安装、使用、更新和开发说明。
 
-## 文档位置
+每次代码、交互、构建、数据库或产品边界变化都必须同步对应文档，不等待用户提醒。未由当前环境执行的 Android/真机/真实账号验证必须标为外部待验收。
 
-| 内容 | 位置 |
-| --- | --- |
-| 产品需求源文件 | `docs/requirements/` |
-| 规划与进度 | `docs/planning/DEVELOPMENT_PROGRESS.md` |
-| 需求 Word 评审稿 | `docs/deliverables/`，由脚本生成，不手改二进制 |
-| 项目状态 | `docs/PROJECT_STATUS.md` |
-| 架构设计 | `docs/ARCHITECTURE.md` |
-| 待决事项 | `docs/OPEN_QUESTIONS.md` |
-| 变更日志 | `docs/CHANGELOG.md` |
+## 验证规则
 
-Markdown 是工程文档的维护格式。只有需求评审稿保留 Word 输出，其他文档不转成 Word。
+- 本地可用检查：`npm run typecheck`、`npm test`、`npm run build`、`npx cap sync android`。
+- 本仓库工作环境可不安装 JDK/Android SDK；Java/Gradle 改动由 GitHub Actions 编译，不能声称已本地原生验收。
+- 自动化基线必须写实际文件/用例数，禁止把历史数字当当前基线。
+- 真机能力、真实模型、云语音、WebDAV、Release 发布与安装升级必须明确标为外部验收。
+
+## 密钥与发布
+
+- Release 签名使用 `KEYSTORE_BASE64/KEYSTORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD` Secrets。
+- 普通 push 只上传版本化 Artifact；手动 workflow_dispatch 默认发布正式 Release 与 `update.json`。
+- 不可提交 keystore、密码、API Key、WebDAV 密码。
 
 ## 完成定义
 
-一个任务只有在以下条件都满足后才可标为 `[x]`：
-
-- 需求或决策编号能够对应到实现。
-- 代码与文档一致，未引入被禁止的依赖或旁路。
-- 相关检查通过，并在变更日志中写明验证方式和任何未验证的限制。
-- 没有把密钥、签名文件或本地环境信息带入版本控制。
+需求/行为已实现并映射到代码；自动化检查通过；文档同步；未验证原生/外部项明确登记；工作区无密钥和临时产物。

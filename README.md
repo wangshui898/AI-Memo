@@ -224,12 +224,16 @@ App 基础版本为 `1.0.0`。每次 GitHub Actions 构建会自动计算新版�
 
 ## 文档
 
+- [V5.0 产品与开发基线](docs/requirements/AI智能备忘录产品与开发基线v5.0.md) — 当前重建同款 APP 的唯一需求基线
 - [架构设计](docs/ARCHITECTURE.md)
 - [项目状态](docs/PROJECT_STATUS.md)
 - [开发进度](docs/planning/DEVELOPMENT_PROGRESS.md)
 - [需求追踪](docs/REQUIREMENT_TRACEABILITY.md)
+- [产品决策记录](docs/OPEN_QUESTIONS.md)
 - [变更日志](docs/CHANGELOG.md)
 - [远程提示词说明](prompts/README.md)
+
+V4.3 需求与旧 DOCX 已归档为历史评审材料，不再作为当前开发依据。
 
 ## 说明
 
