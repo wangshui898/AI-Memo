@@ -100,7 +100,8 @@ function toggleRingMenu(id: string) {
 
 async function chooseRingCount(item: ReminderListItem, value: 1 | 3) {
   openRingMenuId.value = null;
-  if (updatingRingId.value || ringCount(item) === value) return;
+  // 即使所选次数刚好等于全局默认，也写入显式值以锁定这张卡片。
+  if (updatingRingId.value || item.ringCount === value) return;
   updatingRingId.value = item.id;
   error.value = '';
   try {
@@ -299,7 +300,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="alarm-controls">
           <div class="alarm-ring-control">
-            <button type="button" class="alarm-count-select" :class="{ open: openRingMenuId === item.id }" :disabled="updatingRingId === item.id" :aria-expanded="openRingMenuId === item.id" aria-haspopup="listbox" :aria-label="`响铃次数：${ringLabel(ringCount(item))}`" @click.stop="toggleRingMenu(item.id)">
+            <button type="button" class="alarm-count-select" :class="{ open: openRingMenuId === item.id, locked: item.ringCount !== null }" :disabled="updatingRingId === item.id" :aria-expanded="openRingMenuId === item.id" aria-haspopup="listbox" :aria-label="`响铃次数：${ringLabel(ringCount(item))}${item.ringCount !== null ? '，已锁定单卡设置' : '，跟随全局默认'}`" :title="item.ringCount !== null ? '已单独设置并锁定，不跟随全局默认' : '跟随全局默认，点选后锁定为这张卡片单独设置'" @click.stop="toggleRingMenu(item.id)">
               <svg class="count-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
               <span>{{ updatingRingId === item.id ? '保存中' : ringLabel(ringCount(item)) }}</span>
             </button>
@@ -383,8 +384,9 @@ onBeforeUnmount(() => {
 .alarm-controls { display: flex; flex: none; align-items: center; gap: 5px; }
 .alarm-ring-control { position: relative; z-index: 42; }
 .alarm-count-select, .alarm-status { display: inline-flex; align-items: center; justify-content: center; height: 25px; padding: 0 8px; border: 1px solid transparent; border-radius: 999px; font-size: 11px; font-weight: 650; line-height: 1; white-space: nowrap; }
-.alarm-count-select { gap: 1px; padding-left: 5px; border-color: var(--glass-border); background: var(--control-bg); color: var(--color-ink); cursor: pointer; }
+.alarm-count-select { gap: 1px; padding-left: 5px; border-color: var(--glass-border); background: var(--control-bg); color: var(--color-ink); cursor: pointer; transition: background .18s ease, color .18s ease, border-color .18s ease, transform .15s ease; }
 .alarm-count-select:disabled { opacity: .56; cursor: wait; }
+.alarm-count-select.locked { border-color: rgba(79, 140, 255, .24); background: rgba(79, 140, 255, .13); color: var(--accent); }
 .count-chevron { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .16s ease; }
 .alarm-count-select.open .count-chevron { transform: rotate(180deg); }
 .alarm-ring-dismiss { position: fixed; inset: 0; z-index: 40; background: transparent; }

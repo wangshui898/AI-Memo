@@ -129,3 +129,4 @@
 - 本地未运行 Gradle/Android 构建；签名 APK 由 GitHub Runner 执行，若 Runner 报错则继续按日志修复。
 - 自动化基线：类型检查、22个测试文件128个用例、Vite 8.4.6生产构建、Capacitor 9.2.1同步通过。v13 nullable ring_count迁移测试、单卡1/3固定与全局跟随/重排保持测试、待提醒/已提醒/已关闭/到点待确认scheduled的listCards与排除completed/deleted测试通过；v14可空便签分类及删除分类置空、便签新建/编辑归类、分类转移/删除同步、软删除列表、普通/已完成便签恢复与重复恢复拒绝测试通过；v15 ai_messages.metadata迁移、新增/修改/删除/重复添加/自然语言撤回的卡片数据、确认与已撤回回写及普通聊天不变由tests/assistantCards.spec.ts验证通过。左上角便签图标浮层分类横滑、重启/恢复按钮和分类选择器观感、不设“已过期”后的闹钟界面状态切换与真实响铃回传仍需用户真机确认。Android OkHttp WebDavPlugin、LocalBackupPlugin、setAlarmClock/FGS铃声服务必须由GitHub Actions编译和用户真实WebDAV账号/真机验收。
 - 原生提醒、语音、动态图标和升级安装必须以真机结果为准；仅通过 TypeScript 单测不视为原生验收完成。
+- [x] 闹钟次数单卡锁定反馈：`AlarmView` 次数下拉默认白底跟随全局；显式 `ringCount` 为 1/3 时加 `.locked` 蓝色胶囊，背景与“待提醒”状态相同。`chooseRingCount` 仅在已有显式值等于所选值时跳过，NULL 卡片选到与全局默认相同也写显式值并重排；失败回读真实状态。`tests/reminder.spec.ts` 补充全局三次时主动选三次固定为显式3的断言，无需数据库迁移。

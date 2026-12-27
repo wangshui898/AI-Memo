@@ -70,6 +70,7 @@
 - 便签分类与恢复验证：迁移 v14 增加可空 `quick_notes.category_id` 并验证删除分类自动置空；服务集成验证便签归类、改分类、分类转移/删除同步、软删除列表、普通便签恢复回普通列表、已完成便签恢复回已完成列表、重复恢复拒绝。左上角便签图标浮层、分类横滑筛选、重启/恢复按钮及新建/详情分类选择器观感由用户真机确认。
 - AI 操作卡片验证：迁移 v15 给 `ai_messages` 增加可空 `metadata`；`tests/assistantCards.spec.ts` 验证卡片序列化、旧消息/损坏元数据回退、新增备忘录/新增便签/重复添加/修改/自然语言撤回/删除均由实际回读数据生成卡片；确认与已撤回状态回写原消息并可从数据库重新解析，普通聊天正文不变。卡片浅色/深色、窄屏排版与按钮手感由用户真机确认。
 - 自然语言一次点按与便签批量管理验证：识别按钮在 pointerdown 提交并主动 blur，一次点击完成收起输入法与开始识别；便签记录抽屉缩为 `min(76vw,320px)`，分组数量紧邻标题，已完成标题右侧为“清空已完成”，已删除标题右侧为“批量操作”。批量态提供全选/取消全选、删除（N）、完成与逐条勾选；`purgeDeleted(ids)` 自动测试验证仅永久删除被选中的软删除便签，普通、未选中和不存在 ID 均不受影响。`vue-tsc`、22 文件 128 用例、生产构建与 Capacitor 同步通过；首次点按收键盘、窄抽屉操作区和批量勾选触控由用户真机确认。
+- 闹钟次数锁定态验证：`AlarmView.vue` 次数按钮默认白底跟随全局；`ringCount` 为显式 1/3 时绑定 `.locked`，背景/文字/边框与“待提醒”胶囊同为蓝色系。`chooseRingCount` 不再因有效次数等于所选值而跳过 NULL 卡片，确保“选过”与“跟随默认”区分。`tests/reminder.spec.ts` 补充全局三次时手动再选三次写显式3并重排的断言；22文件128用例、类型检查、生产构建与Capacitor同步通过，真机颜色与锁定观感由用户确认。
 - 当前环境未安装本地 JDK/Android SDK，未在本地执行 Gradle Release 构建；Capacitor Doctor 对“启动 Activity 写在 activity-alias”的动态图标结构存在误报，以实际 Gradle 构建为准。
 - GitHub Actions 的 SDK 安装已改用 Google 官方仓库真实包名 `platforms;android-37.0` 与 `build-tools;37.0.0`，修复 `Failed to find package 'platforms;android-37'`；最新 Runner 结果以推送后为准。
 - 本次提醒偏移/提示词/数据库v12及之前修改、图标、收藏、倒计时改动的 APK 构建结果以推送后的 GitHub Actions 为准。真实 `deepseek-flash` 对 `remind_before/after/in` 字段的遵循仍需用户用上述三类句子联调；APP 已对结构化字段、互斥、范围、触发时间和持久化做确定性校验。当前本地没有 JDK/Android SDK，未执行 Java 编译；真机到点响铃/锁屏/重启恢复、emoji输入法、脑图标迁移、倒计时观感等仍由用户验收。

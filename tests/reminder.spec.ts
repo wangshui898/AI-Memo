@@ -114,6 +114,11 @@ describe('native reminder scheduling chain', () => {
     expect(second.ringCount).toBeNull();
     expect(scheduleSpy).toHaveBeenLastCalledWith(expect.objectContaining({ ringCount: 3 }));
 
+    // 主动选择与全局默认相同的次数也应写为显式值，界面据此从白底切换到蓝色锁定态。
+    const lockedToDefault = await services.reminder.setRingCount(first.id, 3);
+    expect(lockedToDefault?.ringCount).toBe(3);
+    expect(scheduleSpy).toHaveBeenLastCalledWith(expect.objectContaining({ id: first.id, ringCount: 3 }));
+
     const changed = await services.reminder.setRingCount(second.id, 1);
     expect(changed?.ringCount).toBe(1);
     expect(scheduleSpy).toHaveBeenLastCalledWith(expect.objectContaining({ id: second.id, ringCount: 1 }));
