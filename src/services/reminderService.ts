@@ -131,7 +131,7 @@ export class DefaultReminderService {
     return rows.map(mapRow);
   }
 
-  /** 闹钟主页：包含待提醒、已提醒与人为关闭，供卡片显示真实状态。 */
+  /** 闹钟主页：返回未删除、未完成备忘录的提醒，由界面按原生回传区分待提醒、待确认、已提醒、已关闭与未注册。 */
   async listCards(): Promise<ReminderListItem[]> {
     const rows = await this.driver.query<ReminderRow & { title: string; content: string }>(
       `SELECT r.*, m.title, m.content FROM reminder r JOIN memo m ON m.id = r.memo_id

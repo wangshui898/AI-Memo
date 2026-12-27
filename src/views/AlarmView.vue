@@ -27,9 +27,8 @@ let statusTimer: number | null = null;
 const search = ref('');
 const visibleReminders = computed(() => {
   const keyword = search.value.trim().toLowerCase();
-  const current = reminders.value.filter((item) => !(item.status === 'scheduled' && item.remindAt <= alarmNow.value));
-  if (!keyword) return current;
-  return current.filter((item) => `${item.title} ${item.content}`.toLowerCase().includes(keyword));
+  if (!keyword) return reminders.value;
+  return reminders.value.filter((item) => `${item.title} ${item.content}`.toLowerCase().includes(keyword));
 });
 const loading = ref(true);
 const error = ref('');
@@ -56,11 +55,12 @@ function reminderState(item: ReminderListItem): { label: string; tone: string } 
   if (item.status === 'triggered') return { label: '已提醒', tone: 'reminded' };
   if (item.status === 'cancelled') return { label: '已关闭', tone: 'closed' };
   if (item.status === 'failed') return { label: '未注册', tone: 'failed' };
+  if (item.remindAt <= alarmNow.value) return { label: '待确认', tone: 'unconfirmed' };
   return { label: '待提醒', tone: 'pending' };
 }
 
 interface AlarmRecordGroup {
-  key: 'reminded' | 'closed' | 'expired' | 'failed';
+  key: 'reminded' | 'closed' | 'unconfirmed' | 'failed';
   label: string;
   items: Array<{ key: string; fireId?: string; title: string; detail: string }>;
 }
@@ -78,7 +78,7 @@ const recordGroups = computed<AlarmRecordGroup[]>(() => {
   const groups: AlarmRecordGroup[] = [
     { key: 'reminded', label: '已提醒', items: reminded },
     { key: 'closed', label: '已关闭', items: reminderItems((item) => item.status === 'cancelled') },
-    { key: 'expired', label: '已过期', items: reminderItems((item) => item.status === 'scheduled' && item.remindAt <= now) },
+    { key: 'unconfirmed', label: '待确认', items: reminderItems((item) => item.status === 'scheduled' && item.remindAt <= now) },
     { key: 'failed', label: '未注册', items: reminderItems((item) => item.status === 'failed') },
   ];
   return groups.filter((group) => group.items.length > 0);
@@ -241,7 +241,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="history-list">
           <div v-if="historyLoading" class="history-empty">正在加载…</div>
-          <div v-else-if="recordGroups.length === 0" class="history-empty">还没有已提醒、已关闭或已过期的闹钟</div>
+          <div v-else-if="recordGroups.length === 0" class="history-empty">还没有已提醒、已关闭或待确认的闹钟</div>
           <template v-else>
             <section v-for="group in recordGroups" :key="group.key" class="record-group">
               <header class="record-group-head" :class="group.key"><span aria-hidden="true"></span><strong>{{ group.label }}</strong><small>{{ group.items.length }}</small></header>
@@ -288,7 +288,7 @@ onBeforeUnmount(() => {
     <div v-if="loading" class="alarm-empty glass-surface">正在加载提醒…</div>
     <div v-else-if="visibleReminders.length === 0" class="alarm-empty glass-surface">
       <div>⏰</div>
-      <p>{{ search.trim() ? '没有匹配的提醒' : recordCount > 0 ? '当前没有待提醒或已关闭的闹钟，点击左上角可查看已过期等记录。' : '还没有设置提醒。给备忘录设置计划时间并开启提醒后会出现在这里。' }}</p>
+      <p>{{ search.trim() ? '没有匹配的提醒' : '还没有设置提醒。给备忘录设置计划时间并开启提醒后会出现在这里。' }}</p>
     </div>
     <div v-else class="alarm-list">
       <article v-for="item in visibleReminders" :key="item.id" class="alarm-row glass-surface" :class="[item.status, { 'menu-open': openRingMenuId === item.id }]">
@@ -341,14 +341,14 @@ onBeforeUnmount(() => {
 .record-group-head > span { width: 6px; height: 6px; border-radius: 50%; background: var(--color-muted); }
 .record-group-head.reminded > span { background: #dc2626; }
 .record-group-head.closed > span { background: #111827; }
-.record-group-head.expired > span { background: #b07c52; }
+.record-group-head.unconfirmed > span { background: #d97706; }
 .record-group-head.failed > span { background: var(--danger); }
 .record-group-head strong { font-size: 11px; font-weight: 700; }
 .record-group-head small { margin-left: auto; font-size: 9.5px; }
 .history-alarm-icon { display: grid; place-items: center; flex: none; width: 25px; height: 25px; border-radius: 8px; background: rgba(16, 155, 128, .12); color: #0f9b82; }
 .history-alarm-icon.reminded { background: rgba(220, 38, 38, .12); color: #dc2626; }
 .history-alarm-icon.closed { background: rgba(17, 24, 39, .1); color: #111827; }
-.history-alarm-icon.expired { background: rgba(176, 124, 82, .14); color: #9a7049; }
+.history-alarm-icon.unconfirmed { background: rgba(217, 119, 6, .14); color: #b45309; }
 .history-alarm-icon.failed { background: var(--danger-surface); color: var(--danger); }
 .history-alarm-icon svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .history-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 1px; }
@@ -396,7 +396,7 @@ onBeforeUnmount(() => {
 .alarm-status.pending { background: rgba(79, 140, 255, .13); color: var(--accent); }
 .alarm-status.reminded { background: rgba(220, 38, 38, .14); color: #dc2626; }
 .alarm-status.closed { border-color: #111827; background: #111827; color: #fff; }
-.alarm-status.expired { background: rgba(180, 138, 96, .16); color: #9a7049; }
+.alarm-status.unconfirmed { background: rgba(217, 119, 6, .14); color: #b45309; }
 .alarm-status.failed { background: var(--danger-surface); color: var(--danger-ink); }
 .alarm-row.triggered { opacity: .9; }
 .alarm-row.cancelled { opacity: .84; }
@@ -405,9 +405,10 @@ onBeforeUnmount(() => {
 [data-theme="dark"] .alarm-sync-warning { color: #f5cc7a; }
 [data-theme="dark"] .alarm-status.reminded { background: rgba(248, 113, 113, .16); color: #fca5a5; }
 [data-theme="dark"] .alarm-status.closed { border-color: #0b1020; background: #0b1020; color: #e5e7eb; }
-[data-theme="dark"] .alarm-status.expired { background: rgba(201, 162, 126, .16); color: #d9b591; }
+[data-theme="dark"] .alarm-status.unconfirmed { background: rgba(245, 158, 11, .16); color: #fbbf24; }
 [data-theme="dark"] .record-group-head.closed > span { background: #cbd5e1; }
 [data-theme="dark"] .history-alarm-icon.closed { background: rgba(203, 213, 225, .12); color: #cbd5e1; }
+[data-theme="dark"] .history-alarm-icon.unconfirmed { color: #fbbf24; }
 @media (max-width: 380px) {
   .alarm-row { gap: 8px; padding: 12px 13px; }
   .alarm-icon { width: 38px; height: 38px; border-radius: 12px; font-size: 19px; }

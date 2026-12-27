@@ -110,7 +110,7 @@
 - [x] 详情改时间与全自绘选择器：详情计划时间嵌入 `GlassDateTimePicker`，选择后更新数据库并同步已有提醒（未来重排/清除或过点取消、未开启不自动开）；`MemoEditorView` 的分类/优先级替换为 `GlassOptionPicker`，时间替换为自绘月历（周一首6周、相邻月、今天/明天/后天）+小时/分钟步进+快捷分钟，完全移除新增/编辑页原生 select/datetime 弹窗。`localDateTimePicker.ts` 提供无UTC本地时间解析格式化。
 - [x] 手势与统计大改：`useLongPressReorder` 主体0.6秒进入drag-ready并setPointerCapture；新增非被动原生touchmove，仅长按成立后preventDefault，修复Android WebView把移动判成滚动并pointercancel导致主体拖动失效；移动实时让位并乐观重排；四点按下立即拖。便签静止2秒只弹出“复制便签内容”按钮并震动，点击才复制（空正文回退标题）并toast，点外/返回关闭，开始拖动取消按钮计时。统计6张紧凑横向卡与分类scope联动。
 - [x] 原生闹钟再修复：精确闹钟用系统 `setAlarmClock`；通知权限不再拒绝落库；v4静音高优先级全屏通知配合 `ReminderRingService` mediaPlayback前台服务，用 `USAGE_ALARM` 播放系统默认闹钟铃声并震动15秒；取消/关闭/全屏页关闭停止服务；Manifest加入FGS权限与服务声明。
-- [x] 单卡响铃次数与状态：v13 reminder.ring_count可空（NULL跟随全局，1/3单卡固定）；`setRingCount`对未来scheduled即时重排原生，已关闭/已提醒/过期只保存偏好；reconcile/reconfigureScheduled保留显式值。卡片前置箭头下拉一次/三次+同款状态胶囊（待提醒蓝/已提醒红/已关闭黑/未注册）；主列表过滤过期scheduled，自动只归左上角“闹钟记录”，记录按已提醒/已关闭/已过期/未注册分组并2.5秒轮询。
+- [x] 单卡响铃次数与状态：v13 reminder.ring_count可空（NULL跟随全局，1/3单卡固定）；`setRingCount`对未来scheduled即时重排原生，到点待确认/已关闭/已提醒只保存偏好；普通reschedule/reconcile/reconfigureScheduled保留显式值。不再设“已过期”：待提醒蓝→原生真实回传→已提醒红；人为关闭黑；到点但尚未回传仅琥珀“待确认”（连续三次间隔中同样不误报）；failed未注册。左上角“闹钟记录”按已提醒/已关闭/待确认/未注册分组，2.5秒轮询使待确认在回传后自动转已提醒。
 - [x] 2026-12-26 视觉优化：NaviX 风格毛玻璃、紧凑删除确认、统一底部安全区与深色细节
 - [x] 2026-12-26 真机问题修复：Capacitor 9 顶部/左右安全区、卡片主体 `pan-y` 原生竖向滚动与独立排序手柄、AI 对话切页恢复最后一条
 - [x] 便签工具栏按右手操作调整：左侧归档图标+归档，右侧加号+新建便签
@@ -124,5 +124,5 @@
 
 - 当前开发环境不安装系统级 JDK/Android 工具链；本次使用已有 Node 24.24.0 与 `.tools` 中的临时 npm 12.2.3 完成锁文件生成、类型检查、测试、Web 构建和 Capacitor 同步，临时工具不进入版本控制。
 - 本地未运行 Gradle/Android 构建；签名 APK 由 GitHub Runner 执行，若 Runner 报错则继续按日志修复。
-- 自动化基线：类型检查、21个测试文件121个用例、Vite 8.4.6生产构建、Capacitor 9.2.1同步通过。新增v13 nullable ring_count迁移测试、单卡1/3固定与全局跟随/重排保持测试、待提醒/已提醒/已关闭/过期listCards与排除completed/deleted测试；真机下拉菜单/状态颜色/过期自动归类与响铃仍需用户确认。Android OkHttp WebDavPlugin、LocalBackupPlugin、setAlarmClock/FGS铃声服务必须由GitHub Actions编译和用户真实WebDAV账号/真机验收。
+- 自动化基线：类型检查、21个测试文件121个用例、Vite 8.4.6生产构建、Capacitor 9.2.1同步通过。v13 nullable ring_count迁移测试、单卡1/3固定与全局跟随/重排保持测试、待提醒/已提醒/已关闭/到点待确认scheduled的listCards与排除completed/deleted测试通过；不设“已过期”后的界面状态切换、真实响铃回传与响铃仍需用户真机确认。Android OkHttp WebDavPlugin、LocalBackupPlugin、setAlarmClock/FGS铃声服务必须由GitHub Actions编译和用户真实WebDAV账号/真机验收。
 - 原生提醒、语音、动态图标和升级安装必须以真机结果为准；仅通过 TypeScript 单测不视为原生验收完成。
