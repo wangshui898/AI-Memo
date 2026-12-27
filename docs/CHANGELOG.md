@@ -4,6 +4,13 @@
 
 ## [未发布] - 2026-12-26
 
+### 精简排序菜单并修复低于 Int 上限的 APK 大小桥接
+
+- 备忘录筛选排序只保留“优先级、到期时间”两项，`memoSort.ts` 移除 created/title 字段，默认方向统一为先升序再降序、第三次恢复默认；其它置顶优先、缺到期末位、同值稳定规则保持。`MemoHomeView` 行内不再显示方向解释小字，只保留箭头与名称；底部提示压缩为“再点换方向，三次恢复默认”。
+- 排序浮层从 `min(78vw,250px)` 的不透明渐变改为 `min(39vw,125px)` 约半宽的半透明主题渐变毛玻璃（浅色 .68～.74、深色 .76～.80，blur20px），缩小箭头/行高/内边距与标题恢复按钮。菜单仍定位标题工具区最右，Teleport 遮罩关闭逻辑与排序暂停拖拽保持。
+- 下载参数无效根因：APK 大小通常小于 `2^31`，Capacitor 将 JS number 解成 Java Integer，而 `PluginCall.getLong("expectedSize")` 在该类型下可能返回 null，导致 native 校验 `expectedSize<=0`。`AppUpdaterPlugin` 改为 `call.getData().optLong("expectedSize",0L)`，兼容 Integer/Long/Double，其余 URL/文件名/SHA/大小校验不变。
+- `tests/memoSort.spec.ts` 调整仍为3用例，覆盖两字段方向循环、到期双向/缺省末位、同值原序；排序/更新专项8用例、类型检查与生产构建通过。Java `optLong` 修复需由GitHub Actions重新编译，真实更新下载与半透明窄菜单由用户真机验收。
+
 ### 检查更新后台持久化与备忘录筛选排序
 
 - “关于 AI-Memo”的检查说明精简为“从 GitHub Release 获取正式版本”。新增 `useUpdateStore` 全局 Pinia store：检查中、已是最新、发现版本、下载进度、权限/安装器、错误和已下载路径由 store 持有；点击检查后离开页面不会取消 Promise，返回时直接读取当前状态。关键阶段写入 `app_settings['update.state.v1']`，重启后恢复最近结果；若上次停在 checking/downloading 等不可恢复阶段，则提示重新检查或重新下载。

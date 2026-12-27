@@ -1,6 +1,6 @@
 import type { MemoListItem } from '@/services';
 
-export type MemoSortField = 'priority' | 'due' | 'created' | 'title';
+export type MemoSortField = 'priority' | 'due';
 export type MemoSortDirection = 'asc' | 'desc';
 
 export interface MemoSortState {
@@ -12,8 +12,8 @@ export const DEFAULT_MEMO_SORT: MemoSortState = { field: null, direction: 'asc' 
 
 const PRIORITY_RANK: Record<string, number> = { normal: 0, important: 1, urgent: 2 };
 
-export function defaultDirectionFor(field: MemoSortField): MemoSortDirection {
-  return field === 'created' ? 'desc' : 'asc';
+export function defaultDirectionFor(_field: MemoSortField): MemoSortDirection {
+  return 'asc';
 }
 
 /** 首次点选进入该字段的常用方向，再点反向，第三次恢复默认顺序。 */
@@ -40,14 +40,10 @@ export function sortMemos(items: MemoListItem[], sort: MemoSortState): MemoListI
     let result = 0;
     if (sort.field === 'priority') {
       result = (PRIORITY_RANK[left.item.priority] ?? 0) - (PRIORITY_RANK[right.item.priority] ?? 0);
-    } else if (sort.field === 'due') {
+    } else {
       if (left.item.scheduledAt === null && right.item.scheduledAt !== null) return 1;
       if (left.item.scheduledAt !== null && right.item.scheduledAt === null) return -1;
       if (left.item.scheduledAt !== null && right.item.scheduledAt !== null) result = left.item.scheduledAt - right.item.scheduledAt;
-    } else if (sort.field === 'created') {
-      result = left.item.createdAt - right.item.createdAt;
-    } else {
-      result = left.item.title.localeCompare(right.item.title, 'zh-CN', { numeric: true, sensitivity: 'base' });
     }
     if (result === 0) return left.index - right.index;
     return result * direction;

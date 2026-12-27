@@ -35,9 +35,10 @@ describe('memo list sorting', () => {
     expect(sortMemos(items, { field: 'due', direction: 'desc' }).map((item) => item.id)).toEqual(['重要置顶', '普通', '重要', '紧急']);
   });
 
-  it('supports newest creation, title order and stable ties', () => {
-    expect(sortMemos(items, { field: 'created', direction: 'desc' }).map((item) => item.id)).toEqual(['重要置顶', '普通', '重要', '紧急']);
-    expect(sortMemos(items, { field: 'title', direction: 'asc' }).map((item) => item.id)).toEqual(['重要置顶', '紧急', '重要', '普通']);
-    expect(nextMemoSort(DEFAULT_MEMO_SORT, 'created')).toEqual({ field: 'created', direction: 'desc' });
+  it('keeps original relative order for equal values and only exposes priority/due fields', () => {
+    const tied = [memo('第一条', { scheduledAt: 100 }), memo('第二条', { scheduledAt: 100 })];
+    expect(sortMemos(tied, { field: 'due', direction: 'asc' }).map((item) => item.id)).toEqual(['第一条', '第二条']);
+    expect(sortMemos(tied, { field: 'due', direction: 'desc' }).map((item) => item.id)).toEqual(['第一条', '第二条']);
+    expect(nextMemoSort(DEFAULT_MEMO_SORT, 'due')).toEqual({ field: 'due', direction: 'asc' });
   });
 });

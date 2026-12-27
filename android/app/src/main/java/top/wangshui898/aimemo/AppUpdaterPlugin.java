@@ -124,8 +124,8 @@ public class AppUpdaterPlugin extends Plugin {
         String url = call.getString("url");
         String fileName = call.getString("fileName");
         String expectedSha256 = call.getString("expectedSha256");
-        Long expectedSizeValue = call.getLong("expectedSize");
-        long expectedSize = expectedSizeValue == null ? 0L : expectedSizeValue;
+        // JS 小于 2^31 的整数可能被桥接为 Integer；getLong 此时可能返回 null，optLong 可统一读取 Integer/Long/Double。
+        long expectedSize = call.getData() == null ? 0L : call.getData().optLong("expectedSize", 0L);
         if (!isHttpsUrl(url) || fileName == null || !fileName.matches("[A-Za-z0-9._-]+\\.apk") || expectedSha256 == null || !expectedSha256.matches("[a-fA-F0-9]{64}") || expectedSize <= 0) {
             call.reject("下载参数无效。");
             return;

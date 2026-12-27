@@ -72,8 +72,6 @@ const sortActive = computed(() => memoSort.value.field !== null);
 const sortOptions: Array<{ field: MemoSortField; label: string }> = [
   { field: 'priority', label: '优先级' },
   { field: 'due', label: '到期时间' },
-  { field: 'created', label: '创建时间' },
-  { field: 'title', label: '标题' },
 ];
 const canClearCurrentView = computed(() => {
   if (memoStore.smartFilter === 'overdue') return memoStore.stats.overdue > 0;
@@ -127,20 +125,6 @@ function resetMemoSort() {
 function sortArrow(field: MemoSortField): string {
   if (memoSort.value.field !== field) return '↕';
   return memoSort.value.direction === 'asc' ? '↑' : '↓';
-}
-
-function sortDescription(field: MemoSortField): string {
-  if (memoSort.value.field !== field) {
-    if (field === 'priority') return '低 → 高 → 高 → 低';
-    if (field === 'due') return '按计划到期时间';
-    if (field === 'created') return '按创建时间';
-    return '按名称排序';
-  }
-  const ascending = memoSort.value.direction === 'asc';
-  if (field === 'priority') return ascending ? '低 → 高（普通到紧急）' : '高 → 低（紧急到普通）';
-  if (field === 'due') return ascending ? '临近到期优先' : '较晚到期优先';
-  if (field === 'created') return ascending ? '最早创建优先' : '最新创建优先';
-  return ascending ? '名称升序 A → Z' : '名称降序 Z → A';
 }
 
 function sortDirectionLabel(): string {
@@ -335,9 +319,9 @@ onBeforeUnmount(() => {
               <div class="sort-menu-head"><strong>筛选排序</strong><button v-if="sortActive" type="button" @click="resetMemoSort">恢复默认</button></div>
               <button v-for="option in sortOptions" :key="option.field" type="button" class="sort-option" :class="{ active: memoSort.field === option.field }" role="menuitemradio" :aria-checked="memoSort.field === option.field" @click="cycleMemoSort(option.field)">
                 <span class="sort-arrow" :class="{ active: memoSort.field === option.field }">{{ sortArrow(option.field) }}</span>
-                <span class="sort-option-copy"><strong>{{ option.label }}</strong><small>{{ sortDescription(option.field) }}</small></span>
+                <span class="sort-option-copy"><strong>{{ option.label }}</strong></span>
               </button>
-              <p class="sort-tip">优先级与时间再次点击会切换方向，第三次恢复默认；排序时暂停拖拽。</p>
+              <p class="sort-tip">再点换方向，三次恢复默认</p>
             </div>
           </Transition>
         </div>
@@ -422,20 +406,19 @@ onBeforeUnmount(() => {
 .sort-trigger svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .sort-active-dot { position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--color-bg); }
 .sort-dismiss { position: fixed; inset: 0; z-index: 44; background: transparent; touch-action: none; }
-.sort-menu { position: absolute; top: calc(100% + 7px); right: 0; z-index: 46; width: min(78vw, 250px); padding: 6px; border: 1px solid rgba(255, 255, 255, .72); border-radius: 16px !important; background: linear-gradient(145deg, #eef4ff 0%, #f6f2ff 52%, #eaf8f7 100%) !important; box-shadow: 0 16px 38px rgba(30, 45, 82, .24); backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
-[data-theme="dark"] .sort-menu { border-color: rgba(255, 255, 255, .12); background: linear-gradient(145deg, #0f172a 0%, #151c32 52%, #112124 100%) !important; box-shadow: 0 18px 42px rgba(0, 0, 0, .48); }
+.sort-menu { position: absolute; top: calc(100% + 7px); right: 0; z-index: 46; width: min(39vw, 125px); padding: 5px; border: 1px solid rgba(255, 255, 255, .68); border-radius: 14px !important; background: linear-gradient(145deg, rgba(238, 244, 255, .74) 0%, rgba(246, 242, 255, .7) 52%, rgba(234, 248, 247, .74) 100%) !important; box-shadow: 0 14px 32px rgba(30, 45, 82, .2); backdrop-filter: blur(20px) saturate(145%) !important; -webkit-backdrop-filter: blur(20px) saturate(145%) !important; }
+[data-theme="dark"] .sort-menu { border-color: rgba(255, 255, 255, .14); background: linear-gradient(145deg, rgba(15, 23, 42, .8) 0%, rgba(21, 28, 50, .76) 52%, rgba(17, 33, 36, .8) 100%) !important; box-shadow: 0 16px 36px rgba(0, 0, 0, .42); }
 .sort-menu-head { display: flex; align-items: center; justify-content: space-between; min-height: 30px; padding: 1px 5px 4px 7px; }
 .sort-menu-head strong { color: var(--color-ink); font-size: 11.5px; font-weight: 700; }
-.sort-menu-head button { border: 0; border-radius: 8px; background: transparent; padding: 5px 7px; color: var(--accent); font-size: 10px; font-weight: 650; cursor: pointer; }
-.sort-option { display: grid; grid-template-columns: 25px minmax(0, 1fr); align-items: center; gap: 6px; width: 100%; min-height: 43px; padding: 5px 7px; border: 1px solid transparent; border-radius: 11px; background: transparent; color: var(--color-ink); text-align: left; cursor: pointer; }
+.sort-menu-head button { border: 0; border-radius: 8px; background: transparent; padding: 4px 3px; color: var(--accent); font-size: 9px; font-weight: 650; cursor: pointer; }
+.sort-option { display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: center; gap: 5px; width: 100%; min-height: 39px; padding: 4px 5px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--color-ink); text-align: left; cursor: pointer; }
 .sort-option:active { transform: scale(.985); }
 .sort-option.active { border-color: rgba(79, 140, 255, .2); background: rgba(79, 140, 255, .1); }
-.sort-arrow { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 8px; background: var(--control-bg); color: var(--color-muted); font-size: 15px; font-weight: 750; }
+.sort-arrow { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; background: var(--control-bg); color: var(--color-muted); font-size: 14px; font-weight: 750; }
 .sort-arrow.active { background: rgba(79, 140, 255, .15); color: var(--accent); }
 .sort-option-copy { display: flex; min-width: 0; flex-direction: column; gap: 1px; }
 .sort-option-copy strong { font-size: 11.5px; font-weight: 700; }
-.sort-option-copy small { overflow: hidden; color: var(--color-muted); font-size: 9.5px; text-overflow: ellipsis; white-space: nowrap; }
-.sort-tip { margin: 4px 4px 1px; padding: 6px 7px; border-radius: 9px; background: var(--surface-tint); color: var(--color-muted); font-size: 9.5px; line-height: 1.45; }
+.sort-tip { margin: 3px 2px 1px; padding: 5px 6px; border-radius: 8px; background: var(--surface-tint); color: var(--color-muted); font-size: 8.5px; line-height: 1.35; text-align: center; }
 .sort-pop-enter-active, .sort-pop-leave-active { transition: opacity .15s ease, transform .17s ease; transform-origin: top right; }
 .sort-pop-enter-from, .sort-pop-leave-to { opacity: 0; transform: translateY(-5px) scale(.98); }
 .loading-text { color: var(--accent); }

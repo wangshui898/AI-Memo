@@ -157,4 +157,5 @@
 - [x] GitHub Release 与更新管线：Actions普通push仍只构建Artifact，手动dispatch默认发布；releaseMetadata生成`AI-Memo_v<version>.apk`与SHA/update.json并`gh release create --latest`。关于AI-Memo展示版本和检查更新；DefaultUpdateService解析校验清单、整数versionCode比较、HTTPS加速前缀优先+官方回退；AppUpdaterPlugin流式下载/进度/取消/长度与SHA校验、缓存路径/包名/更高版本预检、未知来源授权与FileProvider系统安装器；加速源入配置备份。
 - [x] 更新文案/产物微调：关于AI-Memo移到设置最后；普通Actions构建即复制`build-output/AI-Memo_v<version>.apk`并上传，Artifact压缩包内APK名称同步版本化；更新加速器未配置时默认`https://ghproxy.com/`，自定义配置优先，About项改名“加速器配置”并显示ghproxy占位示例/默认摘要、“保存配置/恢复默认”。
 - [x] 更新反馈后台持久化：检查说明缩短；useUpdateStore全局持有检查/下载/安装状态，About卸载不中止Promise，关键phase/checkResult/error/progress/path写update.state.v1，重新进入/重启恢复；中断的checking/download转可重试反馈。
-- [x] 备忘录筛选排序：列表标题最右图标打开不透明菜单，支持优先级/到期时间/创建时间/标题四类双向循环，置顶优先、缺到期末位；活动项箭头↕/↑/↓与方向说明，第三次/恢复默认清除；启用时隐藏四点手柄并暂停拖拽。memoSort3用例通过。
+- [x] 备忘录筛选排序：列表标题最右图标打开不透明菜单，支持优先级/到期时间/创建时间/标题四类双向循环，置顶优先、缺到期末位；活动项箭头↕/↑/↓与方向说明，第三次/恢复默认清除；启用时隐藏四点手柄并暂停拖拽。后续按反馈精简为仅优先级/到期时间、125px半透明卡、行内无解释并在底部保留短提示。memoSort3用例通过。
+- [x] 下载参数修复：AppUpdaterPlugin expectedSize 由 getLong 改为 getData().optLong，兼容小于2^31时桥接为Integer的Java值，修复更新检查成功后下载报“下载参数无效”。
