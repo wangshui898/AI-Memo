@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue';
 import type { MemoListItem } from '@/services';
 import type { Category } from '@/types/models';
-import { formatCreatedAt, formatDateTime, priorityLabel } from '@/utils/format';
+import { formatDateTime, priorityLabel } from '@/utils/format';
 import { memoTimeState, memoTimeUrgency } from '@/utils/memoTimeState';
 import { reminderTriggerAt } from '@/utils/reminderTime';
 
@@ -119,7 +119,7 @@ const statusText = computed(() => {
       </div>
     </div>
 
-    <div class="memo-meta">
+    <div class="memo-footer-meta">
       <span v-if="memo.categoryName" class="category-tag"><span :style="{ color: memo.categoryColor || undefined }">{{ memo.categoryIcon }}</span>{{ memo.categoryName }}</span>
       <div v-else-if="!props.selectable" class="category-picker">
         <button type="button" class="category-tag muted category-trigger" :disabled="props.categoryBusy" :aria-expanded="categoryMenuOpen" aria-haspopup="listbox" aria-label="选择备忘录分类" @pointerdown.stop @click.prevent.stop="categoryMenuOpen = !categoryMenuOpen">
@@ -139,8 +139,7 @@ const statusText = computed(() => {
         </Transition>
       </div>
       <span v-else class="category-tag muted">未分类</span>
-      <span class="meta-item">创建 {{ formatCreatedAt(memo.createdAt) }}</span>
-      <span v-if="memo.priority !== 'normal'" class="meta-item priority-text">{{ priorityLabel(memo.priority) }}</span>
+      <span v-if="memo.priority !== 'normal'" class="priority-text">{{ priorityLabel(memo.priority) }}</span>
     </div>
 
     <button
@@ -178,20 +177,20 @@ const statusText = computed(() => {
 </template>
 
 <style scoped>
-.memo-card { position: relative; display: block; padding: 15px 17px; color: inherit; text-decoration: none; border-radius: 22px; transition: box-shadow .22s ease, border-color .22s ease, transform .22s cubic-bezier(.2, .8, .2, 1); touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-user-drag: none; }
+.memo-card { position: relative; display: block; padding: 15px 17px 37px; color: inherit; text-decoration: none; border-radius: 22px; transition: box-shadow .22s ease, border-color .22s ease, transform .22s cubic-bezier(.2, .8, .2, 1); touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-user-drag: none; }
 .memo-card.drag-ready { border-color: rgba(79, 140, 255, .46) !important; box-shadow: 0 14px 34px rgba(79, 140, 255, .22); transform: translateY(-2px) scale(1.012); }
 .memo-card.drag-ready, .memo-card.dragging { touch-action: none; }
 .memo-card.category-open { z-index: 45; }
-.complete-button { position: absolute; right: 80px; bottom: 12px; display: inline-flex; align-items: center; justify-content: center; min-width: 42px; height: 27px; padding: 0 9px; border: 1px solid rgba(16, 155, 128, .32); border-radius: 999px; background: rgba(16, 155, 128, .1); color: #0f9b82; font-size: 11px; font-weight: 650; line-height: 1; cursor: pointer; white-space: nowrap; transition: transform .15s ease, background .15s ease, color .15s ease, opacity .15s ease; }
+.complete-button { position: absolute; right: 80px; bottom: 10px; display: inline-flex; align-items: center; justify-content: center; min-width: 42px; height: 27px; padding: 0 9px; border: 1px solid rgba(16, 155, 128, .32); border-radius: 999px; background: rgba(16, 155, 128, .1); color: #0f9b82; font-size: 11px; font-weight: 650; line-height: 1; cursor: pointer; white-space: nowrap; transition: transform .15s ease, background .15s ease, color .15s ease, opacity .15s ease; }
 .complete-button.completed { border-color: #169b7f; background: #169b7f; color: #fff; box-shadow: 0 4px 10px rgba(16, 155, 128, .24); }
 .complete-button:active { transform: scale(.9); }
 .complete-button:disabled { opacity: .55; cursor: wait; }
-.alarm-button { position: absolute; right: 47px; bottom: 12px; display: grid; place-items: center; width: 27px; height: 27px; padding: 0; border: 1px solid transparent; border-radius: 999px; background: var(--control-bg); color: var(--color-muted); cursor: pointer; transition: transform .15s ease, background .15s ease, color .15s ease, opacity .15s ease; }
+.alarm-button { position: absolute; right: 47px; bottom: 10px; display: grid; place-items: center; width: 27px; height: 27px; padding: 0; border: 1px solid transparent; border-radius: 999px; background: var(--control-bg); color: var(--color-muted); cursor: pointer; transition: transform .15s ease, background .15s ease, color .15s ease, opacity .15s ease; }
 .alarm-button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .alarm-button.active { border-color: rgba(217, 119, 6, .24); background: rgba(245, 158, 11, .14); color: #d97706; }
 .alarm-button:active { transform: scale(.9); }
 .alarm-button:disabled { opacity: .55; cursor: wait; }
-.delete-button { position: absolute; right: 12px; bottom: 11px; display: grid; place-items: center; width: 29px; height: 29px; border: 0; border-radius: 10px; background: var(--danger-surface); color: var(--danger); cursor: pointer; transition: transform .15s ease, filter .15s ease; }
+.delete-button { position: absolute; right: 12px; bottom: 10px; display: grid; place-items: center; width: 27px; height: 27px; border: 0; border-radius: 10px; background: var(--danger-surface); color: var(--danger); cursor: pointer; transition: transform .15s ease, filter .15s ease; }
 .delete-button:active { transform: scale(.9); }
 .delete-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .memo-card.dragging { z-index: 38; opacity: .94; box-shadow: 0 16px 36px rgba(79,140,255,.28); transition: none; will-change: transform; }
@@ -199,6 +198,7 @@ const statusText = computed(() => {
 .memo-card.completed { opacity: .72; }
 .memo-card.pinned { border-color: rgba(79,140,255,.35) !important; }
 .memo-card.selectable { cursor: pointer; }
+.memo-card.deleted, .memo-card.selectable { padding-bottom: 15px; }
 .memo-card.selected { border-color: rgba(79, 110, 247, .62) !important; box-shadow: 0 0 0 2px rgba(79, 110, 247, .16), var(--glass-shadow); }
 .memo-card.upcoming, .memo-card.due-now { isolation: isolate; background: var(--upcoming-surface) !important; border-color: var(--upcoming-border) !important; }
 .memo-card.upcoming::after { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: radial-gradient(circle at 18% 22%, rgba(255, 72, 90, .9), rgba(216, 48, 68, .62) 58%, rgba(190, 38, 58, .45)); content: ""; opacity: .06; pointer-events: none; }
@@ -234,9 +234,8 @@ const statusText = computed(() => {
 .memo-title { margin: 0; font-size: 16px; line-height: 1.4; color: var(--color-ink); }
 .completed .memo-title { text-decoration: line-through; }
 .memo-reminder-lead { margin: 6px 0 0; color: var(--upcoming-accent); font-size: 12px; font-weight: 650; line-height: 1.45; }
-.memo-card-top + .memo-meta { margin-top: 8px; }
-.memo-time-block { display: flex; flex-direction: column; gap: 5px; margin: 8px 0 10px; padding: 8px 10px; border: 1px solid rgba(79, 140, 255, .16); border-radius: 13px; background: rgba(79, 140, 255, .075); box-shadow: inset 3px 0 0 rgba(79, 140, 255, .4); }
-.memo-time-row { display: grid; grid-template-columns: 54px minmax(0, 1fr); align-items: center; gap: 8px; min-height: 25px; }
+.memo-time-block { display: flex; flex-direction: column; gap: 3px; margin: 8px 0 0; padding: 7px 10px; border: 1px solid rgba(79, 140, 255, .16); border-radius: 13px; background: rgba(79, 140, 255, .075); box-shadow: inset 3px 0 0 rgba(79, 140, 255, .4); }
+.memo-time-row { display: grid; grid-template-columns: 54px minmax(0, 1fr); align-items: center; gap: 8px; min-height: 23px; }
 .memo-time-label { color: var(--color-muted); font-size: 10.5px; font-weight: 600; }
 .memo-time-value { color: var(--color-ink); font-size: 12px; font-weight: 650; line-height: 1.4; font-variant-numeric: tabular-nums; }
 .memo-time-row.reminder.emphasized .memo-time-label, .memo-time-row.reminder.emphasized .memo-time-value { color: #4f78c9; font-weight: 750; }
@@ -246,7 +245,10 @@ const statusText = computed(() => {
 .status-badge.hot { background: rgba(214, 66, 79, .16); color: var(--upcoming-accent); }
 .status-badge.brown { background: rgba(180,138,96,.16); color: #9a7049; }
 .status-badge.deleted { background: rgba(229,107,111,.15); color: #d9534f; }
-.memo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-right: 130px; color: var(--color-muted); font-size: 12px; }
+.memo-footer-meta { position: absolute; left: 17px; right: 132px; bottom: 10px; display: flex; align-items: center; gap: 8px; min-width: 0; height: 27px; overflow: visible; color: var(--color-muted); font-size: 12px; }
+.memo-footer-meta .category-tag, .memo-footer-meta .category-picker { min-width: 0; max-width: 100%; }
+.memo-footer-meta .category-tag { overflow: hidden; white-space: nowrap; }
+.memo-card.deleted .memo-footer-meta, .memo-card.selectable .memo-footer-meta { position: static; height: auto; min-height: 22px; margin-top: 8px; }
 .category-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.38); color: var(--color-ink); }
 .category-tag.muted { color: var(--color-muted); }
 .category-picker { position: relative; display: inline-flex; }
@@ -264,7 +266,7 @@ const statusText = computed(() => {
 .category-empty { padding: 10px 7px; color: var(--color-muted); font-size: 11px; white-space: nowrap; }
 .category-pop-enter-active, .category-pop-leave-active { transition: opacity .12s ease, transform .14s ease; transform-origin: top left; }
 .category-pop-enter-from, .category-pop-leave-to { opacity: 0; transform: translateY(-4px) scale(.97); }
-.priority-text { color: #b45309; font-weight: 600; }
+.priority-text { flex: none; color: #b45309; font-weight: 600; white-space: nowrap; }
 [data-theme="dark"] .memo-time-block { border-color: rgba(127, 166, 255, .18); background: rgba(96, 142, 255, .1); box-shadow: inset 3px 0 0 rgba(127, 166, 255, .32); }
 [data-theme="dark"] .memo-time-row.reminder.emphasized .memo-time-label, [data-theme="dark"] .memo-time-row.reminder.emphasized .memo-time-value { color: #a9c4f5; }
 [data-theme="dark"] .status-badge.done { background: rgba(148,163,184,.18); color: #c2ccda; }
