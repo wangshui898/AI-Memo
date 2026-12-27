@@ -12,8 +12,8 @@ export const DEFAULT_MEMO_SORT: MemoSortState = { field: null, direction: 'asc' 
 
 const PRIORITY_RANK: Record<string, number> = { normal: 0, important: 1, urgent: 2 };
 
-export function defaultDirectionFor(_field: MemoSortField): MemoSortDirection {
-  return 'asc';
+export function defaultDirectionFor(field: MemoSortField): MemoSortDirection {
+  return field === 'priority' ? 'desc' : 'asc';
 }
 
 /** 首次点选进入该字段的常用方向，再点反向，第三次恢复默认顺序。 */

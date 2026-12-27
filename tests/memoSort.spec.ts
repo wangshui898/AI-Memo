@@ -20,13 +20,14 @@ describe('memo list sorting', () => {
     memo('重要', { priority: 'important', scheduledAt: 200, createdAt: 20, title: 'A任务' }),
   ];
 
-  it('cycles priority low-to-high, high-to-low and back to default', () => {
-    const ascending = nextMemoSort(DEFAULT_MEMO_SORT, 'priority');
-    expect(ascending).toEqual({ field: 'priority', direction: 'asc' });
-    expect(sortMemos(items, ascending).map((item) => item.id)).toEqual(['重要置顶', '普通', '重要', '紧急']);
-    const descending = nextMemoSort(ascending, 'priority');
-    expect(sortMemos(items, descending).map((item) => item.id)).toEqual(['重要置顶', '紧急', '重要', '普通']);
-    expect(nextMemoSort(descending, 'priority')).toEqual(DEFAULT_MEMO_SORT);
+  it('cycles priority high-to-low, low-to-high and back to default', () => {
+    const highToLow = nextMemoSort(DEFAULT_MEMO_SORT, 'priority');
+    expect(highToLow).toEqual({ field: 'priority', direction: 'desc' });
+    expect(sortMemos(items, highToLow).map((item) => item.id)).toEqual(['重要置顶', '紧急', '重要', '普通']);
+    const lowToHigh = nextMemoSort(highToLow, 'priority');
+    expect(lowToHigh).toEqual({ field: 'priority', direction: 'asc' });
+    expect(sortMemos(items, lowToHigh).map((item) => item.id)).toEqual(['重要置顶', '普通', '重要', '紧急']);
+    expect(nextMemoSort(lowToHigh, 'priority')).toEqual(DEFAULT_MEMO_SORT);
   });
 
   it('sorts due time in both directions while keeping missing due dates last', () => {

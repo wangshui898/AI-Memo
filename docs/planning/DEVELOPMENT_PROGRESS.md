@@ -159,3 +159,4 @@
 - [x] 更新反馈后台持久化：检查说明缩短；useUpdateStore全局持有检查/下载/安装状态，About卸载不中止Promise，关键phase/checkResult/error/progress/path写update.state.v1，重新进入/重启恢复；中断的checking/download转可重试反馈。
 - [x] 备忘录筛选排序：列表标题最右图标打开不透明菜单，支持优先级/到期时间/创建时间/标题四类双向循环，置顶优先、缺到期末位；活动项箭头↕/↑/↓与方向说明，第三次/恢复默认清除；启用时隐藏四点手柄并暂停拖拽。后续按反馈精简为仅优先级/到期时间、125px半透明卡、行内无解释并在底部保留短提示。memoSort3用例通过。
 - [x] 下载参数修复：AppUpdaterPlugin expectedSize 由 getLong 改为 getData().optLong，兼容小于2^31时桥接为Integer的Java值，修复更新检查成功后下载报“下载参数无效”。
+- [x] 排序顺序/方向回调：菜单改为到期时间在上、优先级在下；due首次asc（剩余时间短→长）、priority首次desc（高→低），再点反向，三次默认；未启用箭头由↕改为空白框，仅活动显示↑/↓。

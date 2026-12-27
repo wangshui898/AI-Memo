@@ -70,8 +70,8 @@ const allDeletedSelected = computed(() => memoStore.memos.length > 0 && memoStor
 const displayedMemos = computed(() => sortMemos(memoStore.memos, memoSort.value));
 const sortActive = computed(() => memoSort.value.field !== null);
 const sortOptions: Array<{ field: MemoSortField; label: string }> = [
-  { field: 'priority', label: '优先级' },
   { field: 'due', label: '到期时间' },
+  { field: 'priority', label: '优先级' },
 ];
 const canClearCurrentView = computed(() => {
   if (memoStore.smartFilter === 'overdue') return memoStore.stats.overdue > 0;
@@ -123,7 +123,7 @@ function resetMemoSort() {
 }
 
 function sortArrow(field: MemoSortField): string {
-  if (memoSort.value.field !== field) return '↕';
+  if (memoSort.value.field !== field) return '';
   return memoSort.value.direction === 'asc' ? '↑' : '↓';
 }
 

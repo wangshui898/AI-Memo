@@ -89,7 +89,7 @@
 | GitHub Release 发布与版本化 APK | 普通push也复制`build-output/AI-Memo_v<version>.apk`再上传Artifact，内部文件名不再是app-release；手动dispatch默认`publish_release`，以版本化产物生成SHA-256/size/update.json，gh create vTag --latest上传APK与清单；关于移至设置最后 | `.github/workflows/android-build.yml`、`scripts/releaseMetadata.mjs`、`tests/releaseMetadata.spec.ts`；2用例、类型/构建通过；真实Actions Artifact内部名与Release资产待Runner验收 |
 | 关于AI-Memo与应用内更新 | 设置为最后一项；About显示版本/构建；检查清单并按整数versionCode比较；未配置默认ghproxy，自定义HTTPS配置优先，失败自动官方；下载进度/取消/安装器，SHA与更高版本校验、未知来源授权；配置备份包含加速前缀 | `AboutPanel.vue`、`SettingsView.vue`、`updateService.ts`、`appUpdaterBridge.ts`、`AppUpdaterPlugin.java`、`MainActivity.java`、`AndroidManifest.xml`、`tests/updateService.spec.ts`；4用例（含默认ghproxy断言）、26文件143用例、类型/构建通过；Java与真实默认加速下载/授权/系统安装/数据保留待Actions与真机验收 |
 | 检查更新后台执行与结果持久化 | About说明只留“从GitHub Release获取正式版本”；useUpdateStore全局持有phase/checkResult/error/progress/path，切页不断开Promise，关键状态写`update.state.v1`，返回/重启恢复，中断任务转可重试提示；加速器修改重置旧状态 | `updateStore`、`AboutPanel.vue`、`updateService.ts`、`tests/updateService.spec.ts`；5用例含持久化和新Pinia恢复、27文件147用例、类型/构建通过；真机切页后台继续、重启反馈由用户确认 |
-| 备忘录列表筛选排序 | 标题最右筛选图标打开约125px半透明毛玻璃卡，仅优先级与到期时间；行仅箭头+名称，无行内解释，底部短提示；置顶优先、缺到期末位、同值稳定；再次点切向第三次恢复默认；非默认排序隐藏手柄暂停拖拽 | `MemoHomeView.vue`、`MemoCard.vue`、`memoSort.ts`、`tests/memoSort.spec.ts`；3用例、27文件147用例、类型/构建通过；真机半透明窄菜单、箭头循环、拖拽暂停由用户确认 |
+| 备忘录列表筛选排序 | 约125px半透卡，上到期时间（首次剩余时间短→长）、下优先级（首次高→低）；再点反向、三次默认；行仅名称+箭头框，未选留空、活动只显↑/↓；底部短提示；置顶优先、缺到期末位、同值稳定；非默认排序暂停拖拽 | `MemoHomeView.vue`、`MemoCard.vue`、`memoSort.ts`、`tests/memoSort.spec.ts`；3用例、27文件147用例、类型/构建通过；真机菜单顺序、空白框、方向循环、拖拽暂停由用户确认 |
 | 更新下载参数无效 | 根因expectedSize小于Int上限时桥接为Integer，getLong返回null误判<=0；原生改`call.getData().optLong`兼容Integer/Long/Double，其余校验保持 | `AppUpdaterPlugin.java`；Java待Actions重新编译，真实检查后下载/进度/校验/安装由用户真机确认 |
 
 上述验收由用户执行，不因文档更新而视为已通过。
