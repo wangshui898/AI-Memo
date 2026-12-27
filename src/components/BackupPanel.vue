@@ -10,7 +10,13 @@ import type {
   BackupAutomationSnapshot, BackupInterval, BackupMode, WebdavBackupFile,
 } from '@/services';
 
-const props = defineProps<{ kind: BackupScope; webdavReady: boolean; localDirectory: string }>();
+const props = defineProps<{
+  kind: BackupScope;
+  webdavReady: boolean;
+  webdavState: 'unconfigured' | 'checking' | 'connected' | 'failed';
+  webdavMessage?: string;
+  localDirectory: string;
+}>();
 const emit = defineEmits<{ (event: 'restored', scope: BackupScope | 'legacy'): void }>();
 const ui = useUiStore();
 const preferences = usePreferencesStore();
@@ -24,19 +30,22 @@ const feedback = ref<{ tone: 'ok' | 'error' | 'info'; title: string; details: st
 const automationSnapshot = ref<BackupAutomationSnapshot | null>(null);
 const automationBusy = ref(false);
 const automationError = ref('');
+const destinationNotice = ref('');
 let unsubscribeAutomation: (() => void) | null = null;
 
 const isConfig = computed(() => props.kind === 'config');
 const label = computed(() => isConfig.value ? '配置备份' : '数据备份');
 const fileFormat = computed(() => backupFileNameFormat(props.kind, password.value.length > 0));
 const selectedFileInfo = computed(() => remoteFiles.value.find((file) => file.name === selectedFile.value) ?? null);
-const automationPlan = computed(() => automationSnapshot.value?.plans[props.kind] ?? { mode: 'manual' as BackupMode, interval: 'daily' as BackupInterval });
+const automationPlan = computed(() => automationSnapshot.value?.plans[props.kind] ?? { mode: 'manual' as BackupMode, interval: 'daily' as BackupInterval, targets: { local: true, webdav: false } });
 const automationRuntime = computed(() => automationSnapshot.value?.state[props.kind] ?? null);
 const automationRunning = computed(() => Boolean(automationSnapshot.value?.running[props.kind]));
-const modeOptions: Array<{ mode: BackupMode; icon: string; title: string; desc: string }> = [
-  { mode: 'manual', icon: '✋', title: '手动备份', desc: '只点击按钮时执行' },
-  { mode: 'interval', icon: '⏱️', title: '间隔备份', desc: '按固定时间自动执行' },
-  { mode: 'on_change', icon: '⚡', title: '改动触发', desc: '有改动后自动执行' },
+const automationTargets = computed(() => automationPlan.value.targets);
+const hasAutomationTarget = computed(() => automationTargets.value.local || automationTargets.value.webdav);
+const modeOptions: Array<{ mode: BackupMode; title: string }> = [
+  { mode: 'manual', title: '手动' },
+  { mode: 'interval', title: '间隔' },
+  { mode: 'on_change', title: '改动触发' },
 ];
 const intervalOptions: Array<{ value: BackupInterval; label: string }> = [
   { value: 'hourly', label: '每小时' },
@@ -63,6 +72,7 @@ const nextIntervalTime = computed(() => {
 const automationStateText = computed(() => {
   const plan = automationPlan.value;
   if (plan.mode === 'manual') return '手动模式不会自动创建备份。需要时使用下方本地或 WebDAV 按钮。';
+  if (!hasAutomationTarget.value) return '尚未选择备份位置，自动备份暂不执行。请勾选本地备份或已连通的 WebDAV 备份。';
   if (plan.mode === 'interval') {
     const next = nextIntervalTime.value;
     return `每${intervalLabel(plan.interval)}自动备份${next ? `，下次约 ${formatAutomationTime(next)}` : ''}。应用未运行时将在下次启动或回到前台补做。`;
@@ -70,6 +80,13 @@ const automationStateText = computed(() => {
   return automationRuntime.value?.dirty
     ? '检测到新的改动，约 2.5 秒后自动备份；应用关闭期间的改动会在下次启动时补做。'
     : '正在等待下一次配置/数据改动；改动后约 2.5 秒自动备份，应用关闭期间会先记为待处理。';
+});
+
+const webdavTargetHint = computed(() => {
+  if (props.webdavState === 'connected') return '已连接';
+  if (props.webdavState === 'checking') return '正在检测连接…';
+  if (props.webdavState === 'failed') return '尚未连通成功';
+  return '尚未配置';
 });
 
 function applyAutomationSnapshot(snapshot: BackupAutomationSnapshot) {
@@ -84,6 +101,7 @@ async function chooseMode(mode: BackupMode): Promise<void> {
   if (automationBusy.value || automationPlan.value.mode === mode) return;
   automationBusy.value = true;
   automationError.value = '';
+  destinationNotice.value = '';
   try {
     applyAutomationSnapshot(await getServiceRegistry().backupAutomation.setPlan(props.kind, { mode }));
   } catch (cause) {
@@ -99,6 +117,27 @@ async function chooseInterval(interval: BackupInterval): Promise<void> {
     applyAutomationSnapshot(await getServiceRegistry().backupAutomation.setPlan(props.kind, { mode: 'interval', interval }));
   } catch (cause) {
     automationError.value = errorMessage(cause, '保存备份间隔失败。');
+  } finally { automationBusy.value = false; }
+}
+
+async function toggleTarget(target: 'local' | 'webdav'): Promise<void> {
+  automationError.value = '';
+  destinationNotice.value = '';
+  if (target === 'webdav' && !props.webdavReady) {
+    destinationNotice.value = props.webdavState === 'checking'
+      ? '正在检测 WebDAV 连接，请稍候。'
+      : props.webdavState === 'unconfigured'
+        ? 'WebDAV 尚未配置，请展开上方“备份设置”填写地址、用户名和密码并保存。'
+        : `WebDAV 尚未连通成功${props.webdavMessage ? `：${props.webdavMessage}` : '，请检查网络或到备份设置中重新保存测试。'}`;
+    return;
+  }
+  if (automationBusy.value) return;
+  automationBusy.value = true;
+  try {
+    const targets = { ...automationTargets.value, [target]: !automationTargets.value[target] };
+    applyAutomationSnapshot(await getServiceRegistry().backupAutomation.setPlan(props.kind, { targets }));
+  } catch (cause) {
+    automationError.value = errorMessage(cause, '保存备份位置失败。');
   } finally { automationBusy.value = false; }
 }
 
@@ -216,18 +255,12 @@ async function restoreSelected() {
 
 <template>
   <section class="backup-panel">
-    <p class="scope-intro">{{ isConfig ? '备份外观、头像、导航、APP 图标及快捷配置；不会包含备忘录、便签，也不会导出模型 API Key 或 WebDAV 密码。' : '备份备忘录、便签、分类、提醒、闹钟历史与对话等业务数据；外观、头像、模型和 WebDAV 配置保持不变。' }}</p>
-
-    <div v-if="feedback" class="backup-feedback glass-surface" :class="feedback.tone" role="status">
-      <strong>{{ feedback.title }}</strong>
-      <span v-for="line in feedback.details" :key="line">{{ line }}</span>
-    </div>
-
     <section class="backup-card glass-surface automation-card">
-      <div class="card-heading"><span class="card-icon mode">🔁</span><div><h3>{{ label }}模式</h3><p>配置备份和数据备份分别保存自己的自动备份模式。</p></div></div>
+      <div class="mode-heading"><div><h3>{{ label }}模式</h3><small>配置备份和数据备份分别保存设置</small></div><span v-if="automationRunning" class="mode-running">备份中…</span></div>
       <div class="mode-grid" role="radiogroup" :aria-label="`${label}模式`">
         <button v-for="option in modeOptions" :key="option.mode" type="button" role="radio" :aria-checked="automationPlan.mode === option.mode" class="mode-option" :class="{ active: automationPlan.mode === option.mode }" :disabled="automationBusy" @click="chooseMode(option.mode)">
-          <span>{{ option.icon }}</span><strong>{{ option.title }}</strong><small>{{ option.desc }}</small>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path v-if="option.mode === 'manual'" d="M8 4.5v10.4l2.6-2.2 1.9 4.5 1.8-.8-1.9-4.5 3.5-.1L8 4.5Z" /><template v-else-if="option.mode === 'interval'"><circle cx="12" cy="12" r="8" /><path d="M12 7.5V12l3 1.8" /></template><template v-else><path d="M19 8a7 7 0 0 0-12-2L5 8M5 4v4h4M5 16a7 7 0 0 0 12 2l2-2M19 20v-4h-4" /></template></svg>
+          <strong>{{ option.title }}</strong>
         </button>
       </div>
       <div v-if="automationPlan.mode === 'interval'" class="interval-picker">
@@ -236,16 +269,35 @@ async function restoreSelected() {
           <button v-for="option in intervalOptions" :key="option.value" type="button" role="radio" :aria-checked="automationPlan.interval === option.value" class="interval-option" :class="{ active: automationPlan.interval === option.value }" :disabled="automationBusy" @click="chooseInterval(option.value)">{{ option.label }}</button>
         </div>
       </div>
+      <div class="target-heading"><strong>备份位置</strong><small>自动备份仅写入勾选位置，可多选</small></div>
+      <div class="target-grid">
+        <button type="button" class="target-option" :class="{ checked: automationTargets.local }" role="checkbox" :aria-checked="automationTargets.local" :disabled="automationBusy" @click="toggleTarget('local')">
+          <span class="target-check" aria-hidden="true"><svg v-if="automationTargets.local" viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 7" /></svg></span>
+          <span class="target-copy"><strong>本地备份</strong><small>{{ localDirectory }}</small></span>
+        </button>
+        <button type="button" class="target-option" :class="{ checked: automationTargets.webdav && props.webdavReady, disabled: !props.webdavReady }" role="checkbox" :aria-checked="automationTargets.webdav" :aria-disabled="!props.webdavReady" :disabled="automationBusy" @click="toggleTarget('webdav')">
+          <span class="target-check" aria-hidden="true"><svg v-if="automationTargets.webdav" viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 7" /></svg></span>
+          <span class="target-copy"><strong>WebDAV 备份</strong><small>{{ webdavTargetHint }}</small></span>
+        </button>
+      </div>
+      <p v-if="destinationNotice" class="target-notice" role="status">{{ destinationNotice }}</p>
       <p v-if="automationError" class="automation-error">{{ automationError }}</p>
-      <p class="automation-state" :class="{ pending: automationRunning || (automationPlan.mode === 'on_change' && automationRuntime?.dirty) }">{{ automationRunning ? '正在自动备份，请稍候…' : automationStateText }}</p>
+      <p class="automation-state" :class="{ pending: automationRunning || (automationPlan.mode === 'on_change' && automationRuntime?.dirty), warning: automationPlan.mode !== 'manual' && !hasAutomationTarget }">{{ automationRunning ? '正在自动备份，请稍候…' : automationStateText }}</p>
       <div v-if="automationRuntime?.lastAttemptAt" class="automation-result" :class="{ error: Boolean(automationRuntime.lastError) && !automationRuntime.lastSuccessAt }">
         <strong>{{ automationRuntime.lastSuccessAt ? `${automationRuntime.lastTrigger === 'interval' ? '定时' : '改动触发'}备份成功` : '最近一次自动备份失败' }} · {{ formatAutomationTime(automationRuntime.lastSuccessAt ?? automationRuntime.lastAttemptAt) }}</strong>
         <small v-if="automationRuntime.lastLocalFile">本地文件：{{ automationRuntime.lastLocalFile }}</small>
         <small v-if="automationRuntime.lastRemoteFile">WebDAV：{{ automationRuntime.lastRemoteFile }}</small>
         <small v-if="automationRuntime.lastError" class="automation-error-line">{{ automationRuntime.lastError }}</small>
       </div>
-      <p class="security-note">自动备份始终写入本地目录；WebDAV 已配置时同时上传，未配置则仅保留本地。自动文件是未加密 JSON，本身不包含模型 API Key 或 WebDAV 密码；应用未运行时将在下次启动或回到前台补做。</p>
+      <p class="security-note">自动备份只写入上方勾选的位置；WebDAV 必须配置并连接成功后才能勾选。自动文件是未加密 JSON，本身不包含模型 API Key 或 WebDAV 密码；应用未运行时将在下次启动或回到前台补做。</p>
     </section>
+
+    <p class="scope-intro">{{ isConfig ? '备份外观、头像、导航、APP 图标及快捷配置；不会包含备忘录、便签，也不会导出模型 API Key 或 WebDAV 密码。' : '备份备忘录、便签、分类、提醒、闹钟历史与对话等业务数据；外观、头像、模型和 WebDAV 配置保持不变。' }}</p>
+
+    <div v-if="feedback" class="backup-feedback glass-surface" :class="feedback.tone" role="status">
+      <strong>{{ feedback.title }}</strong>
+      <span v-for="line in feedback.details" :key="line">{{ line }}</span>
+    </div>
 
     <section class="backup-card glass-surface">
       <div class="card-heading"><span class="card-icon">📱</span><div><h3>本地导出与导入</h3><p>文件保存在本机，可自行复制或迁移。</p></div></div>
@@ -259,7 +311,7 @@ async function restoreSelected() {
     </section>
 
     <section class="backup-card glass-surface">
-      <div class="card-heading"><span class="card-icon cloud">☁️</span><div><h3>WebDAV 云端备份与恢复</h3><p>{{ props.webdavReady ? '已配置 WebDAV，可直接上传或拉取备份列表。' : '尚未配置 WebDAV。' }}</p></div></div>
+      <div class="card-heading"><span class="card-icon cloud">☁️</span><div><h3>WebDAV 云端备份与恢复</h3><p>{{ props.webdavReady ? 'WebDAV 已连接，可直接上传或拉取备份列表。' : `WebDAV ${webdavTargetHint}，配置并连接成功后才能使用。` }}</p></div></div>
       <div class="button-row">
         <button type="button" class="backup-button primary" :disabled="Boolean(busy) || !props.webdavReady" @click="backupToWebdav">{{ busy === 'remote-backup' ? '上传中…' : 'WebDAV 备份' }}</button>
         <button type="button" class="backup-button" :disabled="Boolean(busy) || !props.webdavReady" @click="openRemoteRestore">{{ busy === 'remote-list' ? '拉取列表…' : 'WebDAV 恢复' }}</button>
@@ -298,7 +350,6 @@ async function restoreSelected() {
 .card-heading { display: flex; align-items: center; gap: 10px; }
 .card-icon { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 12px; background: rgba(79, 140, 255, .12); font-size: 17px; }
 .card-icon.cloud { background: rgba(14, 165, 233, .12); }
-.card-icon.mode { background: rgba(16, 155, 128, .13); }
 .card-heading h3 { margin: 0; color: var(--color-ink); font-size: 14px; }
 .card-heading p { margin: 2px 0 0; color: var(--color-muted); font-size: 10.5px; line-height: 1.4; }
 .glass-field { display: flex; flex-direction: column; gap: 5px; color: var(--color-ink); font-size: 11.5px; font-weight: 600; }
@@ -312,13 +363,18 @@ async function restoreSelected() {
 .backup-button:disabled, .backup-button.disabled { opacity: .48; cursor: default; }
 .security-note { margin: 0; color: var(--color-muted); font-size: 10px; line-height: 1.55; }
 .automation-card { gap: 10px; }
+.mode-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mode-heading > div { display: flex; flex-direction: column; gap: 2px; }
+.mode-heading h3 { margin: 0; color: var(--color-ink); font-size: 13.5px; }
+.mode-heading small { color: var(--color-muted); font-size: 9.8px; }
+.mode-running { flex: none; padding: 3px 7px; border-radius: 999px; background: rgba(245, 158, 11, .12); color: #9a5b08; font-size: 9px; font-weight: 650; }
 .mode-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.mode-option { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; min-height: 78px; padding: 8px 4px; border: 1px solid var(--glass-border); border-radius: 14px; background: var(--control-bg); color: var(--color-muted); font: inherit; text-align: center; cursor: pointer; transition: transform .15s ease, border-color .15s ease, background .15s ease; }
-.mode-option > span { font-size: 17px; line-height: 1.2; }
-.mode-option strong { color: var(--color-ink); font-size: 11.5px; font-weight: 700; white-space: nowrap; }
-.mode-option small { overflow: hidden; max-width: 100%; font-size: 8.8px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.mode-option { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; min-height: 39px; padding: 0 7px; border: 1px solid var(--glass-border); border-radius: 12px; background: var(--control-bg); color: var(--color-muted); font: inherit; cursor: pointer; transition: transform .15s ease, border-color .15s ease, background .15s ease; }
+.mode-option svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.mode-option strong { overflow: hidden; color: var(--color-ink); font-size: 11px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .mode-option:active:not(:disabled) { transform: scale(.96); }
-.mode-option.active { border-color: rgba(79, 140, 255, .34); background: rgba(79, 140, 255, .13); color: var(--accent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2); }
+.mode-option.active { border-color: rgba(79, 140, 255, .34); background: rgba(79, 140, 255, .13); color: var(--accent); }
+.mode-option.active strong { color: var(--accent); }
 .mode-option:disabled { opacity: .55; cursor: wait; }
 .interval-picker { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 9px; border: 1px solid var(--glass-border); border-radius: 13px; background: var(--surface-tint); }
 .interval-picker > span { flex: none; color: var(--color-muted); font-size: 10.5px; font-weight: 650; }
@@ -326,8 +382,27 @@ async function restoreSelected() {
 .interval-option { min-height: 28px; padding: 0 10px; border: 1px solid var(--glass-border); border-radius: 999px; background: var(--control-bg); color: var(--color-muted); font: inherit; font-size: 10.5px; font-weight: 650; cursor: pointer; }
 .interval-option.active { border-color: rgba(79, 140, 255, .3); background: rgba(79, 140, 255, .14); color: var(--accent); }
 .interval-option:disabled { opacity: .5; cursor: wait; }
+.target-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 1px; }
+.target-heading strong { color: var(--color-ink); font-size: 11.5px; font-weight: 700; }
+.target-heading small { color: var(--color-muted); font-size: 9.5px; }
+.target-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.target-option { display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 48px; padding: 6px 8px; border: 1px solid var(--glass-border); border-radius: 13px; background: var(--control-bg); color: var(--color-muted); font: inherit; text-align: left; cursor: pointer; transition: transform .15s ease, border-color .15s ease, background .15s ease, opacity .15s ease; }
+.target-option:active:not(:disabled) { transform: scale(.975); }
+.target-check { display: grid; place-items: center; flex: none; width: 19px; height: 19px; border: 1.5px solid rgba(100, 116, 139, .45); border-radius: 6px; color: #fff; transition: background .15s ease, border-color .15s ease; }
+.target-check svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.target-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 1px; }
+.target-copy strong { color: var(--color-ink); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.target-copy small { overflow: hidden; color: var(--color-muted); font-size: 8.8px; text-overflow: ellipsis; white-space: nowrap; }
+.target-option.checked { border-color: rgba(79, 140, 255, .3); background: rgba(79, 140, 255, .1); }
+.target-option.checked .target-check { border-color: var(--accent); background: var(--accent); }
+.target-option.disabled { border-color: var(--glass-border); background: rgba(100, 116, 139, .08); opacity: .52; cursor: not-allowed; }
+.target-option.disabled .target-check { border-color: rgba(100, 116, 139, .35); background: rgba(100, 116, 139, .18); color: transparent; }
+.target-option.disabled .target-copy strong, .target-option.disabled .target-copy small { color: var(--color-muted); }
+.target-option:disabled { cursor: wait; }
+.target-notice { margin: 0; padding: 7px 9px; border-radius: 10px; background: rgba(245, 158, 11, .11); color: #9a5b08; font-size: 10.5px; line-height: 1.5; }
 .automation-state { margin: 0; padding: 7px 9px; border-radius: 10px; background: var(--surface-tint); color: var(--color-muted); font-size: 10.5px; line-height: 1.5; }
 .automation-state.pending { background: rgba(245, 158, 11, .11); color: #9a5b08; }
+.automation-state.warning { background: rgba(245, 158, 11, .11); color: #9a5b08; }
 .automation-error { margin: 0; padding: 7px 9px; border-radius: 10px; background: var(--danger-surface); color: var(--danger-ink); font-size: 10.5px; line-height: 1.45; }
 .automation-result { display: flex; flex-direction: column; gap: 2px; padding: 8px 9px; border: 1px solid rgba(16, 155, 128, .2); border-radius: 11px; background: rgba(16, 155, 128, .08); font-size: 10px; line-height: 1.45; }
 .automation-result strong { color: #0f8b74; font-size: 10.5px; }
@@ -336,6 +411,7 @@ async function restoreSelected() {
 .automation-result.error strong, .automation-result .automation-error-line { color: var(--danger-ink); }
 [data-theme="dark"] .automation-result strong { color: #6fd8c4; }
 [data-theme="dark"] .automation-state.pending { color: #f5cc7a; }
+[data-theme="dark"] .automation-state.warning, [data-theme="dark"] .target-notice, [data-theme="dark"] .mode-running { color: #f5cc7a; }
 .backup-picker-layer { position: fixed; inset: 0; z-index: 70; display: flex; align-items: flex-end; justify-content: center; padding: 18px 14px calc(var(--safe-bottom) + 14px); background: rgba(15, 23, 42, .28); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); }
 .backup-picker { display: flex; flex-direction: column; width: min(100%, 520px); max-height: min(68vh, 560px); overflow: hidden; border-radius: 24px; background: linear-gradient(145deg, #eef4ff 0%, #f6f2ff 52%, #eaf8f7 100%) !important; }
 [data-theme="dark"] .backup-picker { background: linear-gradient(145deg, #0f172a 0%, #151c32 52%, #112124 100%) !important; }

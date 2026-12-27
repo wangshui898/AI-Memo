@@ -12,6 +12,10 @@ export type BackupAutoTrigger = 'interval' | 'change';
 export interface BackupPlan {
   mode: BackupMode;
   interval: BackupInterval;
+  targets: {
+    local: boolean;
+    webdav: boolean;
+  };
 }
 
 export interface BackupPlans {
@@ -54,7 +58,7 @@ const CHANGE_DEBOUNCE_MS = 2_500;
 const DATA_TABLES = new Set(['category', 'memo', 'reminder', 'reminder_fires', 'category_suggestions', 'ai_conversations', 'ai_messages', 'operation_logs', 'quick_notes', 'usage_events', 'assistant_operations']);
 
 function defaultPlan(): BackupPlan {
-  return { mode: 'manual', interval: 'daily' };
+  return { mode: 'manual', interval: 'daily', targets: { local: true, webdav: false } };
 }
 
 function defaultRuntime(): BackupScopeRuntime {
@@ -69,6 +73,10 @@ export function normalizeBackupPlan(input: Partial<BackupPlan> | null | undefine
   return {
     mode: input?.mode === 'interval' || input?.mode === 'on_change' ? input.mode : 'manual',
     interval: input?.interval === 'hourly' || input?.interval === 'weekly' ? input.interval : 'daily',
+    targets: {
+      local: input?.targets?.local !== false,
+      webdav: input?.targets?.webdav === true,
+    },
   };
 }
 
@@ -78,6 +86,7 @@ export function backupIntervalMs(interval: BackupInterval): number {
 
 export function isBackupDue(plan: BackupPlan, runtime: BackupScopeRuntime, now: number): boolean {
   if (plan.mode === 'manual') return false;
+  if (!plan.targets.local && !plan.targets.webdav) return false;
   if (plan.mode === 'on_change') return runtime.dirty;
   return runtime.lastAttemptAt === null || now - runtime.lastAttemptAt >= backupIntervalMs(plan.interval);
 }
@@ -217,7 +226,10 @@ export class DefaultBackupAutomationService {
 
   getSnapshot(): BackupAutomationSnapshot {
     return {
-      plans: { config: { ...this.plans.config }, data: { ...this.plans.data } },
+      plans: {
+        config: { ...this.plans.config, targets: { ...this.plans.config.targets } },
+        data: { ...this.plans.data, targets: { ...this.plans.data.targets } },
+      },
       state: { config: { ...this.state.config }, data: { ...this.state.data } },
       running: { config: this.runningScopes.has('config'), data: this.runningScopes.has('data') },
     };
@@ -245,14 +257,16 @@ export class DefaultBackupAutomationService {
     await this.ensureLoaded();
     const previous = this.plans[scope];
     const next = normalizeBackupPlan({ ...previous, ...input });
-    const tuningChanged = previous.mode !== next.mode || previous.interval !== next.interval;
+    const modeChanged = previous.mode !== next.mode;
+    const tuningChanged = modeChanged || previous.interval !== next.interval;
     this.plans = { ...this.plans, [scope]: next };
     const runtime = { ...this.state[scope] };
     if (next.mode === 'interval' && tuningChanged) runtime.lastAttemptAt = this.now();
-    if (next.mode !== 'on_change' || tuningChanged) runtime.dirty = false;
+    if (next.mode !== 'on_change' || modeChanged) runtime.dirty = false;
     this.state = { ...this.state, [scope]: runtime };
     await Promise.all([this.persistConfig(), this.persistState()]);
     this.emit();
+    if (this.started && isBackupDue(next, runtime, this.now())) void this.tick();
     return this.getSnapshot();
   }
 
@@ -329,22 +343,31 @@ export class DefaultBackupAutomationService {
     this.emit();
     try {
       const exported = await this.backup.exportScopedBackup(scope);
-      const directory = await this.backup.getLocalBackupDirectory();
-      const local = await this.saveLocal(exported.fileName, exported.json, directory);
+      const targets = { ...this.plans[scope].targets };
+      let localFile: string | null = null;
       let remoteFile: string | null = null;
-      let remoteError: string | null = null;
-      const config = await this.webdav.getConfig();
-      if (config.baseUrl.trim() && config.username.trim() && config.password) {
-        try { remoteFile = (await this.webdav.uploadBackup(exported.fileName, exported.json)).fileName; }
-        catch (cause) { remoteError = cause instanceof Error ? cause.message : 'WebDAV 上传失败。'; }
+      const errors: string[] = [];
+      if (targets.local) {
+        try {
+          const directory = await this.backup.getLocalBackupDirectory();
+          localFile = (await this.saveLocal(exported.fileName, exported.json, directory)).fileName;
+        } catch (cause) { errors.push(`本地备份失败：${cause instanceof Error ? cause.message : '无法写入本地目录。'}`); }
       }
+      if (targets.webdav) {
+        try {
+          const config = await this.webdav.getConfig();
+          if (!config.baseUrl.trim() || !config.username.trim() || !config.password) throw new Error('WebDAV 尚未配置完整。');
+          remoteFile = (await this.webdav.uploadBackup(exported.fileName, exported.json)).fileName;
+        } catch (cause) { errors.push(`WebDAV 备份失败：${cause instanceof Error ? cause.message : '上传失败。'}`); }
+      }
+      const succeeded = Boolean(localFile || remoteFile);
       this.state = {
         ...this.state,
         [scope]: {
-          lastAttemptAt: now, lastSuccessAt: now, lastTrigger: trigger,
-          lastLocalFile: local.fileName, lastRemoteFile: remoteFile,
-          lastError: remoteError ? `本地备份成功；WebDAV：${remoteError}` : null,
-          dirty: this.state[scope].dirty,
+          lastAttemptAt: now, lastSuccessAt: succeeded ? now : this.state[scope].lastSuccessAt, lastTrigger: trigger,
+          lastLocalFile: localFile, lastRemoteFile: remoteFile,
+          lastError: errors.length ? errors.join('；') : null,
+          dirty: succeeded ? this.state[scope].dirty : trigger === 'change' ? true : this.state[scope].dirty,
         },
       };
     } catch (cause) {

@@ -14,13 +14,38 @@ const directoryInput = ref(DEFAULT_LOCAL_BACKUP_DIRECTORY);
 const directoryBusy = ref(false);
 const directoryFeedback = ref<{ ok: boolean; message: string } | null>(null);
 const webdavReady = ref(false);
+const webdavState = ref<'unconfigured' | 'checking' | 'connected' | 'failed'>('checking');
+const webdavMessage = ref('正在检测连接…');
+let webdavCheckToken = 0;
 
 const directoryHint = computed(() => localBackupDirectoryHint(localDirectory.value));
-const activeLabel = computed(() => activeKind.value === 'config' ? '配置备份与恢复' : '数据备份与恢复');
+const webdavLabel = computed(() => webdavState.value === 'connected' ? '已连接' : webdavState.value === 'checking' ? '检测中' : webdavState.value === 'failed' ? '未连通' : '未配置');
 
 async function loadWebdavState() {
-  const config = await getServiceRegistry().webdav.getConfig();
-  webdavReady.value = Boolean(config.baseUrl && config.username && config.password);
+  const token = ++webdavCheckToken;
+  try {
+    const config = await getServiceRegistry().webdav.getConfig();
+    if (!config.baseUrl.trim() || !config.username.trim() || !config.password) {
+      if (token !== webdavCheckToken) return;
+      webdavReady.value = false;
+      webdavState.value = 'unconfigured';
+      webdavMessage.value = '尚未配置';
+      return;
+    }
+    webdavReady.value = false;
+    webdavState.value = 'checking';
+    webdavMessage.value = '正在检测连接…';
+    const checked = await getServiceRegistry().webdav.testConnection(config);
+    if (token !== webdavCheckToken) return;
+    webdavReady.value = checked.ok;
+    webdavState.value = checked.ok ? 'connected' : 'failed';
+    webdavMessage.value = checked.message || (checked.ok ? '连接成功' : '连接失败');
+  } catch (cause) {
+    if (token !== webdavCheckToken) return;
+    webdavReady.value = false;
+    webdavState.value = 'failed';
+    webdavMessage.value = cause instanceof Error ? cause.message : '连接检测失败';
+  }
 }
 
 async function loadLocalDirectory() {
@@ -68,7 +93,7 @@ onMounted(() => { void Promise.all([loadLocalDirectory(), loadWebdavState()]); }
     <details class="config-fold glass-surface">
       <summary>
         <span class="config-fold-icon">⚙️</span>
-        <span class="config-fold-copy"><strong>备份位置配置</strong><small>本地：{{ localDirectory }} · WebDAV：{{ webdavReady ? '已配置' : '未配置' }} · 点开修改</small></span>
+        <span class="config-fold-copy"><strong>备份位置配置</strong><small>本地：{{ localDirectory }} · WebDAV：{{ webdavLabel }} · 点开修改</small></span>
         <svg class="config-fold-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
       </summary>
       <div class="config-fold-body">
@@ -87,13 +112,11 @@ onMounted(() => { void Promise.all([loadLocalDirectory(), loadWebdavState()]); }
       </div>
     </details>
 
-    <div class="stage-heading"><span>1</span><div><strong>选择备份恢复类型</strong><small>配置与数据完全分开，恢复时不会互相覆盖。</small></div></div>
     <div class="backup-type-tabs glass-surface" role="tablist" aria-label="备份恢复类型">
       <button type="button" role="tab" :aria-selected="activeKind === 'config'" :class="{ active: activeKind === 'config' }" @click="activeKind = 'config'"><span>🧩</span><strong>配置备份与恢复</strong><small>头像、主题、图标与设置</small></button>
       <button type="button" role="tab" :aria-selected="activeKind === 'data'" :class="{ active: activeKind === 'data' }" @click="activeKind = 'data'"><span>💾</span><strong>数据备份与恢复</strong><small>备忘录、便签与提醒</small></button>
     </div>
-    <div class="active-kind-label">{{ activeLabel }}</div>
-    <BackupPanel :key="activeKind" :kind="activeKind" :webdav-ready="webdavReady" :local-directory="localDirectory" @restored="afterConfigRestore" />
+    <BackupPanel :key="activeKind" :kind="activeKind" :webdav-ready="webdavReady" :webdav-state="webdavState" :webdav-message="webdavMessage" :local-directory="localDirectory" @restored="afterConfigRestore" />
   </section>
 </template>
 

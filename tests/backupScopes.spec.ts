@@ -159,10 +159,11 @@ describe('config and data backup scopes', () => {
     });
     const automation = tracked.backupAutomation;
     expect((await automation.getSnapshot()).plans).toEqual({
-      config: { mode: 'manual', interval: 'daily' }, data: { mode: 'manual', interval: 'daily' },
+      config: { mode: 'manual', interval: 'daily', targets: { local: true, webdav: false } },
+      data: { mode: 'manual', interval: 'daily', targets: { local: true, webdav: false } },
     });
 
-    await automation.setPlan('config', { mode: 'interval', interval: 'hourly' });
+    await automation.setPlan('config', { mode: 'interval', interval: 'hourly', targets: { local: true, webdav: true } });
     await automation.tick(now + 3_599_999);
     expect(writes).toHaveLength(0);
     let snapshot = await automation.tick(now + 3_600_000);
@@ -179,7 +180,8 @@ describe('config and data backup scopes', () => {
     snapshot = await automation.tick(now + 7 * 24 * 60 * 60 * 1000);
     expect(writes).toHaveLength(3);
     expect(writes[2]).toMatchObject({ directory: 'AI-Memo', path: expect.stringContaining('/Download/AI-Memo/ai-memo-data-') });
-    expect(snapshot.plans.data).toEqual({ mode: 'interval', interval: 'weekly' });
+    expect(uploads).toHaveLength(2);
+    expect(snapshot.plans.data).toEqual({ mode: 'interval', interval: 'weekly', targets: { local: true, webdav: false } });
     expect(snapshot.state.data.lastTrigger).toBe('interval');
   });
 
