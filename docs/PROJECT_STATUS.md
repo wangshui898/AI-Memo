@@ -24,6 +24,7 @@
 | 远程提示词 | “智能体设置”提供远程拉取开关、GitHub Raw/HTTPS 地址、可选代理前缀、立即拉取；冷启动/回前台静默更新并记录成功版本、文件时间、拉取时间及失败原因。固定协议优先，兜底依次为最近成功远程版本、本地自定义、内置默认；仓库提供可直接编辑的 `prompts/memo-agent.json` |
 | AI 助手操作结果卡片 | 成功的新增/修改/删除回复显示固定卡片：新增绿色、修改黄色、删除红色、重复添加中性“已存在”；展示实际标题、可选正文、操作/计划/提醒时间与修改项；黄色修改卡提供绿色“确认”与黄色“撤销”，确认仅持久化展示状态，撤销沿用安全回滚并将原卡更新为“已撤回”。手动新增页识别自然语言并保存后，也以原话作为用户消息、以共享 `buildMemoCreatedActionCard` 生成同一绿色结果卡写入 `自然语言识别：<标题>` 会话，可从 AI 助手历史重新打开；普通问答与旧消息保持气泡 | `AssistantActionCard.vue`、`AssistantView.vue`、`assistant.ts`、`chatService.ts`、`assistantOperationService.ts`、`MemoEditorView.vue`、`conversationService.ts`、`assistantCards.ts`、`migrations.ts`、`tests/assistantCards.spec.ts` | 类型检查、23文件132用例、构建与Cap同步通过；卡片生成/回退/确认/撤回状态持久化自动验证；手动保存后真机历史卡片观感由用户确认 |
 | AI 修改卡按钮被输入条遮挡 | 根因是修改回复完成后 `streaming=false` 才渲染确认/撤销 footer，而自动滚动未跟踪该变化，卡片增高约50px后落到 `chat-stream` 裁剪边界外。现 watch 追踪最后消息/全局 streaming 与 `actionableActionCardId`， footer 出现后 `nextTick+RAF` 按最终高度贴底；聊天区底部留白28px、scroll-padding30px。输入条仍为Flex独立占位 | `AssistantView.vue`、`AssistantActionCard.vue`；类型检查、24文件136用例、生产构建与Cap同步通过；真实修改回复后按钮完整可见、确认/撤销触控、键盘态贴底由用户确认 |
+| 备忘录切回静默刷新 | RouterView重挂载触发`MemoStore.initialize()`，已初始化时改走`refreshAll({silent:true})`：缓存列表保持可见、不切换loading，后台更新；仅首次显示“加载中…”。分类加载后统计/列表/时间监听并发；BottomNav跨页签进入不再重复查询，当前页重复点击仍恢复默认筛选 | `MemoStore`、`MemoHomeView.vue`、`BottomNav.vue`、`tests/memoCompletion.spec.ts` | 类型检查、24文件137用例、构建与Cap同步通过；新增缓存先显/后台补齐用例通过；切页首屏、后台更新与首次提示由用户真机确认 |
 | 智能分类与撤销 | 三路评分、持久化倒计时确认、操作日志与窗口内回滚 |
 | 原生闹钟 | `setAlarmClock(AlarmClockInfo)` 系统闹钟调度；`ReminderNotifications` 共享全屏通知；`ReminderRingService` mediaPlayback 前台服务直接用 `USAGE_ALARM` 播放系统默认闹钟铃声并震动15秒，连续三次间隔重现；通知权限不再阻止落库，精确闹钟仍为硬条件；全屏 Activity 关闭/取消同步停铃声。其它原生插件保持 | `NativeReminderPlugin.java`、`ReminderReceiver.java`、`ReminderRescheduler.java`、`ReminderRingService.java`、`ReminderNotifications.java`、`ReminderChannels.java`、`ReminderAlarmActivity.java`、`AndroidManifest.xml` | Java 改动已静态审查，仅由 GitHub Actions 编译与用户真机验证；当前环境未跑本地 Gradle，响铃/锁屏/权限/FGS 仍需真机确认 |
 | 统一备份中心 | 设置只保留一个“备份与恢复”：第一步配置本地备份目录（默认`AI-Memo`，可改Downloads下多级子目录、规范化/越界校验/恢复默认）和WebDAV；第二步以页签切换配置备份/数据备份。旧section链接映射兼容，APP图标仍倒数第三 | `BackupCenterPanel.vue`、`WebdavConfigPanel.vue`、`SettingsView.vue`、`BackupService`目录配置、`backupScopes.spec.ts` | 类型检查和132用例通过；目录默认/规范化/拒绝越界与配置备份还原已自动验证；真机布局/目录输入由用户确认 |
@@ -41,7 +42,7 @@
 
 ## 验证状态
 
-- 使用现有 Node 24.24.0 与临时 npm 12.2.3 验证：`vue-tsc` 类型检查通过，Vitest 5 的 24 个测试文件共 136 个用例通过，Vite 8.4.6 生产构建通过，Capacitor 9.2.1 `cap sync android` 成功。
+- 使用现有 Node 24.24.0 与临时 npm 12.2.3 验证：`vue-tsc` 类型检查通过，Vitest 5 的 24 个测试文件共 137 个用例通过，Vite 8.4.6 生产构建通过，Capacitor 9.2.1 `cap sync android` 成功。
 - 本轮闹钟进页性能验证：`tests/reminder.spec.ts` 新增“常规 reconcile 不调用已 scheduled 的原生注册，恢复模式显式调用一次”用例；原有 failed 重试、缺行补齐、触发回传与重复提醒推进回归通过。`AlarmView` 将卡片/历史/设置/权限并行读取并先关闭加载态，`permissionState()` 五项原生权限查询并发；真实大量提醒的新机首屏体感与后台补齐由用户真机确认。
 - 本轮初始化基线：`tests/initialization.spec.ts` 新增3个集成用例，验证配置初始化清空模型与 Secure Storage 密钥、恢复偏好/图标/提示词并保留备忘录/便签/分类/对话；数据初始化清空全部11张业务表且保留模型、密钥、配置与图标；原生闹钟取消失败时数据库保持原状。类型检查、24个测试文件135个用例、Vite生产构建与Capacitor同步通过；5秒倒计时和真机原生调用由用户验收。
 - 备份专项验证：`tests/backupScopes.spec.ts` 7用例覆盖配置/数据隔离、头像/图标/主题/自定义目录恢复、目录默认与规范化及非法路径拒绝、加密错误密码/缺失密码、错误备份入口、WebDAV密码迁移、时间文件名及不同命名空间PROPFIND解析；旧全量备份与PBKDF2/AES-GCM回归通过。真实WebDAV账号与Android原生文件写入必须由用户验收。

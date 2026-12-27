@@ -4,6 +4,13 @@
 
 ## [未发布] - 2026-12-26
 
+### 备忘录切回不再闪现“同步中”，改为缓存先显与后台静默刷新
+
+- 原逻辑：`MemoHomeView` 离开页签即卸载，每次返回 `onMounted` 都调用 `MemoStore.initialize()`；store 已初始化时它无条件进入 `refreshAll()`，先把 `loading=true`，再串行读取分类、统计、备忘录与时间监听，所以标题旁每次都会短暂显示“同步中…”。`BottomNav` 在从别的页签点“备忘录”时还会先执行一次 `resetSmartFilter()` 重载，存在一次额外查询。
+- `MemoStore.initialize()` 在 `initialized=true` 时改为 `refreshAll({silent:true})`：保留缓存列表、不切换 `loading`，后台重新读取最新分类/统计/列表/时间监听；只有首次无缓存的 `initialize()` 才设置 `loading=true`。`refreshAll` 新增 `silent` 选项，普通手动重试/操作后刷新仍可逐步显示加载状态，静默失败继续进入原错误处理。
+- 首次初始化与刷新在 `loadCategories()` 完成后改为并行执行 `loadStats()`、`loadMemos()`、`loadTimeWatchlist()`，减少串行数据库 IPC 轮次。`MemoHomeView` 的提示改为仅在 `loading && !initialized` 时显示“加载中…”。`BottomNav` 点击备忘录时仅当本来就在 `memo` 路由才立即重载筛选，从其它页签进入由挂载后的静默刷新统一处理，避免重复查询。
+- `tests/memoCompletion.spec.ts` 新增回归：已初始化 store 在外部直接新增一条备忘录后再次 `initialize()`，调用瞬间 `loading` 保持 false、原缓存列表保持显示，Promise 完成后后台补齐外部新增项。`npm run typecheck`、Vitest 5 共 24 个测试文件、137 个用例、Vite 生产构建与 Capacitor 同步通过；切页首屏、后台数据更新、首次启动加载提示和真机观感由用户验收。
+
 ### 备忘录卡片所有分类均可下拉切换
 
 - `MemoCard.vue` 不再把已有分类渲染为静态标签：普通卡片只要不处于批量选择态，就把当前分类图标/名称或“未分类”统一渲染为 `.category-trigger` 下拉按钮，带展开箭头、保存中状态和“当前分类”无障碍说明；批量选择态仍显示不可操作的分类标签，避免误触。

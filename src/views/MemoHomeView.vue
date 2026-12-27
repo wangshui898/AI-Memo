@@ -231,7 +231,7 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="list-heading">
-      <span class="heading-copy">{{ listTitle }} · {{ memoStore.memos.length }} 条<span v-if="memoStore.loading" class="loading-text">同步中…</span></span>
+      <span class="heading-copy">{{ listTitle }} · {{ memoStore.memos.length }} 条<span v-if="memoStore.loading && !memoStore.initialized" class="loading-text">加载中…</span></span>
 
       <button
         v-if="canClearCurrentView"

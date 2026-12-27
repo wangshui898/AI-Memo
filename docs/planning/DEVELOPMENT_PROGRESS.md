@@ -4,7 +4,7 @@
 > 产品需求以 V4.3 为权威；阶段编号沿用 Q-001 已确认的原始进度表口径。
 > 状态说明：`[ ]` 未完成、`[/]` 进行中、`[x]` 已完成、`[!]` 阻塞。实现项标记为 `[x]` 表示代码与文档已落地，不等同于真机、真实账号或云端构建已经验收。
 
-整体进度：P0/P1 功能与 P2 非真机项已完成实现；2026-12-26 完成 NaviX 风格优化、框架/Android/Actions 升级、单助手受控闭环、APP 内置标准时间输出与中文口语归一化协议、提前/延后/相对当前时间提醒、显式提前提醒原话兜底、备注移除、自然语言修改与意图还原、系统闹钟与原生铃声、毛玻璃表单、便签分类与已完成/已删除记录恢复、便签详情、动态拖动/四点即时拖动、便签复制与独立删除按钮、分类联动统计、原生闹钟、配置/数据分区备份、重置与初始化、闹钟进页性能优化、本地下载目录导出和原生 WebDAV 列表选择恢复等能力。最新本地类型检查、24 个测试文件 136 个用例、Web 构建和 Capacitor 同步通过，等待本次提交推送后的 GitHub Actions Android 结果与用户真实模型/真机验收。
+整体进度：P0/P1 功能与 P2 非真机项已完成实现；2026-12-26 完成 NaviX 风格优化、框架/Android/Actions 升级、单助手受控闭环、APP 内置标准时间输出与中文口语归一化协议、提前/延后/相对当前时间提醒、显式提前提醒原话兜底、备注移除、自然语言修改与意图还原、系统闹钟与原生铃声、毛玻璃表单、便签分类与已完成/已删除记录恢复、便签详情、动态拖动/四点即时拖动、便签复制与独立删除按钮、分类联动统计、原生闹钟、配置/数据分区备份、重置与初始化、闹钟进页性能优化、备忘录静默刷新、本地下载目录导出和原生 WebDAV 列表选择恢复等能力。最新本地类型检查、24 个测试文件 137 个用例、Web 构建和 Capacitor 同步通过，等待本次提交推送后的 GitHub Actions Android 结果与用户真实模型/真机验收。
 
 ## 阶段一：工程骨架、数据库地基与 CI/CD
 
@@ -128,7 +128,7 @@
 
 - 当前开发环境不安装系统级 JDK/Android 工具链；本次使用已有 Node 24.24.0 与 `.tools` 中的临时 npm 12.2.3 完成锁文件生成、类型检查、测试、Web 构建和 Capacitor 同步，临时工具不进入版本控制。
 - 本地未运行 Gradle/Android 构建；签名 APK 由 GitHub Runner 执行，若 Runner 报错则继续按日志修复。
-- 自动化基线：类型检查、24个测试文件136个用例、Vite 8.4.6生产构建、Capacitor 9.2.1同步通过。v13 nullable ring_count迁移测试、单卡1/3固定与全局跟随/重排保持测试、待提醒/已提醒/已关闭/到点待确认scheduled的listCards与排除completed/deleted测试通过；v14可空便签分类及删除分类置空、便签新建/编辑归类、分类转移/删除同步、软删除列表、普通/已完成便签恢复与重复恢复拒绝测试通过；v15 ai_messages.metadata迁移、新增/修改/删除/重复添加/自然语言撤回的卡片数据、确认与已撤回回写及普通聊天不变由tests/assistantCards.spec.ts验证通过；初始化3用例覆盖配置/数据范围与系统闹钟取消失败保护；常规reconcile跳过已注册scheduled、恢复模式显式重建的原生调用边界由reminder用例覆盖。左上角便签图标浮层分类横滑、重启/恢复按钮和分类选择器观感、不设“已过期”后的闹钟界面状态切换与真实响铃回传仍需用户真机确认。Android OkHttp WebDavPlugin、LocalBackupPlugin、setAlarmClock/FGS铃声服务必须由GitHub Actions编译和用户真实WebDAV账号/真机验收。
+- 自动化基线：类型检查、24个测试文件137个用例、Vite 8.4.6生产构建、Capacitor 9.2.1同步通过。v13 nullable ring_count迁移测试、单卡1/3固定与全局跟随/重排保持测试、待提醒/已提醒/已关闭/到点待确认scheduled的listCards与排除completed/deleted测试通过；v14可空便签分类及删除分类置空、便签新建/编辑归类、分类转移/删除同步、软删除列表、普通/已完成便签恢复与重复恢复拒绝测试通过；v15 ai_messages.metadata迁移、新增/修改/删除/重复添加/自然语言撤回的卡片数据、确认与已撤回回写及普通聊天不变由tests/assistantCards.spec.ts验证通过；初始化3用例覆盖配置/数据范围与系统闹钟取消失败保护；常规reconcile跳过已注册scheduled、恢复模式显式重建的原生调用边界由reminder用例覆盖；备忘录store新增缓存先显/后台补齐用例。左上角便签图标浮层分类横滑、重启/恢复按钮和分类选择器观感、不设“已过期”后的闹钟界面状态切换与真实响铃回传仍需用户真机确认。Android OkHttp WebDavPlugin、LocalBackupPlugin、setAlarmClock/FGS铃声服务必须由GitHub Actions编译和用户真实WebDAV账号/真机验收。
 - 原生提醒、语音、动态图标和升级安装必须以真机结果为准；仅通过 TypeScript 单测不视为原生验收完成。
 - [x] 闹钟次数单卡锁定反馈：`AlarmView` 次数下拉未选择时白底跟随全局；展开时触发按钮与下拉选项都白底黑字；选择收起后显式 `ringCount` 为 1/3 的 `.locked` 为浅灰底黑字（`#f3f4f6/#111827`），再次展开恢复白底。`chooseRingCount` 仅在已有显式值等于所选值时跳过，NULL 卡片选到与全局默认相同也写显式值并重排；失败回读真实状态。`tests/reminder.spec.ts` 补充全局三次时主动选三次固定为显式3的断言，无需数据库迁移。
 - [x] AI 助手发送一次点按：`AssistantView` 输入框增加 `composerInputRef`，发送按钮可发送时在 `pointerdown` 阻止默认焦点转移并直接调用 `send()`；`send()` 主动 blur 当前输入框和焦点后清草稿、保存用户消息并走模型；合成 click 因草稿已清空幂等。回车复用同一发送逻辑，streaming 时按钮仍由 click 调用 `store.stop()`，空草稿/语音态/停止不被 pointerdown 拦截；无数据库迁移，构建与用户真机点按确认。
@@ -148,5 +148,6 @@
 - [x] 卡片底栏合并：`MemoCard`删除创建时间与`.memo-meta`，分类/未分类下拉和优先级放入左侧`.memo-footer-meta`，与右侧完成/喇叭/删除同一行；统一按钮27px高、bottom10px，常规卡37px底内边距，删除/批量态取消预留并恢复普通流。淡蓝时间卡压缩行高23px、间距3px、内边距7px并去掉底margin，卡片整体更紧凑。
 - [x] 底栏重叠修复：绝对定位预留37px被全局`.memo-card padding !important`覆盖导致分类行压住时间卡。现改为正常流`.memo-footer` Flex：左侧分类/优先级，右侧完成/喇叭/删除，移除按钮absolute与所有固定padding特判，由内容自然撑高；时间卡结束后margin-top10排底栏，passive态22px。
 - [x] 分类全量下拉：`MemoCard`普通卡片不再保留静态分类标签，已分类/未分类统一为`.category-trigger`下拉；菜单新增未分类首项、当前项高亮勾选、选项省略与纵向滚动。`chooseCategory`接受`string|null`，`MemoHomeView.setCategory`同步类型并继续调用`MemoStore.updateMemo`；批量态仍只读。
+- [x] 备忘录切回静默刷新：`MemoStore.initialize()`已初始化时走`refreshAll({silent:true})`，不清列表/不切loading；仅首次显示“加载中…”，分类后将统计/列表/时间监听并行。`BottomNav`跨页签只reset筛选不查询，避免与挂载重复；当前页重复点击仍重载。新用例验证外部新增后缓存先显、后台补齐。
 - [x] 闹钟进页性能优化：定位 `AlarmView.load` 阻塞等待 `reconcile` 且常规 SQL 把所有 `scheduled` 都逐条重新注册为根因。`reconcile(now, {includeScheduled:true})` 仅用于备份恢复和从权限设置返回；默认只补无 reminder 行的定时事项并重试 failed，已有 scheduled 继续由原生 AlarmManager、开机/时间广播与冷启动 `rescheduleStored` 后台维护。闹钟页先 `syncTriggered` 后并行取设置/卡片/历史/权限并立即展示，权限五项并发，reconcile 改为单飞后台任务并在 synced>0 时刷新列表；新用例验证 routine 零次 native schedule、restore 一次。
 - [x] 四点手柄防误触：`LongPressReorderOptions` 新增 `handleDelay=180ms`，手柄pointerdown不再preventDefault、setPointerCapture或直接进入dragging，只启动确认计时并屏蔽本次click。静止满180ms后走`armFromCard`进入drag-ready/轻震/捕获，之后超过4px才拖动；确认前移动超过8px则清计时、释放状态和点击抑制，把纵滑完整交给原生滚动。`.reorder-handle`静止态改为`touch-action:pan-y`，仅父卡片drag-ready/dragging时为none；主体600ms与备忘录/便签共用逻辑不变。

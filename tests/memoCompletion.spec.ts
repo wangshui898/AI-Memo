@@ -63,6 +63,23 @@ describe('memo card completion state', () => {
     expect(store.memos.map((item) => item.id)).toEqual([pending.id]);
   });
 
+  it('keeps cached memos visible and silent-refreshes when returning to an initialized store', async () => {
+    const cached = await services.memo.create({ title: '缓存中已有的备忘录' });
+    setActivePinia(createPinia());
+    const store = useMemoStore();
+    await store.initialize();
+    expect(store.memos.map((item) => item.id)).toEqual([cached.id]);
+
+    const external = await services.memo.create({ title: '其它页面刚写入的备忘录' });
+    const refreshing = store.initialize();
+    expect(store.loading).toBe(false);
+    expect(store.memos.map((item) => item.id)).toEqual([cached.id]);
+
+    await refreshing;
+    expect(store.loading).toBe(false);
+    expect(new Set(store.memos.map((item) => item.id))).toEqual(new Set([cached.id, external.id]));
+  });
+
   it('updates a memo category from the detail path and supports clearing it back to uncategorized', async () => {
     const category = await services.category.create({ name: '工作', icon: '💼' });
     const memo = await services.memo.create({ title: '详情分类下拉', categoryId: category.id });

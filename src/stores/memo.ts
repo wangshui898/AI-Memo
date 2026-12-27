@@ -22,6 +22,11 @@ const EMPTY_STATS: MemoStats = {
   deleted: 0,
 };
 
+interface RefreshOptions {
+  /** 已有缓存时的后台刷新：保留当前列表，不切换加载态。 */
+  silent?: boolean;
+}
+
 export const useMemoStore = defineStore('memo', {
   state: () => ({
     memos: [] as MemoListItem[],
@@ -39,16 +44,14 @@ export const useMemoStore = defineStore('memo', {
   actions: {
     async initialize() {
       if (this.initialized) {
-        await this.refreshAll();
+        await this.refreshAll({ silent: true });
         return;
       }
       this.loading = true;
       this.error = null;
       try {
         await this.loadCategories();
-        await this.loadStats();
-        await this.loadMemos();
-        await this.loadTimeWatchlist();
+        await Promise.all([this.loadStats(), this.loadMemos(), this.loadTimeWatchlist()]);
         this.initialized = true;
       } catch (error) {
         this.error = error instanceof Error ? error.message : '加载备忘录失败。';
@@ -56,18 +59,17 @@ export const useMemoStore = defineStore('memo', {
         this.loading = false;
       }
     },
-    async refreshAll() {
-      this.loading = true;
+    async refreshAll(options: RefreshOptions = {}) {
+      const showLoading = options.silent !== true;
+      if (showLoading) this.loading = true;
       this.error = null;
       try {
         await this.loadCategories();
-        await this.loadStats();
-        await this.loadMemos();
-        await this.loadTimeWatchlist();
+        await Promise.all([this.loadStats(), this.loadMemos(), this.loadTimeWatchlist()]);
       } catch (error) {
         this.error = error instanceof Error ? error.message : '刷新数据失败。';
       } finally {
-        this.loading = false;
+        if (showLoading) this.loading = false;
       }
     },
     async loadCategories() {

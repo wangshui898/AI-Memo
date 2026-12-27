@@ -83,5 +83,6 @@
 | AI 助手输入法弹出时最新内容保持在键盘上方 | `assistantViewportHeight` 按 `visualViewport.height` 绑定助手页高度并监听 resize；输入框 focus 立即及键盘动画多个时点调用 `restoreLatestPosition`，resize 后下一帧在聚焦/键盘可见时贴底；blur/卸载清理任务，键盘稳定后仍可手动上滑历史 | 类型检查、23文件132用例、生产构建与 Capacitor 同步通过；不改数据/模型；Android 各厂商输入法覆盖与滚动落点由用户真机确认 |
 | AI 修改卡的确认/撤销被输入条挡住 | footer 在 streaming 结束后才渲染，旧自动滚动未追踪该变化，按钮增高落到裁剪边界外。自动跟随现跟踪最后消息/全局 streaming 与 actionableActionCardId；可操作修改卡出现后 nextTick+RAF 按最终高度 auto 贴底，聊天底部留白28px、scroll-padding30px；Flex输入条不覆盖内容 | `AssistantView.vue`、`AssistantActionCard.vue`；24文件136用例、类型检查、生产构建与Cap同步通过；真实修改回复后按钮完整显示、确认/撤销触控与键盘态贴底由用户确认 |
 | 备忘录卡片与详情双时间展示 | 列表不显示正文摘要或创建时间；标题下红字提前/延后→淡蓝双时间卡→正常流Flex底栏。普通卡片已分类/未分类都可下拉，菜单含未分类、启用分类和当前勾选，选择null/ID走`updateMemo`；批量态静态。底栏左侧分类/优先级、右侧完成/喇叭/删除，按钮27px；卡片自适应零重叠，长分类/选项省略、菜单滚动，回收站/批量态22px被动行。详情显示正文，计划/提醒置顶、创建时间最后 | `MemoCard.vue`、`MemoHomeView.vue`、`MemoDetailView.vue`；类型检查、24文件136用例、生产构建与Cap同步通过；分类下拉切换/清空、勾选省略滚动、批量保护、底栏零重叠与真机触控由用户确认 |
+| 备忘录切回闪现同步中 | 已初始化store返回列表时`initialize()`改走静默`refreshAll({silent:true})`，缓存立即显示、loading不切换；仅首次无缓存显示“加载中…”。分类查询后统计/列表/时间监听Promise.all并行。BottomNav跨页签进入不重复load，当前页重复点击仍恢复默认筛选 | `MemoStore`、`MemoHomeView.vue`、`BottomNav.vue`、`tests/memoCompletion.spec.ts`；类型检查、24文件137用例、生产构建与Cap同步通过；新增缓存先显/外部新增后台补齐断言；真机切页首屏、首次提示与后台更新由用户确认 |
 
 上述验收由用户执行，不因文档更新而视为已通过。

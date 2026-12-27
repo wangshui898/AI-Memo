@@ -4,14 +4,17 @@ import { navEntries } from '@/router';
 import { usePreferencesStore } from '@/stores/preferences';
 import { useMemoStore } from '@/stores/memo';
 import { useKeyboardVisibility } from '@/composables/useKeyboardVisibility';
+import { useRoute } from 'vue-router';
 
 const preferences = usePreferencesStore();
 const memoStore = useMemoStore();
+const route = useRoute();
 const { keyboardVisible } = useKeyboardVisibility();
 
 function onNavigate(path: string) {
   if (path === '/memo') {
-    void memoStore.resetSmartFilter();
+    // 从其它页签进入时由 MemoHome 挂载后的静默刷新统一处理，避免重复查询。
+    void memoStore.resetSmartFilter(route.name === 'memo');
   }
 }
 
