@@ -4,6 +4,15 @@
 
 ## [未发布] - 2026-12-26
 
+### 备份操作卡跟随复选、导出提示 3 秒收起与“手动 / 定时 / 自动”
+
+- 折叠卡标题由“备份位置配置”统一改为“备份配置”，展开箭头移到摘要最左侧；默认以右向 chevron 表示可展开，点击 `<details>` 后旋转90°向下并展开本地目录/WebDAV表单，再次点击收起恢复向右。
+- `BackupPanel` 下方两张操作卡改为严格跟随已保存的 `targets`：`automationTargets.local` 为真才显示本地导出/导入，`targets.webdav && webdavReady` 为真才显示 WebDAV 上传/列表恢复，两者都勾才同时出现；切换类型时读取该类型独立选择。未勾选任何位置时模式卡给出警告，下方不显示无关操作卡；手动或自动备份进行期间复选框暂禁切换。
+- 模式按钮标题统一为“手动 / 定时 / 自动”；内部 `on_change` 模式保持兼容。选中“自动”时紧贴按钮行显示简短描述：配置备份为“每次修改配置后自动触发备份。”，数据备份为“每次内容改动自动触发备份。”；更详细的状态/失败结果仍在下方。自动结果标题同步由“改动触发备份”改为“自动备份完成/部分完成/失败”。
+- 手动本地导出与 WebDAV 上传成功提示改为 3 秒后自动消失（`autoDismissFeedback(3000)`），不再长期占用页面；新提示会先清理上一计时器，离开页面也会清理。提示文案补全为“手动备份 · 配置/数据备份导出完成”和“手动备份 · WebDAV 备份完成”。
+- 所有非成功且需关注的手动提示（失败、信息）右侧增加小“×”，点击 `dismissFeedback()` 立即清除并取消旧计时器；自动备份的失败/部分完成结果卡右上角同样有小“×”，调用 `DefaultBackupAutomationService.dismissResult(scope)` 清除该范围结果与错误并持久化、同时把 dirty 置为 false，阻止旧失败在轮询中反复弹出；保留 `lastAttemptAt` 以维持定时周期不被重置。
+- `tests/backupScopes.spec.ts` 失败归因用例追加断言：清除失败结果后 outcome/failures/error/files 均清空、dirty=false，而 lastAttemptAt 保持不变。`npm run typecheck`、Vitest 5 共 23 个测试文件、133 个用例、生产构建与 Capacitor 同步通过；真实3秒收起、小×触控与复选切换显示由用户真机确认。
+
 ### 备份失败提示补充模式、目标与具体原因
 
 - `BackupScopeRuntime` 新增结构化 `lastFailures[{target:'local'|'webdav'|'prepare',reason}]`、`lastOutcome:'success'|'partial'|'failed'`、`lastMode`、`lastInterval`，继续兼容保存旧版 `lastError`/状态数据；每次自动执行先保存本次计划快照，避免执行期间切换模式导致归因错误。
@@ -14,9 +23,9 @@
 
 ### 备份中心紧凑布局、扁平模式按钮与备份位置复选
 
-- `BackupCenterPanel` 进一步按使用频率排序：进入后先是默认收起的“备份设置”（本地目录与 WebDAV），移除多余步骤标题和当前类型大标签，下面直接是横向的配置备份/数据备份类型切换。折叠摘要的 WebDAV 状态不再只看是否填过配置，而是显示“未配置 / 检测中 / 已连接 / 未连通”；进入页面、保存配置或恢复配置后调用真实 `testConnection`，只有连接成功才向模式区提供可选的 WebDAV 目标；旧检测结果用 token 丢弃，避免慢请求覆盖新状态。
+- `BackupCenterPanel` 进一步按使用频率排序：进入后先是默认收起的“备份配置”（本地目录与 WebDAV），移除多余步骤标题和当前类型大标签，下面直接是横向的配置备份/数据备份类型切换。折叠摘要的 WebDAV 状态不再只看是否填过配置，而是显示“未配置 / 检测中 / 已连接 / 未连通”；进入页面、保存配置或恢复配置后调用真实 `testConnection`，只有连接成功才向模式区提供可选的 WebDAV 目标；旧检测结果用 token 丢弃，避免慢请求覆盖新状态。
 - `BackupPanel` 将三种模式从高78px、带 Emoji 和说明文字的竖向卡片改为39px高的三段扁平行内按钮：手动、间隔、改动触发，使用单色线框 SVG 扁平图标与文字；仍保留选中高亮、按压反馈与模式状态说明。间隔模式继续显示每小时/每日/每周胶囊。模式卡移到最后方说明与手动导出反馈之前，页面更紧凑。
-- `BackupPlan` 新增每范围独立持久化的 `targets: {local, webdav}`，默认本地开启、WebDAV关闭，旧计划缺字段时兼容回退。模式下方新增“备份位置”两列复选按钮：本地备份始终可选；WebDAV 备份仅在 `webdavState=connected` 时可选。未配置、检测中、未连通时复选按钮灰显、`aria-disabled=true`、不改变选择；点击会显示具体原因与展开备份设置/检查网络的引导。
+- `BackupPlan` 新增每范围独立持久化的 `targets: {local, webdav}`，默认本地开启、WebDAV关闭，旧计划缺字段时兼容回退。模式下方新增“备份位置”两列复选按钮：本地备份始终可选；WebDAV 备份仅在 `webdavState=connected` 时可选。未配置、检测中、未连通时复选按钮灰显、`aria-disabled=true`、不改变选择；点击会显示具体原因与展开备份配置/检查网络的引导。
 - 自动备份执行改为严格按勾选目标分发：只勾本地则仅写本地；只勾 WebDAV 则只上传；两个都勾则两个都写；都未勾时自动模式明确显示不执行且 `isBackupDue` 返回 false，避免无意义循环。若一个目标成功另一个失败，保留成功文件和 `lastSuccessAt`、记录失败原因；全部失败时改动模式继续保持 dirty 供后续重试。`lastLocalFile/lastRemoteFile` 仅记录实际执行的目标。
 - `tests/backupScopes.spec.ts` 扩展配置间隔测试，明确选择“本地 + WebDAV”并断言两次 config 运行均上传、data 仅选本地时 uploads 不增加；默认计划与 normalized plan 增加 targets 断言。`npm run typecheck`、Vitest 5 共 23 个测试文件、132 个用例、生产构建与 Capacitor 同步通过；真实 WebDAV 连接状态、灰显复选框点击提示、扁平卡片触控及真机自动备份由用户验收。
 

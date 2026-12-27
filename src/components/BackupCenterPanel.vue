@@ -92,9 +92,9 @@ onMounted(() => { void Promise.all([loadLocalDirectory(), loadWebdavState()]); }
   <section class="backup-center">
     <details class="config-fold glass-surface">
       <summary>
+        <svg class="config-fold-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
         <span class="config-fold-icon">⚙️</span>
-        <span class="config-fold-copy"><strong>备份位置配置</strong><small>本地：{{ localDirectory }} · WebDAV：{{ webdavLabel }} · 点开修改</small></span>
-        <svg class="config-fold-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
+        <span class="config-fold-copy"><strong>备份配置</strong><small>本地：{{ localDirectory }} · WebDAV：{{ webdavLabel }} · 点开修改</small></span>
       </summary>
       <div class="config-fold-body">
         <section class="directory-card glass-surface">
@@ -130,7 +130,7 @@ onMounted(() => { void Promise.all([loadLocalDirectory(), loadWebdavState()]); }
 .config-fold-copy strong { font-size: 13px; font-weight: 700; }
 .config-fold-copy small { overflow: hidden; color: var(--color-muted); font-size: 10px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 .config-fold-chevron { flex: none; width: 17px; height: 17px; fill: none; stroke: var(--color-muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .18s ease; }
-.config-fold[open] .config-fold-chevron { transform: rotate(180deg); }
+.config-fold[open] .config-fold-chevron { transform: rotate(90deg); }
 .config-fold-body { display: flex; flex-direction: column; gap: 12px; padding: 12px; border-top: 1px solid var(--separator); }
 .stage-heading { display: flex; align-items: center; gap: 10px; margin: 3px 2px 0; }
 .stage-heading > span { display: grid; place-items: center; flex: none; width: 27px; height: 27px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 750; box-shadow: 0 5px 13px rgba(79, 110, 247, .24); }

@@ -33,6 +33,7 @@ const automationBusy = ref(false);
 const automationError = ref('');
 const destinationNotice = ref('');
 let unsubscribeAutomation: (() => void) | null = null;
+let feedbackTimer: ReturnType<typeof setTimeout> | null = null;
 
 const isConfig = computed(() => props.kind === 'config');
 const label = computed(() => isConfig.value ? '配置备份' : '数据备份');
@@ -41,12 +42,16 @@ const selectedFileInfo = computed(() => remoteFiles.value.find((file) => file.na
 const automationPlan = computed(() => automationSnapshot.value?.plans[props.kind] ?? { mode: 'manual' as BackupMode, interval: 'daily' as BackupInterval, targets: { local: true, webdav: false } });
 const automationRuntime = computed(() => automationSnapshot.value?.state[props.kind] ?? null);
 const automationRunning = computed(() => Boolean(automationSnapshot.value?.running[props.kind]));
+const hasAutomationResult = computed(() => {
+  const runtime = automationRuntime.value;
+  return Boolean(runtime && (runtime.lastOutcome || runtime.lastFailures.length || runtime.lastError || runtime.lastLocalFile || runtime.lastRemoteFile));
+});
 const automationTargets = computed(() => automationPlan.value.targets);
 const hasAutomationTarget = computed(() => automationTargets.value.local || automationTargets.value.webdav);
 const modeOptions: Array<{ mode: BackupMode; title: string }> = [
   { mode: 'manual', title: '手动' },
-  { mode: 'interval', title: '间隔' },
-  { mode: 'on_change', title: '改动触发' },
+  { mode: 'interval', title: '定时' },
+  { mode: 'on_change', title: '自动' },
 ];
 const intervalOptions: Array<{ value: BackupInterval; label: string }> = [
   { value: 'hourly', label: '每小时' },
@@ -72,15 +77,13 @@ const nextIntervalTime = computed(() => {
 
 const automationStateText = computed(() => {
   const plan = automationPlan.value;
-  if (plan.mode === 'manual') return '手动模式不会自动创建备份。需要时使用下方本地或 WebDAV 按钮。';
   if (!hasAutomationTarget.value) return '尚未选择备份位置，自动备份暂不执行。请勾选本地备份或已连通的 WebDAV 备份。';
+  if (plan.mode === 'manual') return '手动模式不会自动创建备份。需要时使用下方本地或 WebDAV 按钮。';
   if (plan.mode === 'interval') {
     const next = nextIntervalTime.value;
     return `每${intervalLabel(plan.interval)}自动备份${next ? `，下次约 ${formatAutomationTime(next)}` : ''}。应用未运行时将在下次启动或回到前台补做。`;
   }
-  return automationRuntime.value?.dirty
-    ? '检测到新的改动，约 2.5 秒后自动备份；应用关闭期间的改动会在下次启动时补做。'
-    : '正在等待下一次配置/数据改动；改动后约 2.5 秒自动备份，应用关闭期间会先记为待处理。';
+  return automationRuntime.value?.dirty ? '已检测到新改动，约 2.5 秒后自动备份。' : '正在等待下一次自动触发；应用关闭期间的改动会在下次启动时补做。';
 });
 
 const webdavTargetHint = computed(() => {
@@ -93,9 +96,9 @@ const webdavTargetHint = computed(() => {
 function automationModeLabel(): string {
   const runtime = automationRuntime.value;
   if (runtime?.lastMode === 'interval') return `定时备份${runtime.lastInterval ? `（${intervalLabel(runtime.lastInterval)}）` : ''}`;
-  if (runtime?.lastMode === 'on_change') return '改动触发备份';
+  if (runtime?.lastMode === 'on_change') return '自动备份';
   if (runtime?.lastMode === 'manual') return '手动备份';
-  return runtime?.lastTrigger === 'interval' ? '定时备份' : runtime?.lastTrigger === 'change' ? '改动触发备份' : '自动备份';
+  return runtime?.lastTrigger === 'interval' ? '定时备份' : runtime?.lastTrigger === 'change' ? '自动备份' : '自动备份';
 }
 
 function automationOutcome(): 'success' | 'partial' | 'failed' | null {
@@ -152,8 +155,8 @@ async function toggleTarget(target: 'local' | 'webdav'): Promise<void> {
     destinationNotice.value = props.webdavState === 'checking'
       ? '正在检测 WebDAV 连接，请稍候。'
       : props.webdavState === 'unconfigured'
-        ? 'WebDAV 尚未配置，请展开上方“备份设置”填写地址、用户名和密码并保存。'
-        : `WebDAV 尚未连通成功${props.webdavMessage ? `：${props.webdavMessage}` : '，请检查网络或到备份设置中重新保存测试。'}`;
+        ? 'WebDAV 尚未配置，请展开上方“备份配置”填写地址、用户名和密码并保存。'
+        : `WebDAV 尚未连通成功${props.webdavMessage ? `：${props.webdavMessage}` : '，请检查网络或到备份配置中重新保存测试。'}`;
     return;
   }
   if (automationBusy.value) return;
@@ -174,10 +177,35 @@ onMounted(async () => {
     automationError.value = errorMessage(cause, '读取自动备份设置失败。');
   }
 });
-onBeforeUnmount(() => { unsubscribeAutomation?.(); unsubscribeAutomation = null; });
+onBeforeUnmount(() => {
+  unsubscribeAutomation?.(); unsubscribeAutomation = null;
+  if (feedbackTimer !== null) clearTimeout(feedbackTimer);
+  feedbackTimer = null;
+});
+
+function clearFeedbackTimer() {
+  if (feedbackTimer !== null) clearTimeout(feedbackTimer);
+  feedbackTimer = null;
+}
+
+function dismissFeedback() {
+  clearFeedbackTimer();
+  feedback.value = null;
+}
+
+function autoDismissFeedback(delay = 3000) {
+  clearFeedbackTimer();
+  feedbackTimer = setTimeout(() => { feedback.value = null; feedbackTimer = null; }, delay);
+}
 
 function show(tone: 'ok' | 'error' | 'info', title: string, ...details: string[]) {
+  clearFeedbackTimer();
   feedback.value = { tone, title, details: details.filter(Boolean) };
+}
+
+async function dismissAutomationResult(): Promise<void> {
+  try { applyAutomationSnapshot(await getServiceRegistry().backupAutomation.dismissResult(props.kind)); }
+  catch (cause) { automationError.value = errorMessage(cause, '清除备份提示失败。'); }
 }
 
 function errorMessage(cause: unknown, fallback: string): string {
@@ -202,7 +230,8 @@ async function exportLocal() {
   try {
     const exported = await getServiceRegistry().backup.exportScopedBackup(props.kind, password.value);
     const saved = await saveLocalBackupFile(exported.fileName, exported.json, props.localDirectory);
-    show('ok', `${label.value}导出完成`, `文件名：${saved.fileName}`, `保存路径：${saved.path}`);
+    show('ok', `手动备份 · ${label.value}导出完成`, `文件名：${saved.fileName}`, `保存路径：${saved.path}`);
+    autoDismissFeedback();
   } catch (cause) {
     show('error', '手动备份 · 本地备份失败', `原因：${errorMessage(cause, '导出失败，请重试。')}`, '请检查本地备份目录、存储写入权限和剩余空间。');
   }
@@ -226,7 +255,7 @@ async function importLocal(event: Event) {
 async function backupToWebdav() {
   if (busy.value) return;
   if (!props.webdavReady) {
-    show('error', '手动备份 · WebDAV 备份失败', `原因：${props.webdavState === 'checking' ? 'WebDAV 正在检测连接' : 'WebDAV 尚未配置或未连通'}`, '请展开上方“备份设置”检查地址、用户名和密码，并确认测试连接成功。');
+    show('error', '手动备份 · WebDAV 备份失败', `原因：${props.webdavState === 'checking' ? 'WebDAV 正在检测连接' : 'WebDAV 尚未配置或未连通'}`, '请展开上方“备份配置”检查地址、用户名和密码，并确认测试连接成功。');
     return;
   }
   busy.value = 'remote-backup';
@@ -234,7 +263,8 @@ async function backupToWebdav() {
   try {
     const exported = await getServiceRegistry().backup.exportScopedBackup(props.kind, password.value);
     const uploaded = await getServiceRegistry().webdav.uploadBackup(exported.fileName, exported.json);
-    show('ok', 'WebDAV 备份完成', `文件名：${uploaded.fileName}`, `远程位置：${uploaded.remotePath}`);
+    show('ok', '手动备份 · WebDAV 备份完成', `文件名：${uploaded.fileName}`, `远程位置：${uploaded.remotePath}`);
+    autoDismissFeedback();
   } catch (cause) {
     show('error', '手动备份 · WebDAV 备份失败', `原因：${errorMessage(cause, '上传失败，请检查网络和 WebDAV 配置。')}`, '请确认 WebDAV 已连通、账号认证有效且远程目录有写入权限。');
   }
@@ -295,6 +325,7 @@ async function restoreSelected() {
           <strong>{{ option.title }}</strong>
         </button>
       </div>
+      <p v-if="automationPlan.mode === 'on_change'" class="auto-mode-description">{{ isConfig ? '每次修改配置后自动触发备份。' : '每次内容改动自动触发备份。' }}</p>
       <div v-if="automationPlan.mode === 'interval'" class="interval-picker">
         <span>定时间隔</span>
         <div role="radiogroup" aria-label="定时备份间隔">
@@ -303,11 +334,11 @@ async function restoreSelected() {
       </div>
       <div class="target-heading"><strong>备份位置</strong><small>自动备份仅写入勾选位置，可多选</small></div>
       <div class="target-grid">
-        <button type="button" class="target-option" :class="{ checked: automationTargets.local }" role="checkbox" :aria-checked="automationTargets.local" :disabled="automationBusy" @click="toggleTarget('local')">
+        <button type="button" class="target-option" :class="{ checked: automationTargets.local }" role="checkbox" :aria-checked="automationTargets.local" :disabled="automationBusy || Boolean(busy)" @click="toggleTarget('local')">
           <span class="target-check" aria-hidden="true"><svg v-if="automationTargets.local" viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 7" /></svg></span>
           <span class="target-copy"><strong>本地备份</strong><small>{{ localDirectory }}</small></span>
         </button>
-        <button type="button" class="target-option" :class="{ checked: automationTargets.webdav && props.webdavReady, disabled: !props.webdavReady }" role="checkbox" :aria-checked="automationTargets.webdav" :aria-disabled="!props.webdavReady" :disabled="automationBusy" @click="toggleTarget('webdav')">
+        <button type="button" class="target-option" :class="{ checked: automationTargets.webdav && props.webdavReady, disabled: !props.webdavReady }" role="checkbox" :aria-checked="automationTargets.webdav" :aria-disabled="!props.webdavReady" :disabled="automationBusy || Boolean(busy)" @click="toggleTarget('webdav')">
           <span class="target-check" aria-hidden="true"><svg v-if="automationTargets.webdav" viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 7" /></svg></span>
           <span class="target-copy"><strong>WebDAV 备份</strong><small>{{ webdavTargetHint }}</small></span>
         </button>
@@ -315,7 +346,8 @@ async function restoreSelected() {
       <p v-if="destinationNotice" class="target-notice" role="status">{{ destinationNotice }}</p>
       <p v-if="automationError" class="automation-error">{{ automationError }}</p>
       <p class="automation-state" :class="{ pending: automationRunning || (automationPlan.mode === 'on_change' && automationRuntime?.dirty), warning: automationPlan.mode !== 'manual' && !hasAutomationTarget }">{{ automationRunning ? '正在自动备份，请稍候…' : automationStateText }}</p>
-      <div v-if="automationRuntime?.lastAttemptAt" class="automation-result" :class="{ error: automationOutcome() === 'failed', partial: automationOutcome() === 'partial' }">
+      <div v-if="hasAutomationResult && automationRuntime" class="automation-result" :class="{ error: automationOutcome() === 'failed', partial: automationOutcome() === 'partial' }">
+        <button v-if="automationOutcome() === 'failed' || automationOutcome() === 'partial'" type="button" class="automation-result-close" aria-label="关闭自动备份结果提示" @click="dismissAutomationResult">×</button>
         <strong>{{ automationResultTitle() }} · {{ formatAutomationTime(automationRuntime.lastAttemptAt) }}</strong>
         <small v-if="automationRuntime.lastLocalFile" class="automation-success-line">本地备份完成：{{ automationRuntime.lastLocalFile }}</small>
         <small v-if="automationRuntime.lastRemoteFile" class="automation-success-line">WebDAV 备份完成：{{ automationRuntime.lastRemoteFile }}</small>
@@ -330,11 +362,12 @@ async function restoreSelected() {
     <p class="scope-intro">{{ isConfig ? '备份外观、头像、导航、APP 图标及快捷配置；不会包含备忘录、便签，也不会导出模型 API Key 或 WebDAV 密码。' : '备份备忘录、便签、分类、提醒、闹钟历史与对话等业务数据；外观、头像、模型和 WebDAV 配置保持不变。' }}</p>
 
     <div v-if="feedback" class="backup-feedback glass-surface" :class="feedback.tone" role="status">
+      <button v-if="feedback.tone !== 'ok'" type="button" class="feedback-close" aria-label="关闭备份提示" @click="dismissFeedback">×</button>
       <strong>{{ feedback.title }}</strong>
       <span v-for="line in feedback.details" :key="line">{{ line }}</span>
     </div>
 
-    <section class="backup-card glass-surface">
+    <section v-if="automationTargets.local" class="backup-card glass-surface">
       <div class="card-heading"><span class="card-icon">📱</span><div><h3>本地导出与导入</h3><p>文件保存在本机，可自行复制或迁移。</p></div></div>
       <label class="glass-field"><span>加密密码（可选，至少 6 位）</span><input v-model="password" type="password" autocomplete="new-password" placeholder="留空则导出明文备份" /></label>
       <div class="format-hint"><span>文件名格式</span><code>{{ fileFormat }}</code></div>
@@ -345,7 +378,7 @@ async function restoreSelected() {
       <p class="security-note">导出位置：{{ localBackupDirectoryHint(localDirectory) }}；导入时选择 JSON 文件。加密文件需要同一密码。</p>
     </section>
 
-    <section class="backup-card glass-surface">
+    <section v-if="automationTargets.webdav && props.webdavReady" class="backup-card glass-surface">
       <div class="card-heading"><span class="card-icon cloud">☁️</span><div><h3>WebDAV 云端备份与恢复</h3><p>{{ props.webdavReady ? 'WebDAV 已连接，可直接上传或拉取备份列表。' : `WebDAV ${webdavTargetHint}，配置并连接成功后才能使用。` }}</p></div></div>
       <div class="button-row">
         <button type="button" class="backup-button primary" :disabled="Boolean(busy) || !props.webdavReady" @click="backupToWebdav">{{ busy === 'remote-backup' ? '上传中…' : 'WebDAV 备份' }}</button>
@@ -375,7 +408,9 @@ async function restoreSelected() {
 <style scoped>
 .backup-panel { display: flex; flex-direction: column; gap: 12px; }
 .scope-intro { margin: 0 2px 2px; color: var(--color-muted); font-size: 12px; line-height: 1.65; }
-.backup-feedback { display: flex; flex-direction: column; gap: 3px; padding: 11px 13px; border-radius: 17px; color: var(--color-muted); font-size: 11.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.backup-feedback { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 11px 38px 11px 13px; border-radius: 17px; color: var(--color-muted); font-size: 11.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.feedback-close { position: absolute; top: 7px; right: 8px; display: grid; place-items: center; width: 25px; height: 25px; padding: 0; border: 0; border-radius: 8px; background: var(--control-bg); color: var(--color-muted); font: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
+.feedback-close:active { transform: scale(.93); }
 .backup-feedback strong { color: var(--color-ink); font-size: 13px; }
 .backup-feedback.ok { border-color: rgba(16, 155, 128, .26); }
 .backup-feedback.ok strong { color: #0f8b74; }
@@ -411,6 +446,7 @@ async function restoreSelected() {
 .mode-option.active { border-color: rgba(79, 140, 255, .34); background: rgba(79, 140, 255, .13); color: var(--accent); }
 .mode-option.active strong { color: var(--accent); }
 .mode-option:disabled { opacity: .55; cursor: wait; }
+.auto-mode-description { margin: -2px 2px 0; color: var(--color-muted); font-size: 10px; line-height: 1.45; }
 .interval-picker { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 9px; border: 1px solid var(--glass-border); border-radius: 13px; background: var(--surface-tint); }
 .interval-picker > span { flex: none; color: var(--color-muted); font-size: 10.5px; font-weight: 650; }
 .interval-picker > div { display: flex; gap: 4px; min-width: 0; }
@@ -439,7 +475,9 @@ async function restoreSelected() {
 .automation-state.pending { background: rgba(245, 158, 11, .11); color: #9a5b08; }
 .automation-state.warning { background: rgba(245, 158, 11, .11); color: #9a5b08; }
 .automation-error { margin: 0; padding: 7px 9px; border-radius: 10px; background: var(--danger-surface); color: var(--danger-ink); font-size: 10.5px; line-height: 1.45; }
-.automation-result { display: flex; flex-direction: column; gap: 2px; padding: 8px 9px; border: 1px solid rgba(16, 155, 128, .2); border-radius: 11px; background: rgba(16, 155, 128, .08); font-size: 10px; line-height: 1.45; }
+.automation-result { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 8px 35px 8px 9px; border: 1px solid rgba(16, 155, 128, .2); border-radius: 11px; background: rgba(16, 155, 128, .08); font-size: 10px; line-height: 1.45; }
+.automation-result-close { position: absolute; top: 5px; right: 6px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 8px; background: var(--control-bg); color: var(--color-muted); font: inherit; font-size: 17px; line-height: 1; cursor: pointer; }
+.automation-result-close:active { transform: scale(.93); }
 .automation-result strong { color: #0f8b74; font-size: 10.5px; }
 .automation-result small { color: var(--color-muted); overflow-wrap: anywhere; }
 .automation-result .automation-success-line { color: #0f8b74; }

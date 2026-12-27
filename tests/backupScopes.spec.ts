@@ -254,6 +254,12 @@ describe('config and data backup scopes', () => {
       lastError: '本地备份失败：没有写入权限（EACCES）',
     });
     expect(snapshot.state.config.lastSuccessAt).toBeNull();
+    const failedAttemptAt = snapshot.state.config.lastAttemptAt;
+    snapshot = await automation.dismissResult('config');
+    expect(snapshot.state.config).toMatchObject({
+      lastAttemptAt: failedAttemptAt, lastOutcome: null, lastFailures: [], lastError: null, dirty: false,
+      lastLocalFile: null, lastRemoteFile: null,
+    });
   });
 });
 

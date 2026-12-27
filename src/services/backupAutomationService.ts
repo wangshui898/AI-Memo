@@ -345,6 +345,16 @@ export class DefaultBackupAutomationService {
     return this.getSnapshot();
   }
 
+  /** 关闭结果提示但保留定时调度所需的上次尝试时间。 */
+  async dismissResult(scope: BackupScope): Promise<BackupAutomationSnapshot> {
+    await this.ensureLoaded();
+    const lastAttemptAt = this.state[scope].lastAttemptAt;
+    this.state = { ...this.state, [scope]: { ...defaultRuntime(), lastAttemptAt } };
+    await this.persistState();
+    this.emit();
+    return this.getSnapshot();
+  }
+
   /** 配置备份恢复后重新读取计划，避免界面或调度继续使用内存里的旧模式。 */
   async reloadFromStorage(): Promise<BackupAutomationSnapshot> {
     this.loaded = false;
