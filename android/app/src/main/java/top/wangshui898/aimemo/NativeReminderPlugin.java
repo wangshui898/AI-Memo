@@ -63,10 +63,6 @@ public class NativeReminderPlugin extends Plugin {
                 call.reject("提醒时间已经过去。");
                 return;
             }
-            if (!hasNotificationAccess()) {
-                call.reject("通知权限未开启。");
-                return;
-            }
             if (!canScheduleExactAlarms()) {
                 call.reject("精确闹钟权限未开启。");
                 return;
@@ -91,6 +87,7 @@ public class NativeReminderPlugin extends Plugin {
             return;
         }
         cancelAlarm(id);
+        try { getContext().stopService(new Intent(getContext(), ReminderRingService.class)); } catch (Exception ignored) {}
         getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(id).apply();
         NotificationManager notifications = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
         if (notifications != null) notifications.cancel(id.hashCode());
@@ -298,7 +295,15 @@ public class NativeReminderPlugin extends Plugin {
         intent.putExtra("ringIndex", ringIndex);
         PendingIntent pending = PendingIntent.getBroadcast(getContext(), id.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         if (manager != null) {
-            manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending);
+            Intent show = new Intent(getContext(), ReminderAlarmActivity.class);
+            show.setAction(ReminderNotifications.ACTION_ALARM_SCREEN);
+            show.putExtra("id", id);
+            show.putExtra("title", title);
+            show.putExtra("body", body == null ? "" : body);
+            show.putExtra("triggerAt", triggerAt);
+            show.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            PendingIntent showIntent = PendingIntent.getActivity(getContext(), id.hashCode(), show, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            manager.setAlarmClock(new AlarmManager.AlarmClockInfo(triggerAt, showIntent), pending);
         }
     }
 

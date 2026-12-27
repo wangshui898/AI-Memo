@@ -55,17 +55,18 @@ Capacitor 桥接  Local Notifications / Exact Alarm / BootReceiver
 4. 外部 AI 与 WebDAV 均为可选能力；不可用时，手动备忘录与本地数据仍可用。
 5. `main.css` 是主题令牌与四向安全区基线的维护入口。Android 原生 `MainActivity` 通过 WindowInsets 给内容根设置 statusBars/displayCutout 顶部 padding，`SystemUi` 插件按主题设置黑色/白色系统栏图标；原生激活后 JS 把 `--safe-top` 置 0，防止与 CSS `env()` 双算。Web 端继续使用 `env(safe-area-inset-*)`。底部 `--safe-bottom` 与各页留白仍引用统一变量。
 6. AI 对话页使用视口内弹性布局：消息流独立滚动，输入栏处于正常文档流；新增浮层或底部栏时不得重新覆盖最后一条消息或待确认卡片。每条可见消息必须保留 `createdAt` 并显示日期时间；SQLite 历史会话是“新对话”后的持久记录，界面清空不得删除历史。历史面板与模型下拉从左侧直接覆盖弹出，`.assistant-main` 宽度与位置保持不变；两者统一使用完全不透明的页面同色系渐变（浅色蓝/紫/青、深色对应主题），不绘制整页蒙层、不使用半透明或纯白底，会话条目保持细长单行且列表自身可滚动。
-7. 触摸列表的卡片主体使用 `touch-action: pan-y` 保留原生滚动，自定义长按排序只允许从 `data-reorder-handle` 手柄接管；pointerdown 当次立即捕获并记录未变换的卡片中心，window 级监听负责跨卡片移动和松手落点，拖动不得缩小卡片或使用自身实时位移计算 drop index。页面重新挂载/激活后，对话滚动容器必须恢复到底部。
+7. 触摸列表的卡片主体使用 `touch-action: pan-y` 保留原生滚动。`useLongPressReorder` 在按下时记录原始卡片矩形：卡片主体按住 600ms 进入 `drag-ready`，此时移动超过 4px 才开始真正拖动；600ms 前移动超过 8px 视为滚动并取消手势。四点 `data-reorder-handle` 手柄按下即进入拖动态，不等待。拖动时 `reorderPreviewOffsets` 按原始卡片高度和间距模拟移除/插入后的站位，未拖动的卡片用 `translate3d` 实时让位，松手后父列表先乐观重排再持久化并回读。便签主体额外在静止按住 2000ms 时复制正文并锁住本次点击；开始拖动会取消复制，因此“0.6 秒拖动”和“2 秒复制”不冲突。拖动不得缩小卡片；批量选择态禁用拖动。页面重新挂载/激活后，对话滚动容器必须恢复到底部。
 8. 语音识别是输入服务，不是第二个智能体。`AudioRecorderPlugin` 只在内存采集临时 WAV；`SpeechInputService` 将录音发送到用户配置的语音识别模型并拿回文字，识别成功后音频立即释放。应用仍只配置一个“备忘录智能体”，音频不进入聊天模型、SQLite、历史、备份或日志。AI 助手单行输入条前始终有语音图标，但是否允许录音由 `SpeechInputService.availability().available` 门控：未配置/未填 Key/停用时图标只作提示触发器，不点不提示，点击才显示临时不可用原因，永不调用原生录音；直接输入文字与发送不受影响。手动新增备忘录不使用录音，改用纯文本的自然语言快捷填表。
 9. 模型按 `ai_models.purpose` 分为 `chat` 与 `speech`，两类各自有独立默认值。AI 助手模型列表与智能体绑定只读取 `chat`；`speech` 只用于转写。AI 助手页的模型切换只更新唯一 `builtin-general` 智能体的 `model_id`。缺少对话模型/Key 或模型请求失败时显示红色警示并保留手动添加备忘录路径，不向厂商发送无效聊天请求；语音文字仍先保存，确认失败原因交给用户。
-10. 毛玻璃可点击控件不得叠加 Android WebView 的系统默认方形点击高亮：全局所有元素直接关闭 `-webkit-tap-highlight-color`，非键盘焦点移除 UA outline，按压反馈统一由组件自己的 `:active` / 选中态表达。AI 助手输入条固定单行并使用 `<input type=text>`，外层 `.wechat-composer`、`.composer-input`、`.composer-voice`、`.send-button` 全部 `box-shadow:none`；输入只清除原生外观/焦点 outline/阴影，聚焦由外层圆角边框颜色表达。不可用提示是浮在输入条上方的绝对定位 toast，不改变单行高度。
+10. 毛玻璃可点击控件不得叠加 Android WebView 的系统默认方形点击高亮：全局所有元素直接关闭 `-webkit-tap-highlight-color`，非键盘焦点移除 UA outline。`main.css` 为按钮、设置行、分类/统计 pill、卡片和链接按钮统一提供 `scale(.965)` 与轻微亮度变化的按压反馈，拖动中或 `drag-ready` 卡片被排除以免覆盖拖拽 transform；四点手柄自身缩放 `.92`。全局 `useKeyboardVisibility` 监听文字类输入 focus 与 `visualViewport`：移动端聚焦时底部导航立即滑出隐藏，视口恢复或焦点结束后复位。AI 助手输入条固定单行并使用 `<input type=text>`，外层与发送按钮全零阴影；不可用提示是输入条上方绝对定位 toast，不改变单行高度。
 11. 便签“完成”是持久化的 `archived_at` 完成态：搜索栏前入口打开完成浮层，普通列表不被替换；已完成浮层只提供删除与绿色“重启”，重启清空 `archived_at` 回到普通列表。AI 历史与模型下拉使用完全不透明主题渐变；便签完成面板、闹钟“已提醒”可使用同背景色系毛玻璃浮层。所有浮层必须支持点击面板外或关闭入口退出。
 12. 备忘录主页的 `smartFilter` 是临时视图，默认 `pending` 在标题显示“全部”。`resetSmartFilter(reload)` 统一负责恢复默认：`MemoHomeView` 挂载时先无刷新重置再初始化，`BottomNav` 每次点击“备忘录”（包括已在该页再次点击）都重置并在已初始化时重新拉取列表；其他页通过底部导航或返回进入主页同样得到“全部”，不能沿用上次统计筛选。详情页分类选择复用 `MemoStore.updateMemo` 并更新本地详情快照，返回列表使用显式按钮和标题栏返回箭头两条路径。
 13. APP 图标默认值为 `brain`“思维清单”：`DEFAULT_APP_ICON_STYLE`、`iconBridge` 无存储兜底、`DynamicIconPlugin` fallback、Manifest 的启用别名与 Application 图标保持一致。`iconBridge.syncNative()` 启动时把当前显式选择同步给原生；旧用户 localStorage 无选择时迁移为思维清单，已明确选择 default/glow 的不覆盖。三个启动别名仍互斥启用，桌面切换不结束主进程。
 14. 分类自定义 Emoji 属于 UI 收藏而非分类记录：`CATEGORY_CUSTOM_ICONS_SETTING_KEY = category.custom_icons.v1` 存于 `app_settings` 并随备份迁移。输入按 grapheme 校验为单个 emoji（支持变体、国旗、肤色、ZWJ），过滤预设重复/非法值并限制 36 个；新增项一律 prepend 到最前，删除仅移出收藏。分类已保存的 icon 字符串不因移除收藏而改写。倒计时卡片按 `memoTimeUrgency` 分级：>2h normal、≤2h two-hour（2s 呼吸）、≤1h one-hour（1s 呼吸）、≤30m imminent（深红常亮）、当分钟 due（常亮）、满 60s overdue。
-15. 备忘录清理分两级：已过期/已完成视图的“一键清空”调用 `MemoStore.clearMemosInView(view)`，按整个 smart view 读取全部记录后逐条软删除到回收站并取消原生提醒，不受当前搜索与分类筛选影响；已完成记录保留原 `status='completed'`，恢复后回到已完成。回收站的“批量处理”只在已删除视图启用，卡片切换为选择态并禁用详情跳转、分类下拉、底部操作和长按排序；“全选”只作用于当前可见回收站列表，“删除（N）”经二次确认后调用 `purgeDeletedMemos(ids)`，仅对 `deleted_at IS NOT NULL` 的行执行永久删除，先尽力取消可能残留的原生提醒，再由 SQLite 外键级联清理 `reminder`/分类建议。普通与已完成但未删除的记录不能被永久删除，真实触发历史 `reminder_fires` 和操作日志仍保留。
+15. 备忘录清理分两级：已过期/已完成视图的“一键清空”调用 `MemoStore.clearMemosInView(view)`，按当前分类筛选读取该 smart view 全部记录（不跟随搜索词）后逐条软删除到回收站并取消原生提醒；已完成记录保留原 `status='completed'`，恢复后回到已完成。回收站的“批量处理”只在已删除视图启用，卡片切换为选择态并禁用详情跳转、分类下拉、底部操作和长按排序；“全选”只作用于当前可见回收站列表，“删除（N）”经二次确认后调用 `purgeDeletedMemos(ids)`，仅对 `deleted_at IS NOT NULL` 的行执行永久删除，先尽力取消可能残留的原生提醒，再由 SQLite 外键级联清理 `reminder`/分类建议。普通与已完成但未删除的记录不能被永久删除，真实触发历史 `reminder_fires` 和操作日志仍保留。
 16. 历史记录清理只删除展示记录，不触碰业务本体：AI 助手历史每条删除调用 `DefaultConversationService.remove`，在同一事务内删除该会话关联的 `assistant_operations` 与 `ai_conversations`，`ai_messages` 由外键级联移除；“清空记录”调用 `clear` 清理全部会话及带会话 ID 的操作账本，未关联会话的独立操作保留，已创建备忘录/便签不变。对话流式生成期间禁用历史删除和清空。闹钟“已提醒”的 `removeTriggeredHistory`/`clearTriggeredHistory` 只写 `reminder_fires`，不删除或取消 `reminder`、不修改 `memo`、不推进或关闭重复计划。便签“已完成”已有卡片删除图标，不重复添加单条删除；底部“清空记录”调用 `removeArchived` 对全部 `archived_at IS NOT NULL AND deleted_at IS NULL` 的便签写 `deleted_at`，普通便签不变。三处均经危险操作二次确认，右下角使用共享的 `HistoryClearButton`，AI 与闹钟单条删除使用共享的 `HistoryDeleteButton`。
 17. “备注”已从产品输入、详情展示与模型协议中移除：`AssistantPlan`、JSON 模板、`clear_fields`、`MemoVoiceDraft` 和手动表单不再包含备注通道；模型额外输出的旧字段一律被 `parseAssistantPlan` 忽略，`ChatService`/`AssistantOperationService` 创建新备忘录时不再写备注，详情页也不再渲染 `memo.remarks`。`memo.remarks` 列仅为旧数据库、备份与内部撤回快照保留，不属于可用功能。对明确说出的“提前/提早/早点/早 N 分钟 + 提醒语义”，`applyExplicitAdvanceReminder` 在模型解析后核对用户原话：支持阿拉伯数字、中文数字、半小时/一刻钟/一个半小时/小时/分钟/天等组合，纠正模型漏填或填错的 `remind_before_minutes`，清除同一句误填的延后/相对值，并从误写入的 title/content 剥掉该提醒从句；没有提醒语义的“提前20分钟出发”不触发。该兜底只处理显式提前量，延后与相对当前时间仍以模型语义参数为主。
+18. 主页统计条与分类联动：`MemoService.getStats(referenceTime, categoryId?)` 对所有查询追加相同的 `category_id`/未分类 scope；`MemoStore.setFilter` 同时刷新列表和统计，`loadStats` 始终读取 `appStore.categoryFilter`。首张统计卡“全部”对应 `pending/allPending` 并使用黑色选中态；六张统计卡与分类 pill 同为紧凑毛玻璃横向布局，固定等比宽度、低于旧竖向统计卡高度，溢出可横向滚动。手动新增/编辑页改为多张毛玻璃分区卡（标题正文、分类优先级、时间提醒），选项行使用同一玻璃输入与分隔线。便签列表点击普通或已完成行都进入独立 `/notes/:id` 详情页，详情复用备忘录的头部/毛玻璃卡片/四按钮结构并支持查看、编辑、完成或重启、删除和返回；旧内嵌编辑面板移除。
 
 ## 3. 目标目录
 
@@ -224,13 +225,13 @@ GitHub Raw / 自建 HTTPS（可拼接代理前缀或 {url} 模板）
 
 - `reminder.memo_id UNIQUE` 表达一条备忘录最多一条有效提醒，重复由 RRULE 表达。
 - 保存顺序为：先保存备忘录，再检查权限和系统能力，注册原生提醒，最后回写 `notification_id` 与 `scheduled`；注册失败只更新提醒为 `failed`，绝不删除已保存备忘录。
-- 需准时的提醒必须同时具备通知权限和精确闹钟权限；缺任一权限时原生明确拒绝，不能以不精确闹钟或“已注册”状态冒充成功。忽略电池优化属于可选建议，不作为注册硬条件。
+- 原生注册的硬条件是精确闹钟能力；通知权限只影响通知栏和全屏视觉，不再阻止已授权的精确闹钟落库。`NativeReminderPlugin`、`ReminderReceiver` 与 `ReminderRescheduler` 在精确闹钟可用时使用系统 `AlarmManager.setAlarmClock` 与 `AlarmClockInfo`，使系统按闹钟优先级准点唤醒；不可用时原生注册仍明确拒绝，不以“已注册”冒充成功。忽略电池优化属于可选建议。
 - 手动新建选择未来计划时间后默认开启一次性提醒，用户可取消；AI 创建的有时间备忘录同样自动注册。删除、完成会取消原生任务，恢复或重新打开未来事项会重新注册。
 - 闹钟页打开及从系统设置恢复可见时运行 `reconcile`：为旧定时备忘录补建提醒，重试 `failed`，重注册 `scheduled`；不复活用户明确 `cancelled`、过去、已完成或已删除的事项。
-- Kotlin 层处理 `BOOT_COMPLETED`、时区和系统时间变化，直接读取 SharedPreferences 并重排；重复规则从原计划时间推进到下一次未来时刻并持久化。
+- 原生 Java 接收层处理 `BOOT_COMPLETED`、时区和系统时间变化，直接读取 SharedPreferences 并重排；重复规则从原计划时间推进到下一次未来时刻并持久化。
 - 接收器使用字符串集合 `triggered` 回传触发 ID，插件兼容旧布尔键；一次性提醒同步为 `triggered`，重复提醒继续为下一周期的 `scheduled`。
-- 闹钟通知使用 `USAGE_ALARM` 音频用途、`CATEGORY_ALARM` 和 FullScreenIntent；`ReminderAlarmActivity` 是独立原生全屏提醒页，不依赖 WebView 存活。Android 14+ 需检测/引导 `USE_FULL_SCREEN_INTENT`。第三方 APP 不能静默写入厂商系统“时钟”，APP 不得宣称已创建系统时钟条目。
-- 全局闹钟设置在每次 `ReminderService.schedule` 时读取：`DefaultAlarmSettingsService` 的默认开启开关同时约束手动新建、语音和 AI 创建；通知方式映射为四种固定原生渠道，连续三次由 `ReminderReceiver` 用 AlarmManager 顺序调度，间隔由原生 SharedPreferences 保存，最终一次才回传触发 ID。`cancelByMemoId` 必须取消剩余 AlarmManager、连续提醒和当前通知。
+- `ReminderNotifications` 为广播与前台服务共用一条高优先级 `CATEGORY_ALARM`/FullScreenIntent 通知；v4 通知渠道保持静音且不震动，只承担视觉与全屏入口。到点后 `ReminderReceiver` 通过 `ContextCompat.startForegroundService` 启动 `ReminderRingService`（manifest `foregroundServiceType=mediaPlayback`，声明 `FOREGROUND_SERVICE` 与 `FOREGROUND_SERVICE_MEDIA_PLAYBACK`），服务用 `MediaPlayer` + `USAGE_ALARM` 直接循环播放系统闹钟铃声并驱动原生 `Vibrator`，约15秒后停止发声但保留通知。`ReminderAlarmActivity` 是独立原生全屏提醒页，不依赖 WebView；关闭时停止铃声服务并取消通知，Android 14+ 需 `USE_FULL_SCREEN_INTENT`。第三方 APP 不能静默写入厂商系统“时钟”列表，APP 不宣称已创建时钟条目。
+- 全局闹钟设置在每次 `ReminderService.schedule` 时读取：默认开启开关同时约束手动新建、语音和 AI 创建；通知方式决定 `ReminderRingService` 是否播放铃声/震动，连续三次由 `ReminderReceiver` 用系统闹钟调度顺序执行，间隔由原生 SharedPreferences 保存，最终一次才回传触发 ID。`cancelByMemoId` 必须取消剩余 AlarmManager 并停止当前铃声服务与通知。
 - 闹钟卡片喇叭只反映真实 `reminder.status === 'scheduled'`；开启要求未来计划时间，关闭写 `cancelled` 并从有效闹钟主列表隐藏。保存全局设置时 `reconfigureScheduled` 只重注册未删除、未完成且未来有效的当前闹钟。
 - 闹钟主列表始终 `JOIN memo`，仅显示 `memo.deleted_at IS NULL` 且 `scheduled` / `failed` 的有效项；删除、完成、取消与已触发项隐藏，恢复并在未来重新 reconcile 后显示。收到原生触发 ID 时先写 `reminder_fires` 再推进/更新 `reminder`，因此重复提醒推进后仍能回看每次真实响铃，未回传的定时或失败记录不会进入历史。
 
@@ -260,7 +261,8 @@ GitHub Raw / 自建 HTTPS（可拼接代理前缀或 {url} 模板）
 - 分类收藏与图标默认：纯函数测试验证单个 emoji grapheme（含变体/ZWJ/keycap）、拒绝普通文本/多 emoji、重启解析去重/过滤预设、新增置顶与上限、删除保序；测试同时断言 `DEFAULT_APP_ICON_STYLE/APP_ICON_OPTIONS/appIconUrl` 指向 `brain` 思维清单。收藏 `app_settings` 持久化与原生启动迁移需 Android Runner/真机验证。
 - 原生提醒：必须经过 Android 构建和真机场景；仅验证 TypeScript 调用参数不构成“提醒可靠”的证据。
 - 提醒历史：单元测试验证删除过滤、恢复重显、真实触发写历史、一次性主列表迁移及重复提醒历史保留；只有真机系统广播/通知实际触发并回传 ID 才能产生生产历史。
-- 闹钟配置：服务测试验证默认开启/关闭、卡片喇叭 toggle、连续三次/仅震动/间隔参数传给原生桥；Android 原生四类通知渠道创建、AlarmManager 后续任务、取消清理、锁屏与重启行为只能在 Android 构建和真机验收。
+- 闹钟配置：服务测试验证默认开启/关闭、卡片喇叭 toggle、连续三次/仅震动/间隔参数传给原生桥。Android 端本轮改为 `setAlarmClock`、共享全屏通知、媒体播放前台服务与系统闹钟铃声/震动；Java 编译、Android 14+ FGS 类型权限、后台/锁屏/重启真实响铃及厂商省电策略只能在 GitHub Runner 和真机验收，不能由 TypeScript 单测代替。
+- 主页统计/便签与手势：`tests/memoCompletion.spec.ts` 增补分类 scope 用例，验证全部/指定分类/未分类的六项统计分别计算、切换分类同时刷新列表与统计、分类内一键清空只处理当前分类；`tests/reorderPreview.spec.ts` 用不同高度卡片验证向下/向上拖动时其他卡片的实时位移、落点自身不变与无效输入。便签复制使用 `navigator.clipboard.writeText` 并带 `execCommand('copy')` 回退；键盘隐藏、0.6秒拖动/2秒复制时间门槛、四点手柄即时拖动、笔记详情路由、表单毛玻璃外观和统一按压反馈由类型检查、生产构建与用户真机最终确认。
 - 时间状态：纯函数验证 `memoTimeUrgency` 在 >2h、=2h、1h+1ms、=1h、30m+1ms、=30m、到期前1ms 的 two-hour/one-hour/imminent 分级，以及 due 60 秒、overdue 与边界跨越；`memoTimeState` 保持 upcoming/due/overdue 兼容，服务测试验证 upcoming/overdue 列表和统计在宽限分钟结束后迁移。真机 2s/1s 动画节奏与常亮视觉由用户确认。
 - 模型目录：测试先模拟 `/models` 返回具体模型，再选择其中一个并断言数据库 `model_name`、智能体绑定、ChatService 返回与请求 `model` 字段一致；目录刷新失败只保留旧/预制选项，不更改聊天绑定。
 - 构建发布：CI 在 GitHub Runner 上只验证签名 Release；本地无法执行的环节在状态文档明确标为外部验证待办。

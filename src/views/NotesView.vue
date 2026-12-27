@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { useRouter } from 'vue-router';
 import HistoryClearButton from '@/components/HistoryClearButton.vue';
 import TopBar from '@/components/TopBar.vue';
 import { useLongPressReorder } from '@/composables/useLongPressReorder';
@@ -7,9 +8,11 @@ import { getServiceRegistry } from '@/services/runtime';
 import { setBackHandler } from '@/utils/backHandler';
 import { useUiStore } from '@/stores/ui';
 import { formatCreatedAt } from '@/utils/format';
+import { copyTextToClipboard } from '@/utils/clipboard';
 import type { QuickNote } from '@/services';
 
 const ui = useUiStore();
+const router = useRouter();
 const notes = ref<QuickNote[]>([]);
 const completedNotes = ref<QuickNote[]>([]);
 const search = ref('');
@@ -19,12 +22,10 @@ const showForm = ref(false);
 const title = ref('');
 const content = ref('');
 const error = ref('');
-const selected = ref<QuickNote | null>(null);
-const editTitle = ref('');
-const editContent = ref('');
-const detailError = ref('');
 const completedClearing = ref(false);
 const completedError = ref('');
+const copyNotice = ref('');
+let copyNoticeTimer: number | null = null;
 const listRef = ref<HTMLElement | null>(null);
 
 const visibleNotes = computed(() => {
@@ -51,7 +52,6 @@ async function load() {
 
 async function toggleCompletedView() {
   completedOpen.value = !completedOpen.value;
-  selected.value = null;
   completedError.value = '';
   if (completedOpen.value) await load();
 }
@@ -65,40 +65,11 @@ async function addNote() {
   } catch (cause) { error.value = cause instanceof Error ? cause.message : '添加便签失败。'; }
 }
 
-function openEdit(note: QuickNote) {
-  selected.value = note;
-  editTitle.value = note.title;
-  editContent.value = note.content;
-  detailError.value = '';
+function openDetail(note: QuickNote) {
+  void router.push({ name: 'note-detail', params: { id: note.id } });
 }
 
-async function saveEdit() {
-  if (!selected.value) return;
-  detailError.value = '';
-  try {
-    const updated = await getServiceRegistry().quickNotes.update(selected.value.id, editTitle.value, editContent.value);
-    if (updated) selected.value = updated;
-    await load();
-  } catch (cause) { detailError.value = cause instanceof Error ? cause.message : '保存失败。'; }
-}
-
-async function archiveSelected() {
-  if (!selected.value) return;
-  const target = selected.value.archivedAt === null;
-  await getServiceRegistry().quickNotes.archive(selected.value.id, target);
-  selected.value = null;
-  await load();
-}
-
-async function removeSelected() {
-  if (!selected.value) return;
-  if (!(await ui.confirm({ title: '删除便签', message: '确定删除这条便签？删除后无法恢复。', confirmText: '删除', danger: true }))) return;
-  await getServiceRegistry().quickNotes.remove(selected.value.id);
-  selected.value = null;
-  await load();
-}
-
-const { draggingIndex, dropIndex, dragOffsetY, onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onClickCapture } = useLongPressReorder(
+const { draggingIndex, armedIndex, dropIndex, dragOffsetY, itemOffsets, onPointerDown, onClickCapture } = useLongPressReorder(
   listRef,
   '.note-row',
   async (from, to) => {
@@ -106,10 +77,37 @@ const { draggingIndex, dropIndex, dragOffsetY, onPointerDown, onPointerMove, onP
     const [moved] = ids.splice(from, 1);
     if (!moved) return;
     ids.splice(to, 0, moved);
-    await getServiceRegistry().quickNotes.reorder(ids);
-    await load();
+    const previous = notes.value;
+    if (!search.value.trim()) {
+      const byId = new Map(previous.map((note) => [note.id, note]));
+      notes.value = ids.map((id) => byId.get(id)).filter((note): note is QuickNote => Boolean(note));
+    }
+    try {
+      await getServiceRegistry().quickNotes.reorder(ids);
+      await load();
+    } catch (cause) {
+      notes.value = previous;
+      error.value = cause instanceof Error ? cause.message : '调整便签顺序失败。';
+    }
   },
+  { delay: 600, copyDelay: 2000, onLongPressCopy: (index) => { const note = visibleNotes.value[index]; if (note) void copyNote(note); } },
 );
+
+function showCopyNotice(message: string) {
+  copyNotice.value = message;
+  if (copyNoticeTimer !== null) window.clearTimeout(copyNoticeTimer);
+  copyNoticeTimer = window.setTimeout(() => { copyNotice.value = ''; copyNoticeTimer = null; }, 2600);
+}
+
+async function copyNote(note: QuickNote) {
+  try {
+    await copyTextToClipboard(note.content.trim() || note.title);
+    navigator.vibrate?.(28);
+    showCopyNotice('已复制便签内容');
+  } catch (cause) {
+    showCopyNotice(cause instanceof Error ? cause.message : '复制失败，请稍后重试。');
+  }
+}
 
 async function togglePin(note: QuickNote) {
   await getServiceRegistry().quickNotes.setPinned(note.id, note.pinnedAt === null);
@@ -150,14 +148,16 @@ async function clearCompletedNotes() {
 let disposeBack: (() => void) | null = null;
 onMounted(() => {
   disposeBack = setBackHandler(() => {
-    if (selected.value) { selected.value = null; return true; }
     if (showForm.value) { showForm.value = false; return true; }
     if (completedOpen.value) { completedOpen.value = false; return true; }
     return false;
   });
   void load();
 });
-onBeforeUnmount(() => disposeBack?.());
+onBeforeUnmount(() => {
+  disposeBack?.();
+  if (copyNoticeTimer !== null) window.clearTimeout(copyNoticeTimer);
+});
 </script>
 
 <template>
@@ -177,19 +177,17 @@ onBeforeUnmount(() => disposeBack?.());
         v-for="(note, index) in visibleNotes"
         :key="note.id"
         class="note-row glass-surface"
-        :class="{ dragging: draggingIndex === index, 'drop-target': dropIndex === index && draggingIndex !== null && dropIndex !== draggingIndex, pinned: note.pinnedAt !== null }"
-        :style="draggingIndex === index ? { transform: `translateY(${dragOffsetY}px) scale(1.015)` } : undefined"
+        :class="{ dragging: draggingIndex === index, 'drag-ready': armedIndex === index, 'drop-target': dropIndex === index && draggingIndex !== null && dropIndex !== draggingIndex, pinned: note.pinnedAt !== null }"
+        :style="draggingIndex === index ? { transform: `translate3d(0, ${dragOffsetY}px, 0) scale(1.02)` } : itemOffsets[index] !== undefined ? { transform: `translate3d(0, ${itemOffsets[index]}px, 0)` } : undefined"
         role="button"
         tabindex="0"
-        @click="openEdit(note)"
-        @keydown.enter="openEdit(note)"
+        @click="openDetail(note)"
+        @keydown.enter="openDetail(note)"
         @pointerdown="onPointerDown($event, index)"
-        @pointermove="onPointerMove"
-        @pointerup="onPointerUp"
-        @pointercancel="onPointerCancel"
+        @contextmenu.prevent
       >
-        <span class="reorder-handle" data-reorder-handle draggable="false" aria-hidden="true" title="长按拖动排序" @dragstart.prevent @contextmenu.prevent>
-          <svg viewBox="0 0 24 24"><circle cx="9" cy="7" r="1.5" /><circle cx="15" cy="7" r="1.5" /><circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="12" r="1.5" /><circle cx="9" cy="17" r="1.5" /><circle cx="15" cy="17" r="1.5" /></svg>
+        <span class="reorder-handle" data-reorder-handle draggable="false" aria-hidden="true" title="按住四点立即拖动" @dragstart.prevent @contextmenu.prevent>
+          <svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="2" /><circle cx="15" cy="9" r="2" /><circle cx="9" cy="15" r="2" /><circle cx="15" cy="15" r="2" /></svg>
         </span>
         <div class="note-main"><div class="note-head"><h2>{{ note.title }}</h2><time class="note-time" :datetime="new Date(note.updatedAt).toISOString()">{{ formatCreatedAt(note.updatedAt) }}</time></div><p>{{ note.content || '没有正文内容' }}</p></div>
         <div class="note-actions">
@@ -216,7 +214,7 @@ onBeforeUnmount(() => disposeBack?.());
           <div v-if="loading" class="completed-empty">正在加载…</div>
           <div v-else-if="visibleCompleted.length === 0" class="completed-empty">还没有已完成的便签</div>
           <template v-else>
-            <article v-for="note in visibleCompleted" :key="note.id" class="completed-row glass-surface" role="button" tabindex="0" @click="openEdit(note)" @keydown.enter="openEdit(note)">
+            <article v-for="note in visibleCompleted" :key="note.id" class="completed-row glass-surface" role="button" tabindex="0" @click="openDetail(note)" @keydown.enter="openDetail(note)">
               <div class="note-main"><div class="note-head"><h2>{{ note.title }}</h2><time class="note-time" :datetime="new Date(note.updatedAt).toISOString()">{{ formatCreatedAt(note.updatedAt) }}</time></div><p>{{ note.content || '没有正文内容' }}</p></div>
               <div class="note-actions">
                 <button type="button" class="note-text-action restart" aria-label="重启便签并返回普通列表" @pointerdown.stop @click.stop="archiveCard(note)">重启</button>
@@ -243,18 +241,9 @@ onBeforeUnmount(() => disposeBack?.());
       </form>
     </div>
 
-    <div v-if="selected" class="note-edit glass-surface">
-      <div class="note-edit-head"><h2>编辑便签</h2><button type="button" class="close-button" @click="selected = null">×</button></div>
-      <div v-if="detailError" class="form-error">{{ detailError }}</div>
-      <label><span>主题</span><input v-model="editTitle" type="text" maxlength="60" /></label>
-      <label><span>内容</span><textarea v-model="editContent" rows="9"></textarea></label>
-      <div class="detail-actions">
-        <button type="button" class="glass-button" @click="selected = null">取消</button>
-        <button type="button" class="glass-button primary" @click="saveEdit">保存</button>
-        <button type="button" class="glass-button" @click="archiveSelected">{{ selected.archivedAt === null ? '完成便签' : '重启' }}</button>
-        <button type="button" class="glass-button danger" @click="removeSelected">删除</button>
-      </div>
-    </div>
+    <Transition name="copy-toast">
+      <div v-if="copyNotice" class="copy-toast glass-surface" role="status">{{ copyNotice }}</div>
+    </Transition>
   </section>
 </template>
 
@@ -265,12 +254,13 @@ onBeforeUnmount(() => disposeBack?.());
 .completed-toggle.active { border-color: rgba(16, 155, 128, .28); background: rgba(16, 155, 128, .13) !important; color: #0f9b82; }
 .glass-empty { padding: 26px 16px; border-radius: 20px; color: var(--color-muted); text-align: center; font-size: 13px; }
 .note-list { display: flex; flex-direction: column; gap: 8px; }
-.note-row { display: flex; align-items: center; gap: 7px; padding: 10px 11px 10px 9px !important; border-radius: 18px !important; cursor: pointer; transition: transform .16s ease, opacity .16s ease, border-color .16s ease; touch-action: pan-y; user-select: none; }
+.note-row { display: flex; align-items: flex-start; gap: 7px; padding: 10px 11px 10px 9px !important; border-radius: 18px !important; cursor: pointer; transition: transform .22s cubic-bezier(.2, .8, .2, 1), opacity .16s ease, border-color .22s ease, box-shadow .22s ease; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.note-row > .reorder-handle { margin-top: 1px; }
+.note-row.drag-ready { border-color: rgba(79, 140, 255, .46) !important; box-shadow: 0 14px 34px rgba(79, 140, 255, .22); transform: translateY(-2px) scale(1.012); }
 .note-row.dragging { z-index: 38; opacity: .94; box-shadow: 0 16px 36px rgba(79,140,255,.28); transition: none; will-change: transform; }
 .note-row.drop-target:not(.dragging) { border-color: rgba(79, 110, 247, .48) !important; box-shadow: 0 0 0 2px rgba(79, 110, 247, .12), var(--glass-shadow); }
 .note-row.pinned { border-color: rgba(79,140,255,.32) !important; }
-.note-row:active { transform: scale(.99); }
-.note-main { flex: 1; min-width: 0; }
+.note-main { flex: 1; min-width: 0; padding-top: 1px; }
 .note-head { display: flex; align-items: baseline; gap: 7px; min-width: 0; margin-bottom: 2px; }
 .note-main h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; color: var(--color-ink); font-size: 15px; font-weight: 700; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
 .note-time { flex: none; color: var(--color-muted); font-size: 9.5px; line-height: 1.2; opacity: .82; white-space: nowrap; }
@@ -289,6 +279,9 @@ onBeforeUnmount(() => disposeBack?.());
 .notes-fab { position: fixed; right: max(18px, calc((100vw - 760px) / 2 + 18px)); bottom: var(--fab-bottom); z-index: 20; display: grid; place-items: center; width: var(--fab-size); height: var(--fab-size); padding: 0; border: 1px solid var(--glass-border); border-radius: 50%; background: var(--glass-bg-strong); box-shadow: var(--glass-shadow-float), 0 10px 24px rgba(79, 110, 247, .16); color: var(--accent); cursor: pointer; backdrop-filter: blur(var(--glass-blur)) saturate(150%); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%); transition: transform .16s ease; }
 .notes-fab:active { transform: scale(.92); }
 .notes-fab svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.copy-toast { position: fixed; right: 16px; bottom: calc(var(--fab-bottom) + var(--fab-size) + 12px); left: 16px; z-index: 58; width: fit-content; max-width: calc(100vw - 32px); margin: 0 auto; padding: 9px 14px; border-radius: 999px; color: var(--color-ink); font-size: 12px; font-weight: 600; text-align: center; pointer-events: none; }
+.copy-toast-enter-active, .copy-toast-leave-active { transition: opacity .16s ease, transform .16s ease; }
+.copy-toast-enter-from, .copy-toast-leave-to { opacity: 0; transform: translateY(6px) scale(.96); }
 .completed-dismiss { position: fixed; inset: 0; z-index: 54; background: transparent; }
 .completed-drawer { position: fixed; top: calc(var(--safe-top) + 12px); bottom: var(--nav-clearance); left: max(16px, calc((100vw - 760px) / 2 + 16px)); z-index: 55; display: flex; flex-direction: column; width: min(80vw, 332px); overflow: hidden; border: 1px solid var(--glass-border); border-radius: 0 20px 20px 0; background: linear-gradient(145deg, rgba(238, 244, 255, .97), rgba(246, 242, 255, .97) 52%, rgba(234, 248, 247, .97)); box-shadow: 12px 0 34px rgba(38, 52, 96, .18); backdrop-filter: blur(26px) saturate(140%); -webkit-backdrop-filter: blur(26px) saturate(140%); }
 [data-theme="dark"] .completed-drawer { background: linear-gradient(145deg, rgba(15, 23, 42, .97), rgba(21, 28, 50, .97) 52%, rgba(17, 33, 36, .97)); box-shadow: 12px 0 34px rgba(0, 0, 0, .38); }
@@ -303,11 +296,6 @@ onBeforeUnmount(() => disposeBack?.());
 .completed-empty { padding: 34px 10px; color: var(--color-muted); font-size: 12px; text-align: center; }
 .completed-pop-enter-active, .completed-pop-leave-active { transition: transform .2s cubic-bezier(.2, .8, .2, 1), opacity .16s ease; }
 .completed-pop-enter-from, .completed-pop-leave-to { opacity: 0; transform: translateX(-16px) scale(.985); }
-.note-edit { display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: 24px; }
-.note-edit-head { display: flex; align-items: center; justify-content: space-between; }
-.note-edit-head h2 { margin: 0; color: var(--color-ink); font-size: 19px; }
-.note-edit label { display: flex; flex-direction: column; gap: 6px; color: var(--color-ink); font-size: 13px; font-weight: 600; }
-.note-edit input, .note-edit textarea { width: 100%; border: 1px solid var(--glass-border); border-radius: 14px; padding: 11px 12px; background: rgba(255,255,255,.55); color: var(--color-ink); font: inherit; font-weight: 400; outline: 0; }
 .modal-mask { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 18px; background: rgba(30, 41, 59, .32); backdrop-filter: blur(8px); }
 .glass-modal { width: min(100%, 430px); max-height: 88vh; overflow-y: auto; padding: 20px; border: 1px solid var(--glass-border); border-radius: 26px; background: var(--glass-bg-strong); backdrop-filter: blur(28px); box-shadow: var(--glass-shadow); }
 .glass-modal h2 { margin: 0 0 14px; color: var(--color-ink); }
@@ -315,11 +303,6 @@ onBeforeUnmount(() => disposeBack?.());
 .glass-modal input, .glass-modal textarea { width: 100%; border: 1px solid var(--glass-border); border-radius: 14px; padding: 11px 12px; background: rgba(255,255,255,.55); color: var(--color-ink); font: inherit; font-weight: 400; outline: 0; }
 .form-error { margin-bottom: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(254,226,226,.8); color: #b42318; font-size: 12px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 9px; }
-.detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.detail-head h2 { margin: 0; font-size: 20px; }
-.close-button { border: 0; background: transparent; color: var(--color-muted); font-size: 25px; cursor: pointer; }
-.detail-content { min-height: 90px; margin: 12px 0 16px; white-space: pre-wrap; color: var(--color-ink); line-height: 1.75; font-size: 14px; }
-.detail-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 .glass-button { border: 1px solid var(--glass-border); border-radius: 13px; padding: 9px 15px; background: rgba(255,255,255,.55); color: var(--color-ink); cursor: pointer; }
 .glass-button.primary { border-color: transparent; background: var(--accent); color: #fff; }
 .glass-button.danger { border-color: rgba(244,143,152,.4); background: rgba(255,238,240,.72); color: #b42318; }

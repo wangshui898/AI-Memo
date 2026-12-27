@@ -37,6 +37,7 @@ const visibleCategories = computed(() => {
 });
 
 const statCards = computed(() => [
+  { label: '全部', value: memoStore.stats.allPending, tone: 'all', view: 'pending' as const },
   { label: '今日待办', value: memoStore.stats.todayPending, tone: 'yellow', view: 'today' as const },
   { label: '即将提醒', value: memoStore.stats.upcomingReminders, tone: 'coral', view: 'upcoming' as const },
   { label: '已过期', value: memoStore.stats.overdue, tone: 'brown', view: 'overdue' as const },
@@ -72,7 +73,7 @@ watch(() => memoStore.memos.map((memo) => memo.id), (ids) => {
 });
 
 
-const { draggingIndex, dropIndex, dragOffsetY, onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onClickCapture } = useLongPressReorder(
+const { draggingIndex, armedIndex, dropIndex, dragOffsetY, itemOffsets, onPointerDown, onClickCapture } = useLongPressReorder(
   listRef,
   '.memo-card',
   async (from, to) => {
@@ -82,6 +83,7 @@ const { draggingIndex, dropIndex, dragOffsetY, onPointerDown, onPointerMove, onP
     ids.splice(to, 0, moved);
     await memoStore.reorderMemos(ids);
   },
+  { delay: 600 },
 );
 
 async function deleteMemo(id: string) {
@@ -221,7 +223,7 @@ onBeforeUnmount(() => {
       <button type="button" class="text-button" @click="memoStore.refreshAll()">重试</button>
     </div>
 
-    <div class="stats-grid" aria-label="全局统计">
+    <div class="stats-grid" aria-label="当前分类统计">
       <button v-for="item in statCards" :key="item.label" type="button" class="stat-card glass-surface" :class="[`tone-${item.tone}`, { selected: memoStore.smartFilter === item.view }]" @click="memoStore.setSmartFilter(item.view)">
         <span class="stat-value">{{ item.value }}</span>
         <span class="stat-label">{{ item.label }}</span>
@@ -280,8 +282,8 @@ onBeforeUnmount(() => {
         :category-busy="categoryBusyId === memo.id"
         :selectable="batchMode && memo.deletedAt !== null"
         :selected="selectedIds.includes(memo.id)"
-        :class="{ dragging: draggingIndex === index, 'drop-target': dropIndex === index && draggingIndex !== null && dropIndex !== draggingIndex }"
-        :style="draggingIndex === index ? { transform: `translateY(${dragOffsetY}px) scale(1.015)` } : undefined"
+        :class="{ dragging: draggingIndex === index, 'drag-ready': armedIndex === index, 'drop-target': dropIndex === index && draggingIndex !== null && dropIndex !== draggingIndex }"
+        :style="draggingIndex === index ? { transform: `translate3d(0, ${dragOffsetY}px, 0) scale(1.02)` } : itemOffsets[index] !== undefined ? { transform: `translate3d(0, ${itemOffsets[index]}px, 0)` } : undefined"
         @toggle-pin="memoStore.togglePin"
         @toggle-complete="toggleComplete"
         @toggle-reminder="toggleAlarm"
@@ -290,9 +292,6 @@ onBeforeUnmount(() => {
         @delete="deleteMemo"
         @select="toggleSelection"
         @pointerdown="handleReorderPointerDown($event, index)"
-        @pointermove="onPointerMove"
-        @pointerup="onPointerUp"
-        @pointercancel="onPointerCancel"
       />
     </div>
     <div v-else-if="!appStore.databaseError" class="empty-state glass-surface">
@@ -315,13 +314,17 @@ onBeforeUnmount(() => {
 .clear-search { border: 0; background: transparent; color: var(--color-muted); font-size: 21px; cursor: pointer; }
 .error-banner { margin-bottom: 10px; padding: 10px 13px; border-radius: 16px; color: #b42318; font-size: 13px; }
 .text-button { border: 0; background: none; color: inherit; text-decoration: underline; cursor: pointer; }
-.stats-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 4px 0 15px; }
-.stat-card { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-height: 60px; padding: 8px 11px; border-radius: 20px; }
-.stat-value { font-size: 22px; font-weight: 700; line-height: 1.05; letter-spacing: -.2px; }
-.stat-label { color: var(--color-muted); font-size: 10.5px; }
-.stat-card { border: 1px solid var(--glass-border); cursor: pointer; transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
+.stats-grid { display: flex; gap: 8px; margin: 0 0 13px; padding: 2px 1px 3px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.stats-grid::-webkit-scrollbar { display: none; }
+.stat-card { display: inline-flex; flex: 0 0 100px; align-items: center; justify-content: center; gap: 6px; width: 100px; height: 36px; min-height: 0; padding: 0 9px; border-radius: 14px !important; }
+.stat-value { font-size: 17px; font-weight: 750; line-height: 1; letter-spacing: -.2px; }
+.stat-label { overflow: hidden; color: var(--color-muted); font-size: 10.5px; line-height: 1; text-overflow: ellipsis; white-space: nowrap; }
+.stat-card { border: 1px solid var(--glass-border); cursor: pointer; transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease, background .16s ease; }
 .stat-card:active { transform: scale(.97); }
 .stat-card.selected { box-shadow: 0 0 0 2px rgba(79,140,255,.35), var(--glass-shadow); transform: translateY(-1px); }
+.tone-all .stat-value { color: #182033; }
+.tone-all.selected { border-color: #182033 !important; background: #182033 !important; box-shadow: 0 8px 20px rgba(24, 32, 51, .24); }
+.tone-all.selected .stat-value, .tone-all.selected .stat-label { color: #fff; }
 .tone-yellow .stat-value { color: #d6a600; }
 .tone-coral .stat-value { color: var(--upcoming-accent); }
 .tone-brown .stat-value { color: #a9825d; }
@@ -347,5 +350,7 @@ onBeforeUnmount(() => {
 [data-theme="dark"] .tone-brown .stat-value { color: #c9a27e; }
 [data-theme="dark"] .tone-gray .stat-value { color: #aab6c7; }
 [data-theme="dark"] .tone-red .stat-value { color: #f08b8f; }
-@media (max-width: 420px) { .stat-card { padding: 7px 8px; min-height: 54px; } .stat-value { font-size: 20px; } .stat-label { font-size: 10px; } }
+[data-theme="dark"] .tone-all .stat-value { color: #f8fafc; }
+[data-theme="dark"] .tone-all.selected { border-color: #0b1020 !important; background: #0b1020 !important; }
+@media (max-width: 420px) { .stat-card { flex-basis: 98px; width: 98px; } }
 </style>

@@ -78,7 +78,9 @@ export const useMemoStore = defineStore('memo', {
       useAppStore().reconcileCategoryFilter(enabled);
     },
     async loadStats(referenceTime = Date.now()) {
-      this.stats = await getServiceRegistry().memo.getStats(referenceTime);
+      const filter = useAppStore().categoryFilter;
+      const categoryId = filter === 'all' ? undefined : filter === 'uncategorized' ? null : filter;
+      this.stats = await getServiceRegistry().memo.getStats(referenceTime, categoryId);
     },
     async loadTimeWatchlist() {
       const rows = await getServiceRegistry().memo.list({ smartView: 'pending' });
@@ -109,7 +111,7 @@ export const useMemoStore = defineStore('memo', {
     },
     async setFilter(filter: CategoryFilter) {
       useAppStore().setCategoryFilter(filter);
-      await this.loadMemos();
+      await Promise.all([this.loadMemos(), this.loadStats()]);
     },
     async setSmartFilter(view: MemoSmartView) {
       this.smartFilter = this.smartFilter === view ? 'pending' : view;
@@ -130,8 +132,17 @@ export const useMemoStore = defineStore('memo', {
       await this.refreshAll();
     },
     async reorderMemos(ids: string[]) {
-      await getServiceRegistry().memo.reorder(ids);
-      await this.refreshAll();
+      const previous = this.memos;
+      const byId = new Map(previous.map((memo) => [memo.id, memo]));
+      const reordered = ids.map((id) => byId.get(id)).filter((memo): memo is MemoListItem => Boolean(memo));
+      if (reordered.length === previous.length) this.memos = reordered;
+      try {
+        await getServiceRegistry().memo.reorder(ids);
+        await this.refreshAll();
+      } catch (error) {
+        this.memos = previous;
+        this.error = error instanceof Error ? error.message : '调整备忘录顺序失败。';
+      }
     },
     async setSearch(value: string) {
       this.search = value;
@@ -184,7 +195,9 @@ export const useMemoStore = defineStore('memo', {
     },
     /** 清空整个“已过期”或“已完成”分类，不受当前搜索词与分类筛选影响。 */
     async clearMemosInView(view: 'overdue' | 'completed'): Promise<number> {
-      const rows = await getServiceRegistry().memo.list({ smartView: view });
+      const filter = useAppStore().categoryFilter;
+      const categoryId = filter === 'all' ? undefined : filter === 'uncategorized' ? null : filter;
+      const rows = await getServiceRegistry().memo.list({ smartView: view, categoryId });
       return this.softDeleteMemos(rows.map((row) => row.id));
     },
     async purgeDeletedMemos(ids: string[]): Promise<number> {

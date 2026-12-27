@@ -153,4 +153,37 @@ describe('memo card completion state', () => {
     expect(store.memos).toHaveLength(0);
     expect(store.stats).toMatchObject({ allPending: 1, deleted: 0 });
   });
+
+  it('scopes statistics and one-click clearing to the selected category', async () => {
+    const now = Date.now();
+    const work = await services.category.create({ name: '工作', icon: '💼' });
+    const life = await services.category.create({ name: '生活', icon: '🏠' });
+    const workOverdue = await services.memo.create({ title: '工作过期', categoryId: work.id, scheduledAt: now - 120_000 });
+    const workUpcoming = await services.memo.create({ title: '工作即将提醒', categoryId: work.id, scheduledAt: now + 3_600_000 });
+    const workCompleted = await services.memo.create({ title: '工作已完成', categoryId: work.id });
+    await services.memo.complete(workCompleted.id);
+    const workDeleted = await services.memo.create({ title: '工作已删除', categoryId: work.id });
+    await services.memo.remove(workDeleted.id);
+    const lifeOverdue = await services.memo.create({ title: '生活过期', categoryId: life.id, scheduledAt: now - 120_000 });
+
+    expect(await services.memo.getStats(now)).toMatchObject({ allPending: 3, upcomingReminders: 1, overdue: 2, completed: 1, deleted: 1 });
+    expect(await services.memo.getStats(now, work.id)).toMatchObject({ allPending: 2, upcomingReminders: 1, overdue: 1, completed: 1, deleted: 1 });
+    expect(await services.memo.getStats(now, life.id)).toMatchObject({ allPending: 1, upcomingReminders: 0, overdue: 1, completed: 0, deleted: 0 });
+
+    setActivePinia(createPinia());
+    const store = useMemoStore();
+    await store.initialize();
+    await store.setFilter(work.id);
+    expect(store.stats).toMatchObject({ allPending: 2, upcomingReminders: 1, overdue: 1, completed: 1, deleted: 1 });
+    await store.setSmartFilter('overdue');
+    expect(store.memos.map((item) => item.id)).toEqual([workOverdue.id]);
+    expect(await store.clearMemosInView('overdue')).toBe(1);
+    expect((await services.memo.findById(workOverdue.id))?.deletedAt).not.toBeNull();
+    expect((await services.memo.findById(lifeOverdue.id))?.deletedAt).toBeNull();
+    expect(store.stats).toMatchObject({ overdue: 0, deleted: 2 });
+
+    await store.setFilter(life.id);
+    expect(store.stats).toMatchObject({ allPending: 1, overdue: 1, deleted: 0 });
+    expect((await services.memo.findById(workUpcoming.id))?.deletedAt).toBeNull();
+  });
 });

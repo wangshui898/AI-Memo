@@ -32,7 +32,7 @@ const permission = ref({ notification: true, exactAlarm: true, fullScreenIntent:
 
 const requiredPermissions = computed(() => {
   const missing: Array<{ key: PermissionKey; title: string; desc: string }> = [];
-  if (!permission.value.notification) missing.push({ key: 'notification', title: '通知权限未开启', desc: '没有通知权限，到点也无法显示提醒' });
+  if (!permission.value.notification) missing.push({ key: 'notification', title: '通知权限未开启', desc: '无法显示通知和全屏提醒；建议开启，闹铃仍会由原生提醒服务尝试播放' });
   if (!permission.value.exactAlarm) missing.push({ key: 'exactAlarm', title: '精确闹钟权限未开启', desc: '开启后系统才能尽量准时触发提醒' });
   if (!permission.value.fullScreenIntent) missing.push({ key: 'fullScreenIntent', title: '全屏闹钟权限未开启', desc: '允许锁屏和后台时显示响铃页面' });
   return missing;

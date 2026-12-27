@@ -1,12 +1,12 @@
 # 项目状态
 
 > 更新日期：2026-12-26
-> 当前里程碑：功能、视觉优化、框架/工具链升级、单助手闭环、APP 内置标准时间输出与日常推断提示协议、提前/延后/相对当前时间提醒、显式提前提醒 APP 原话兜底、备注通道彻底移除、AI 自然语言修改与 `revert_previous` 意图值还原、闹钟真实触发历史与全局配置、默认思维清单图标、分类 Emoji 收藏、倒计时分级、云端语音按需提示、AI 单行零阴影、详情分类与默认全部、备忘录一键清空与回收站批量永久删除、AI 历史/闹钟已提醒/便签已完成记录清理已完成，等待本次提交推送后的 GitHub Actions 结果与用户真机/真实账号验收
+> 当前里程碑：功能、视觉优化、框架/工具链升级、单助手闭环、APP 内置标准时间输出与日常推断提示协议、提前/延后/相对当前时间提醒、显式提前提醒 APP 原话兜底、备注通道彻底移除、AI 自然语言修改与 `revert_previous` 意图值还原、系统闹钟调度与原生铃声服务、默认思维清单图标、分类 Emoji 收藏、倒计时分级、云端语音按需提示、便签独立详情、0.6秒拖动/四点即时拖动/2秒复制、输入时隐藏底栏、统一按压反馈、分类联动横向统计等已完成，等待本次提交推送后的 GitHub Actions 结果与用户真机/真实账号验收
 > 阶段进度：代码开发完成；云端构建、真机能力和真实账号联调由用户验收
 
 ## 当前结论
 
-应用功能开发已完成：备忘录、便签、AI 引擎与对话、智能分类与撤销、原生提醒、云端语音输入、加密备份、WebDAV、统计、权限检查、外观导航和提示词管理都已实现。2026-12-26 完成参考 NaviX 的玻璃视觉与细节优化、应用框架/Android 工程/GitHub Actions 整体升级，并将 AI 重构为单一“备忘录智能体”：模型理解文本并返回结构化参数，APP负责追问、校验、执行、回读。自然语言提醒支持提前、延后和相对当前时间：10:30事项提前20分钟在10:10响；10:00事项结束后50分钟在10:50响；“一会去打球，50分钟后提醒”按当前时间+50设置计划与提醒。针对真机模型漏填提前量、把“提前20分钟提醒我”塞进旧备注的问题，协议与界面已彻底移除备注通道；APP 会对明确带提醒语义的提前时长按用户原话复核并纠正结构字段，手动自然语言整理同样携带偏移保存。策略持久化到 memo 两列并在重启恢复/卡片开关/手动编辑/撤回时复用。AI可修改已有备忘录并保存前态快照，模型用 `revert_previous:boolean` 分析撤回意图，APP按该值自动恢复。备忘录“已过期/已完成”支持一键清空到回收站并取消提醒，“已删除”支持批量选择后永久删除；清空按整个视图生效，不受搜索或分类筛选影响。AI历史支持单条删除与清空，只清理会话、消息及关联操作账本；闹钟“已提醒”支持单条删除与清空，只清触发历史；“已完成”便签保留原单条删除图标并增加清空，只针已完成便签软删除。默认思维清单图标、自定义Emoji收藏、倒计时分级、云端语音与其它既有能力保持。APK由GitHub Actions产出并由用户手动验收。
+应用功能开发已完成：备忘录、便签、AI 引擎与对话、智能分类与撤销、原生提醒、云端语音输入、加密备份、WebDAV、统计、权限检查、外观导航和提示词管理都已实现。2026-12-26 完成参考 NaviX 的玻璃视觉与细节优化、应用框架/Android 工程/GitHub Actions 整体升级，并将 AI 重构为单一“备忘录智能体”：模型理解文本并返回结构化参数，APP负责追问、校验、执行、回读。自然语言提醒支持提前、延后和相对当前时间：10:30事项提前20分钟在10:10响；10:00事项结束后50分钟在10:50响；“一会去打球，50分钟后提醒”按当前时间+50设置计划与提醒。针对真机模型漏填提前量、把“提前20分钟提醒我”塞进旧备注的问题，协议与界面已彻底移除备注通道；APP 会对明确带提醒语义的提前时长按用户原话复核并纠正结构字段，手动自然语言整理同样携带偏移保存。本轮又重做新增/编辑页毛玻璃分区、便签独立详情、输入时隐藏底栏、全局长按0.6秒动态换位/四点手柄立即拖动/便签静止2秒复制、统一按压反馈、分类联动横向统计；原生闹钟改用系统 `setAlarmClock` 与直接播放系统闹钟铃声/震动的前台服务。备忘录“已过期/已完成”支持按当前分类一键清空到回收站并取消提醒，“已删除”支持批量选择后永久删除。AI历史、闹钟已提醒、便签已完成记录清理与其它既有能力保持。APK由GitHub Actions产出并由用户手动验收。
 
 ## 已完成范围
 
@@ -15,30 +15,31 @@
 | 应用框架 | Vue 3.5.48、Vue Router 5.7.7、Pinia 4.1.1、Vite 8.4.6、TypeScript 6.0.3、Vitest 5.1.2、Capacitor 9.2.1；SQLite 版本化迁移 v1-v12；原生与浏览器驱动 |
 | 云端构建 | Node.js 24 LTS、npm 12.2.3、Temurin JDK 25、Gradle 9.8.2、AGP 9.4.1、Android SDK 37 / Build Tools 37.0.0；Actions 均升级到 Node 24 兼容稳定版 |
 | 备忘录与分类 | 统计筛选、即将提醒、已过期、回收站、搜索、CRUD、置顶、排序与分类管理；分类 Emoji 弹窗关闭旁新增“＋”，展开输入条收藏单个 emoji（支持变体/国旗/肤色/ZWJ），存 `app_settings.category.custom_icons.v1`，新增项置顶、每项右上角删除角标，去重/最多36个，删除只移出收藏；系统预设72个仍保留。详情分类下拉/返回列表、主页默认全部、卡片闹钟和长按排序保持 |
-| 备忘录批量清理 | “已过期/已完成”标题右侧“一键清空”经带数量确认后，把整个视图全部软删除到回收站并取消原生提醒，不受搜索/分类筛选影响，已完成项恢复后仍回已完成；“已删除”提供“批量处理→全选/逐条勾选→删除（N）→确认”，批量态卡片只响应选择并隐藏其它操作、禁用拖拽，永久删除仅允许 `deleted_at IS NOT NULL` 记录并级联清理提醒 | `MemoHomeView.vue`、`MemoCard.vue`、`memo.ts`、`memoService.ts`、`contracts.ts`、`tests/memoCompletion.spec.ts` | 类型检查、103 个自动化用例与 Web 构建通过；按钮布局、选择点击与真机触控由用户复验，永久删除保留 `reminder_fires` 历史 |
-| 历史记录清理 | AI 历史每条会话后新增删除图标，右下角“清空记录”；单条事务删除会话关联操作账本+会话、消息级联，清空清全部会话及关联账本，独立操作和业务数据保留，流式回复时禁用。闹钟“已提醒”每条后新增删除图标、右下角“清空记录”，只删 `reminder_fires`，不影响备忘录或后续提醒。已完成便签已有单条删除图标故不重复添加，只在右下角加“清空记录”，仅软删除全部已完成，普通便签保留。三处统一确认与共享按钮 | `AssistantView.vue`、`AlarmView.vue`、`NotesView.vue`、`HistoryDeleteButton.vue`、`HistoryClearButton.vue`、`conversationService.ts`、`reminderService.ts`、`quickNoteService.ts`、`tests/historyCleanup.spec.ts` | 类型检查、103 个用例与 Web 构建通过；服务层数据隔离及重复删除验证通过，按钮位置、触控与空状态由用户真机复验 |
-| 便签 | 新建、详情、编辑、软删除、置顶、完成/重启、拖拽排序；纯内容 AI 记忆自动进入便签。搜索栏前“完成”打开同背景色系毛玻璃完成面板，右下角为统一悬浮加号；普通卡片显示文字置顶、文字完成与删除图标，已完成面板卡片显示绿色“重启”与删除，支持点击外部/关闭/返回/重启退出 |
+| 备忘录批量清理 | “已过期/已完成”标题右侧“一键清空”经带数量确认后，把当前分类视图全部软删除到回收站并取消原生提醒，不跟随搜索词，已完成项恢复后仍回已完成；“已删除”提供“批量处理→全选/逐条勾选→删除（N）→确认”，批量态卡片只响应选择并隐藏其它操作、禁用拖拽，永久删除仅允许 `deleted_at IS NOT NULL` 记录并级联清理提醒 | `MemoHomeView.vue`、`MemoCard.vue`、`memo.ts`、`memoService.ts`、`contracts.ts`、`tests/memoCompletion.spec.ts` | 类型检查、107 个自动化用例与 Web 构建通过；分类scope与真机触控由用户复验，永久删除保留 `reminder_fires` 历史 |
+| 历史记录清理 | AI 历史每条会话后新增删除图标，右下角“清空记录”；单条事务删除会话关联操作账本+会话、消息级联，清空清全部会话及关联账本，独立操作和业务数据保留，流式回复时禁用。闹钟“已提醒”每条后新增删除图标、右下角“清空记录”，只删 `reminder_fires`，不影响备忘录或后续提醒。已完成便签已有单条删除图标故不重复添加，只在右下角加“清空记录”，仅软删除全部已完成，普通便签保留 | `AssistantView.vue`、`AlarmView.vue`、`NotesView.vue`、`HistoryDeleteButton.vue`、`HistoryClearButton.vue`、`conversationService.ts`、`reminderService.ts`、`quickNoteService.ts`、`tests/historyCleanup.spec.ts` | 类型检查、107 个用例与 Web 构建通过；既有隔离验证保持 |
+| 便签与详情 | 列表与已完成浮层点击均进入 `/notes/:id` 详情页，支持查看正文/元信息、编辑、完成/重启、删除、返回。便签主体按住0.6秒后移动拖动、静止2秒复制正文并toast反馈；四点手柄按下立即拖动；`navigator.clipboard` 失败回退 `execCommand('copy')`。搜索完成浮层/清除记录保持 | `NotesView.vue`、`NoteDetailView.vue`、`useLongPressReorder.ts`、`clipboard.ts`、`router/index.ts` | 类型检查、107用例、Web构建通过；真实触屏0.6/2秒识别、拖动手感、系统剪贴板与详情布局由用户复验 |
 | 备忘录智能体 | 单一入口/无路由/单次非流式/JSON协议校验，支持新增、语义删除、查询、修改、时间与口语归一化。协议与解析移除备注字段；三类提醒偏移 `remind_before_minutes`、`remind_after_minutes`、`remind_in_minutes` 均输出整数分钟。对明确带提醒语义的“提前/提早/早 N 分钟”从句，APP 用原话中文时长兜底纠正模型漏填/误填并清理泄漏至 title/content 的短语；无提醒语义的“提前出发”不误判。修改、完成重启、提醒开关、多候选、逐字段回读、失败回滚和 `revert_previous` 意图还原保持，快照同时保存/恢复提醒策略与原触发时间。仍不支持批量修改/重复规则/清空全部 |
-| 备注收口与提前提醒兜底 | `AssistantPlan`/固定 JSON/`clear_fields`/`MemoVoiceDraft`/手动表单/详情页均无备注读写；模型旧 `remarks` 输入被忽略，新 AI 备忘录不写备注；底层 `memo.remarks` 仅兼容旧库与撤回快照。新增 `applyExplicitAdvanceReminder`，支持中文/阿拉伯数字、半/一刻/一个半、小时/分钟/天等组合；纠正 before 并清掉冲突 after/in，ChatService 创建/更新及手动自然语言共用。手动自然语言草稿携带偏移保存并按触发时间注册 | `assistantProtocol.ts`、`reminderOffset.ts`、`chatService.ts`、`assistantOperationService.ts`、`memoVoiceService.ts`、`MemoEditorView.vue`、`MemoDetailView.vue`、`tests/reminderOffset.spec.ts`、`tests/assistantUpdate.spec.ts`、`tests/voice.spec.ts` | 类型检查、103用例、Web构建通过；截图场景创建回复含提前20分钟与10:10，更新纠正误填延后，语音回填20分钟且prompt不含remarks；真实模型与真机展示由用户确认 |
+| 备注收口与提前提醒兜底 | `AssistantPlan`/固定 JSON/`clear_fields`/`MemoVoiceDraft`/手动表单/详情页均无备注读写；模型旧 `remarks` 输入被忽略，新 AI 备忘录不写备注；底层 `memo.remarks` 仅兼容旧库与撤回快照。新增 `applyExplicitAdvanceReminder`，支持中文/阿拉伯数字、半/一刻/一个半、小时/分钟/天等组合；纠正 before 并清掉冲突 after/in，ChatService 创建/更新及手动自然语言共用。手动自然语言草稿携带偏移保存并按触发时间注册 | `assistantProtocol.ts`、`reminderOffset.ts`、`chatService.ts`、`assistantOperationService.ts`、`memoVoiceService.ts`、`MemoEditorView.vue`、`MemoDetailView.vue`、`tests/reminderOffset.spec.ts`、`tests/assistantUpdate.spec.ts`、`tests/voice.spec.ts` | 类型检查、107用例、Web构建通过；截图场景、同类更新/语音回归保持 |
 | AI 配置 | 设置入口与页内标题统一为“模型配置”，分为“对话模型（必配）”与“语音识别模型（语音输入必配）”两个页签；`ai_models.purpose` 区分用途且默认互不覆盖。对话模型保留品牌 SVG/在线目录/测试/启停/默认；语音模型预置 OpenAI、硅基流动、智谱 GLM-ASR、Z.ai GLM-ASR、Groq 与自定义 Whisper 兼容接口，提供单次最长 30/60/120 秒与中文/英文/自动识别。AI 助手只列启用对话模型，选择后更新具体 `model_name` 并绑定唯一智能体；“智能体设置”不显示语音模型 |
 | 远程提示词 | “智能体设置”提供远程拉取开关、GitHub Raw/HTTPS 地址、可选代理前缀、立即拉取；冷启动/回前台静默更新并记录成功版本、文件时间、拉取时间及失败原因。固定协议优先，兜底依次为最近成功远程版本、本地自定义、内置默认；仓库提供可直接编辑的 `prompts/memo-agent.json` |
 | 智能分类与撤销 | 三路评分、持久化倒计时确认、操作日志与窗口内回滚 |
-| 原生扩展 | 精确闹钟/通知/Android14+全屏权限、AlarmManager、`USAGE_ALARM` 声音流、原生全屏 `ReminderAlarmActivity`、真实回传/连续三次与全局设置；`reminderTriggerAt` 统一按计划时间与提前/延后分钟数计算真实触发时间，创建/修改/卡片喇叭/手动编辑/恢复/失败补偿共用；迁移 v12 给 memo 增加两列偏移，重启恢复保持策略。主列表有效闹钟与 `reminder_fires`、AudioRecorderPlugin、状态栏/动态图标/安全存储保持 |
+| 原生闹钟 | `setAlarmClock(AlarmClockInfo)` 系统闹钟调度；`ReminderNotifications` 共享全屏通知；`ReminderRingService` mediaPlayback 前台服务直接用 `USAGE_ALARM` 播放系统默认闹钟铃声并震动15秒，连续三次间隔重现；通知权限不再阻止落库，精确闹钟仍为硬条件；全屏 Activity 关闭/取消同步停铃声。其它原生插件保持 | `NativeReminderPlugin.java`、`ReminderReceiver.java`、`ReminderRescheduler.java`、`ReminderRingService.java`、`ReminderNotifications.java`、`ReminderChannels.java`、`ReminderAlarmActivity.java`、`AndroidManifest.xml` | Java 改动已静态审查，仅由 GitHub Actions 编译与用户真机验证；当前环境未跑本地 Gradle，响铃/锁屏/权限/FGS 仍需真机确认 |
 | 备份与同步 | JSON 备份、SHA-256 校验、PBKDF2+AES-256-GCM 加密、WebDAV 基础同步与冲突比较 |
 | AI 助手单行输入与云端语音门控 | 输入条固定一行：`.composer-voice` 语音图标 → 单行 `<input type=text>` → “发送/停止”，无模式切换、无整块录音条、无多行高度。可直接键盘打字并发送；`SpeechInputService` 未配置/无 Key/停用时 `beginVoice` 仅显示约 4.5 秒的浮层 toast（开始输入提前收起），不点击不提示、不调用 `AudioRecorderPlugin`。配置完整时点击语音图标录音/识别，文字仍先写 SQLite 再交智能体。`wechat-composer`、`composer-voice`、`composer-input`、`send-button` 的 `box-shadow` 全部为 none，输入原生外观/焦点 outline 均清除，仅外层圆角边框聚焦换色 |
 | 备忘录新增与编辑 | 移除 `SwipeToSave` 与新增页语音气泡，保留原页面标题/返回与表单结构；底部固定“取消 / 保存”，保存可直接点击。内容框 `rows=3` 且不可拖高，表单与详情均不再读取/提交/显示备注，旧库历史值仅留底层。收紧间距让主要信息尽量一屏显示。自然语言回填同时保存提前/延后偏移。标题右侧方形双气泡按钮标注“识别自然语言”，点击弹出底部单行输入条与 AI 星芒识别按钮，只收键盘文字不录音；z41 透明关闭层覆盖其余页面并吃掉第一次点击，点击外部/取消/再次点识别只关闭并清空未提交文字，重新打开为空。识别提交后才回填并滚动到保存，保存后写摘要历史 |
 | APP 图标 | 三张图已生成各密度资源；默认改为 `brain`“思维清单”，Manifest 的 brain 启动别名/Application 图标启用，JS 默认/回退、原生 setIcon fallback 与旧别名迁移一致。`iconBridge.syncNative` 启动同步原生：无历史选择的旧用户迁移思维清单，明确选择过蓝色/霓虹的保留。选择页顺序仍为思维清单、蓝色备忘、霓虹日程，当前项勾选/设置缩略图同步显示脑图标 |
-| 体验优化 | NaviX 风格毛玻璃与深色主题；底部导航不透明；搜索38px、AI迷你模型菜单、分类 Emoji 弹窗保持；AI 助手外层/输入/语音/发送全零阴影单行高度。备忘录倒计时以 `memoTimeUrgency` 每秒响应：>2h普通、≤2h 2秒呼吸、≤1h 1秒呼吸、≤30m深红常亮、到点当分钟常亮、满60秒过期 |
+| 体验与统计 | 新增/编辑页为毛玻璃分区卡；全局按钮/设置/卡片 `.965` 按压缩放与亮度反馈；文字输入时底栏滑出隐藏；统计为6张横向可滑紧凑卡，首张“全部”黑底选中，所有统计及分类内清空随当前分类scope联动；保留NaviX风格、倒计时、AI零阴影等 |
 
 ## 验证状态
 
-- 使用现有 Node 24.24.0 与临时 npm 12.2.3 验证：`vue-tsc` 类型检查通过，Vitest 5 的 18 个测试文件共 103 个用例通过，Vite 8.4.6 生产构建通过，Capacitor 9.2.1 `cap sync android` 成功。
+- 使用现有 Node 24.24.0 与临时 npm 12.2.3 验证：`vue-tsc` 类型检查通过，Vitest 5 的 19 个测试文件共 107 个用例通过，Vite 8.4.6 生产构建通过，Capacitor 9.2.1 `cap sync android` 成功。
+- 本轮新增验证：分类统计 scope/分类内清空集成用例与3个不同高度卡片动态让位纯函数用例通过；表单毛玻璃、便签详情、键盘隐藏、按压反馈、0.6秒拖动/2秒复制/四点即时拖动的真实手势由用户真机确认。Android 新增闹钟 Java 服务仅通过代码审查，未在本地编译，必须等 GitHub Actions 结果和真机响铃测试。
 - 提前提醒/备注验证覆盖：`reminderOffset.spec.ts` 3 个用例验证阿拉伯/中文数字与时长组合、提醒语义门槛、纠正空/错字段并清除 title/content 泄漏；ChatService 模拟截图模型漏填并把提前句放入 `remarks`，创建回复含提前20分钟/10:10且库内 before=20、正文/备注空、提醒注册10:10；更新可纠正误填延后；语音整理在模型漏填时回填20且 system prompt 不含 remarks；协议清空指令不再处理备注。真实模型后续遵循与详情/响铃真机展示由用户复验。
 - 批量清理集成测试覆盖：过期视图在搜索只命中一条时仍清空全部过期事项、软删除进入回收站、对应提醒改为 cancelled、统计同步且恢复已完成项保持完成态；回收站永久删除只清理目标记录并级联移除 reminder，普通备忘录的数据与已开启闹钟不受影响，未知 ID 被跳过。按钮布局、批量勾选与确认交互由用户真机复验。
 - 历史记录清理集成测试覆盖：AI 单条删除会话后消息与关联操作账本消失、独立操作保留，清空只移除剩余会话及关联账本，已创建备忘录仍正常；闹钟历史单条/全部删除不改变 `scheduled` 提醒或 active 备忘录，重复删返回 false/0；清空已完成仅软删除归档便签，普通便签保留。页面按钮位置、触控和空状态由用户真机复验。
 - 新增远程提示词测试覆盖代理拼接、JSON/Markdown、版本/时间记录、失败静默兜底、损坏文件不覆盖缓存，以及聊天实际使用远程个性提示词且固定 APP 协议仍保留；未连接真实 GitHub 公开地址或国内代理做真机网络联调。
 - 新增快捷完成 store 集成测试覆盖待办列表移除、原生提醒取消路径、completed 统计增加、已完成视图归类和重新打开后的双向迁移；真实触屏命中区域与勾选样式由用户真机确认。
-- 新增闹钟配置测试覆盖默认关闭不自动注册 AI 定时闹钟、卡片喇叭开启/关闭与主列表显隐、连续三次/仅震动/3 分钟间隔参数传入原生桥；Java 三次 AlarmManager 调度、通知渠道声音震动与真机权限待 Runner/真机验证。
+- 新增闹钟配置测试覆盖默认关闭、卡片喇叭与主列表显隐、连续三次/仅震动/3分钟间隔参数；本轮 Java 改用 setAlarmClock 与 ReminderRingService 直接系统铃声/震动，仍需 Runner 编译与真机验证。
 - 新增模型配置测试覆盖 27 个图标 ID、品牌映射、不可用提示；刷新具体模型目录后选择 `model-pro`，数据库模型名、智能体绑定、ChatService 返回值与 HTTP 请求 `model` 字段一致。
 - 新增模型用途/云端语音测试覆盖：v11 迁移令旧模型默认 `chat`；对话/语音各自默认互不覆盖（首条显式 false 仍自动默认）；AI 助手只把 `chat` 放进模型下拉；未配语音模型/缺 Key 的可操作原因；OpenAI multipart 的 `file/model/language/response_format`、Bearer、WAV 字节与 `/audio/transcriptions` 地址；智谱预置的 30 秒实际上限与不支持的字段省略；HTTP 401/空转写/空录音错误且不泄露 Key；音频请求不写入会话。
 - 新增助手持久化测试覆盖：模型 HTTP 请求发出前 SQLite 已有用户文字；成功后界面/SQLite 各为一条用户消息与一条助手回复；模型网络失败后界面与 SQLite 仍保留用户原话且无空助手占位、不误写业务数据。原有语音整理测试保留，覆盖文字进入单一智能体协议及表单回填。
@@ -53,7 +54,7 @@
 - 闹钟测试覆盖原生通知 ID 写回、权限失败重试、旧定时备忘录补建、主列表排除删除/触发状态、恢复后重新显示、一次性真实触发写历史、重复提醒保留历史并推进下一次，以及迁移 v10 表结构；真实系统授权、通知响铃回传与各厂商 `/models` 在线返回由真机/真实账号确认。
 - 真机反馈的状态栏遮挡、备忘录/便签触摸滚动和 AI 助手切回定位问题已按根因修复并通过前端检查；当前环境无 Android 真机，最终手势与安全区显示由用户复验。
 - 真机点击导航/卡片出现系统方形高亮的问题已通过全局透明 `-webkit-tap-highlight-color` 与点击焦点 outline 清理修复；自定义 `:active` 缩放、选中态和 `:focus-visible` 键盘焦点不变，最终触屏反馈由用户真机复验。
-- 长按排序改为 pointerdown 立即捕获、window 级 move/up/cancel、按下时固定卡片中心坐标；拖动仅轻微上浮不缩小，落点卡片高亮。分类下拉与拖动需真机确认触屏手势、菜单定位和滚动冲突。
+- 最新手势模型：卡片主体 0.6 秒进入拖动准备后移动即拖、四点手柄按下立即拖，其他卡片按重排预览实时让位；便签静止到2秒复制正文。原有拖动仅轻微上浮不缩小；真实触屏时间门槛、滚动冲突、复制与动态换位手感由用户确认。
 - 顶部状态栏改为原生 WindowInsets 预留并设置主题色/图标外观；需要真机确认大列表顶部不会进入系统栏、浅色图标为黑色且无原生/CSS 双重留白。
 - TypeScript 固定在 6.0.3：当前 `vue-tsc@3.4.4` 实测不能加载 TypeScript 7.1.2；这是保证 Vue 类型检查可运行的稳定兼容选择。
 - 当前环境未安装本地 JDK/Android SDK，未在本地执行 Gradle Release 构建；Capacitor Doctor 对“启动 Activity 写在 activity-alias”的动态图标结构存在误报，以实际 Gradle 构建为准。

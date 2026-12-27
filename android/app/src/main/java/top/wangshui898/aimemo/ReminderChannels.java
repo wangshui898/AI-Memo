@@ -3,43 +3,20 @@ package top.wangshui898.aimemo;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.Context;
-import android.media.AudioAttributes;
-import android.provider.Settings;
 
 final class ReminderChannels {
     private ReminderChannels() {}
 
     static String ensure(Context context, boolean sound, boolean vibrate) {
-        String id;
-        String name;
-        if (sound && vibrate) {
-            id = "ai_memo_reminder_sound_vibrate_v3";
-            name = "备忘录提醒（响铃并震动）";
-        } else if (sound) {
-            id = "ai_memo_reminder_sound_v3";
-            name = "备忘录提醒（仅响铃）";
-        } else if (vibrate) {
-            id = "ai_memo_reminder_vibrate_v3";
-            name = "备忘录提醒（仅震动）";
-        } else {
-            id = "ai_memo_reminder_silent_v3";
-            name = "备忘录提醒（静音）";
-        }
+        // v4 渠道只负责高优先级视觉/全屏通知；实际闹铃与震动由 ReminderRingService 直接控制。
+        String id = "ai_memo_alarm_visual_v4";
         NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager != null) {
-            NotificationChannel channel = new NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH);
-            channel.setDescription("AI 备忘录的原生定时提醒");
-            if (sound) {
-                AudioAttributes audio = new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build();
-                channel.setSound(Settings.System.DEFAULT_NOTIFICATION_URI, audio);
-            } else {
-                channel.setSound(null, null);
-            }
-            channel.enableVibration(vibrate);
-            if (vibrate) channel.setVibrationPattern(new long[] { 0, 500, 250, 500 });
+            NotificationChannel channel = new NotificationChannel(id, "备忘录闹钟", NotificationManager.IMPORTANCE_HIGH);
+            channel.setDescription("AI 备忘录的原生闹钟与全屏提醒");
+            // 不使用通知渠道声音/震动，避免与原生铃声服务重复播放或被旧渠道设置静音。
+            channel.setSound(null, null);
+            channel.enableVibration(false);
             channel.setShowBadge(true);
             manager.createNotificationChannel(channel);
         }

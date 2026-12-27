@@ -251,4 +251,31 @@ select option { background: var(--color-bg); color: var(--color-ink); }
   color: var(--danger-ink) !important;
 }
 
+/* One restrained press language for every tappable card, setting row and action. */
+button:not(:disabled), a.button, a.glass-button, a.fab, .nav-item, .category-pill, .stat-card,
+.setting-row, .history-open, .completed-row, .memo-card:not(.dragging):not(.drag-ready), .note-row:not(.dragging):not(.drag-ready) {
+  transition: transform .14s cubic-bezier(.2, .8, .2, 1), filter .14s ease;
+}
+button:not(:disabled):active,
+a.button:active,
+a.glass-button:active,
+a.fab:active,
+.nav-item:active,
+.category-pill:active,
+.stat-card:active,
+.setting-row:active,
+.history-open:active,
+.completed-row:active,
+.memo-card:not(.dragging):not(.drag-ready):active,
+.note-row:not(.dragging):not(.drag-ready):active,
+[role="button"]:not(.dragging):not(.drag-ready):active {
+  filter: brightness(.97);
+  transform: scale(.965) !important;
+}
+.reorder-handle:active { filter: brightness(.94); transform: scale(.92) !important; }
+@media (prefers-reduced-motion: reduce) {
+  button:not(:disabled), a.button, a.glass-button, a.fab, .nav-item, .category-pill, .stat-card,
+  .setting-row, .history-open, .completed-row, .memo-card, .note-row { transition-duration: .01ms !important; }
+}
+
 ::-webkit-scrollbar { width: 0; height: 0; }

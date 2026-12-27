@@ -3,9 +3,11 @@ import { computed } from 'vue';
 import { navEntries } from '@/router';
 import { usePreferencesStore } from '@/stores/preferences';
 import { useMemoStore } from '@/stores/memo';
+import { useKeyboardVisibility } from '@/composables/useKeyboardVisibility';
 
 const preferences = usePreferencesStore();
 const memoStore = useMemoStore();
+const { keyboardVisible } = useKeyboardVisibility();
 
 function onNavigate(path: string) {
   if (path === '/memo') {
@@ -28,7 +30,7 @@ const icons: Record<string, string[]> = {
 </script>
 
 <template>
-  <nav class="bottom-nav" aria-label="主导航">
+  <nav class="bottom-nav" :class="{ 'keyboard-hidden': keyboardVisible }" :aria-hidden="keyboardVisible || undefined" aria-label="主导航">
     <RouterLink
       v-for="item in items"
       :key="item.path"
@@ -64,7 +66,9 @@ const icons: Record<string, string[]> = {
   box-shadow: var(--glass-shadow-float);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  transition: transform .22s cubic-bezier(.2, .8, .2, 1), opacity .18s ease;
 }
+.bottom-nav.keyboard-hidden { opacity: 0; pointer-events: none; transform: translateY(calc(100% + var(--safe-bottom) + 18px)) scale(.96); }
 [data-theme="dark"] .bottom-nav { background: linear-gradient(145deg, #0f172a 0%, #151c32 52%, #112124 100%); }
 .nav-item {
   display: flex;

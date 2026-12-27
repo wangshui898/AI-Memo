@@ -229,52 +229,59 @@ onMounted(async () => {
     </div>
     <div v-if="loading" class="card">正在加载…</div>
 
-    <form v-else class="form-card" @submit.prevent="save">
-      <label class="field">
-        <span class="field-label">标题 <em>*</em></span>
-        <input v-model="form.title" type="text" maxlength="120" placeholder="例如：下午三点去超市买东西" autofocus />
-      </label>
-
-      <label class="field">
-        <span class="field-label">内容</span>
-        <textarea v-model="form.content" rows="3" placeholder="补充简短说明（可选）"></textarea>
-      </label>
-
-      <div class="field-row">
-        <label class="field">
-          <span class="field-label">分类</span>
-          <select v-model="form.categoryId">
-            <option value="">未分类</option>
-            <option v-for="category in categoryOptions" :key="category.id" :value="category.id">
-              {{ category.icon }} {{ category.name }}{{ category.enabled ? '' : '（已停用）' }}
-            </option>
-          </select>
+    <form v-else class="editor-form" @submit.prevent="save">
+      <section class="editor-card glass-surface primary-fields">
+        <label class="field title-field">
+          <span class="field-label">标题 <em>*</em></span>
+          <input v-model="form.title" type="text" maxlength="120" placeholder="例如：下午三点去超市买东西" autofocus />
         </label>
-
         <label class="field">
-          <span class="field-label">优先级</span>
-          <select v-model="form.priority">
-            <option value="normal">普通</option>
-            <option value="important">重要</option>
-            <option value="urgent">紧急</option>
-          </select>
+          <span class="field-label">内容</span>
+          <textarea v-model="form.content" rows="3" placeholder="补充简短说明（可选）"></textarea>
         </label>
-      </div>
+      </section>
 
-      <label class="field">
-        <span class="field-label">计划执行时间</span>
-        <input v-model="form.scheduledAt" type="datetime-local" />
-      </label>
+      <section class="editor-card glass-surface option-card">
+        <label class="option-row">
+          <span class="option-label"><span class="option-icon">🏷️</span>分类</span>
+          <span class="select-shell">
+            <select v-model="form.categoryId">
+              <option value="">未分类</option>
+              <option v-for="category in categoryOptions" :key="category.id" :value="category.id">
+                {{ category.icon }} {{ category.name }}{{ category.enabled ? '' : '（已停用）' }}
+              </option>
+            </select>
+          </span>
+        </label>
+        <label class="option-row">
+          <span class="option-label"><span class="option-icon">⚑</span>优先级</span>
+          <span class="select-shell">
+            <select v-model="form.priority">
+              <option value="normal">普通</option>
+              <option value="important">重要</option>
+              <option value="urgent">紧急</option>
+            </select>
+          </span>
+        </label>
+      </section>
 
-      <div class="reminder-row">
-        <label class="check-line"><input v-model="form.reminderEnabled" type="checkbox" :disabled="!form.scheduledAt" /><span>开启原生提醒</span></label>
-        <select v-if="form.reminderEnabled" v-model="form.repeatRule" aria-label="重复规则">
-          <option value="none">不重复</option>
-          <option value="FREQ=DAILY">每天</option>
-          <option value="FREQ=WEEKLY">每周</option>
-          <option value="FREQ=MONTHLY">每月</option>
-        </select>
-      </div>
+      <section class="editor-card glass-surface schedule-card">
+        <label class="field">
+          <span class="field-label"><span class="option-icon">🕒</span>计划执行时间</span>
+          <input v-model="form.scheduledAt" type="datetime-local" />
+        </label>
+        <div class="reminder-row">
+          <label class="check-line"><input v-model="form.reminderEnabled" type="checkbox" :disabled="!form.scheduledAt" /><span>开启原生提醒</span></label>
+          <span v-if="form.reminderEnabled" class="select-shell compact-select">
+            <select v-model="form.repeatRule" aria-label="重复规则">
+              <option value="none">不重复</option>
+              <option value="FREQ=DAILY">每天</option>
+              <option value="FREQ=WEEKLY">每周</option>
+              <option value="FREQ=MONTHLY">每月</option>
+            </select>
+          </span>
+        </div>
+      </section>
 
       <div ref="saveActionsRef" class="form-actions">
         <button type="button" class="button button-secondary" :disabled="saving" @click="goBack">取消</button>
@@ -355,14 +362,49 @@ onMounted(async () => {
   line-height: 1.5;
 }
 
-.form-card {
+.editor-form {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 11px;
+}
+
+.editor-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
   padding: 14px;
-  border: 1px solid var(--color-line);
-  border-radius: 18px;
-  background: var(--color-surface);
+  border-radius: 22px;
+}
+
+.primary-fields { gap: 11px; }
+.option-card { gap: 0; padding-top: 3px; padding-bottom: 3px; }
+
+.option-row {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  cursor: pointer;
+}
+
+.option-row + .option-row { border-top: 1px solid var(--separator); }
+.option-label { display: inline-flex; align-items: center; gap: 6px; color: var(--color-ink); font-size: 12.5px; font-weight: 650; white-space: nowrap; }
+.option-icon { font-size: 13px; line-height: 1; opacity: .86; }
+.select-shell { position: relative; display: block; min-width: 0; }
+.select-shell::after { position: absolute; top: 50%; right: 11px; width: 6px; height: 6px; border-right: 1.6px solid var(--color-muted); border-bottom: 1.6px solid var(--color-muted); content: ""; pointer-events: none; transform: translateY(-68%) rotate(45deg); }
+.select-shell select { width: 100%; border: 1px solid var(--glass-border); border-radius: 14px; outline: 0; appearance: none; -webkit-appearance: none; background: var(--field-bg); padding: 10px 30px 10px 11px; color: var(--color-ink); font-size: 13px; line-height: 1.45; text-align: left; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2); }
+.compact-select { width: min(44%, 150px); }
+
+.schedule-card { gap: 10px; }
+.schedule-card .reminder-row {
+  padding-top: 9px;
+  border-top: 1px solid var(--separator);
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 .field {
@@ -373,6 +415,9 @@ onMounted(async () => {
 }
 
 .field-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--color-ink);
   font-size: 12px;
   font-weight: 600;
@@ -388,42 +433,31 @@ onMounted(async () => {
 .field textarea,
 .field select {
   width: 100%;
-  border: 1px solid var(--color-line);
-  border-radius: 10px;
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
   outline: 0;
-  background: #fff;
-  padding: 8px 10px;
+  padding: 10px 11px;
   color: var(--color-ink);
   font-size: 13px;
   line-height: 1.45;
-  box-shadow: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2);
 }
 
+.title-field input { font-size: 15px; font-weight: 600; }
+
 .field textarea {
-  min-height: 72px;
+  min-height: 68px;
   resize: none;
 }
 
-.field input:focus,
-.field textarea:focus,
-.field select:focus {
-  border-color: var(--color-brand);
-  box-shadow: 0 0 0 3px rgb(15 118 110 / 10%);
-}
+.field input:focus, .field textarea:focus, .field select:focus, .select-shell select:focus { border-color: rgba(79, 140, 255, .58); box-shadow: 0 0 0 3px rgba(79, 140, 255, .12); }
 
-.field-row {
-  display: grid;
-  grid-template-columns: 1fr 0.7fr;
-  gap: 10px;
-}
-
-.reminder-row {
+.schedule-card .reminder-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   min-height: 30px;
-  padding: 0;
 }
 
 .check-line {
@@ -436,12 +470,11 @@ onMounted(async () => {
 
 .check-line input { accent-color: var(--accent); }
 
-.reminder-row select {
-  max-width: 42%;
-  padding: 6px 9px;
+.schedule-card .reminder-row select {
+  padding: 7px 28px 7px 10px;
   border: 1px solid var(--glass-border);
-  border-radius: 10px;
-  background: var(--field-bg);
+  border-radius: 12px;
+  background: var(--control-bg);
   color: var(--color-ink);
   font-size: 12px;
 }
@@ -450,14 +483,18 @@ onMounted(async () => {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
-  padding-top: 1px;
+  padding-top: 2px;
 }
 
 .button {
+  min-width: 88px;
   border: 1px solid transparent;
-  border-radius: 10px;
-  padding: 9px 17px;
+  border-radius: 15px;
+  padding: 11px 18px;
+  font-size: 13px;
+  font-weight: 650;
   cursor: pointer;
+  box-shadow: var(--glass-shadow);
 }
 
 .button:disabled {
@@ -468,17 +505,20 @@ onMounted(async () => {
 .button-primary {
   background: var(--color-brand);
   color: #fff;
+  box-shadow: 0 8px 20px rgba(79, 110, 247, .26);
 }
 
 .button-secondary {
   border-color: var(--color-line);
-  background: #fff;
+  background: var(--glass-bg-strong);
   color: var(--color-ink);
 }
 
 @media (max-width: 420px) {
-  .form-card { padding: 12px; gap: 9px; }
+  .editor-form { gap: 9px; }
+  .editor-card { padding: 12px; gap: 9px; }
+  .option-card { padding-top: 2px; padding-bottom: 2px; gap: 0; }
   .editor-header .page-title { font-size: 20px; }
-  .field textarea { min-height: 68px; }
+  .field textarea { min-height: 62px; }
 }
 </style>

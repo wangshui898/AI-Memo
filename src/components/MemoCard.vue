@@ -70,6 +70,7 @@ const statusText = computed(() => {
     :aria-checked="props.selectable ? Boolean(props.selected) : undefined"
     :aria-label="props.selectable ? `${props.selected ? '取消选择' : '选择'}备忘录：${memo.title}` : undefined"
     @dragstart.prevent
+    @contextmenu.prevent
     @click.capture="onRootClick"
     @keydown="onRootKeydown"
   >
@@ -79,8 +80,8 @@ const statusText = computed(() => {
         <h3 class="memo-title">{{ memo.title }}</h3>
       </div>
       <div class="card-tools">
-        <span v-if="!props.selectable" class="reorder-handle" data-reorder-handle draggable="false" aria-hidden="true" title="长按拖动排序" @dragstart.prevent @contextmenu.prevent @click.prevent.stop>
-          <svg viewBox="0 0 24 24"><circle cx="9" cy="7" r="1.5" /><circle cx="15" cy="7" r="1.5" /><circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="12" r="1.5" /><circle cx="9" cy="17" r="1.5" /><circle cx="15" cy="17" r="1.5" /></svg>
+        <span v-if="!props.selectable" class="reorder-handle" data-reorder-handle draggable="false" aria-hidden="true" title="按住四点立即拖动" @dragstart.prevent @contextmenu.prevent @click.prevent.stop>
+          <svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="2" /><circle cx="15" cy="9" r="2" /><circle cx="9" cy="15" r="2" /><circle cx="15" cy="15" r="2" /></svg>
         </span>
         <button v-if="!props.selectable && memo.deletedAt" type="button" class="pin-button restore" aria-label="恢复备忘录" @click.prevent.stop="emit('restore', memo.id)">恢复</button>
         <button v-else-if="!props.selectable && memo.status === 'completed'" type="button" class="pin-button reopen" :disabled="props.completing" :aria-label="props.completing ? '正在重启备忘录' : '重启并重新打开备忘录'" @pointerdown.stop @click.prevent.stop="emit('toggle-complete', memo.id)">{{ props.completing ? '重启中…' : '重启' }}</button>
@@ -155,7 +156,8 @@ const statusText = computed(() => {
 </template>
 
 <style scoped>
-.memo-card { position: relative; display: block; padding: 15px 17px; color: inherit; text-decoration: none; border-radius: 22px; transition: box-shadow .25s ease, border-color .25s ease, transform .12s ease; touch-action: pan-y; user-select: none; -webkit-user-drag: none; }
+.memo-card { position: relative; display: block; padding: 15px 17px; color: inherit; text-decoration: none; border-radius: 22px; transition: box-shadow .22s ease, border-color .22s ease, transform .22s cubic-bezier(.2, .8, .2, 1); touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-user-drag: none; }
+.memo-card.drag-ready { border-color: rgba(79, 140, 255, .46) !important; box-shadow: 0 14px 34px rgba(79, 140, 255, .22); transform: translateY(-2px) scale(1.012); }
 .memo-card.category-open { z-index: 45; }
 .complete-button { position: absolute; right: 80px; bottom: 12px; display: inline-flex; align-items: center; justify-content: center; min-width: 42px; height: 27px; padding: 0 9px; border: 1px solid rgba(16, 155, 128, .32); border-radius: 999px; background: rgba(16, 155, 128, .1); color: #0f9b82; font-size: 11px; font-weight: 650; line-height: 1; cursor: pointer; white-space: nowrap; transition: transform .15s ease, background .15s ease, color .15s ease, opacity .15s ease; }
 .complete-button.completed { border-color: #169b7f; background: #169b7f; color: #fff; box-shadow: 0 4px 10px rgba(16, 155, 128, .24); }

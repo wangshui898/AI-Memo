@@ -66,7 +66,7 @@ export interface MemoService {
   setPinned(id: string, pinned: boolean, now?: number): Promise<Memo | null>;
   restore(id: string): Promise<Memo | null>;
   reorder(ids: string[], now?: number): Promise<void>;
-  getStats(referenceTime?: number): Promise<MemoStats>;
+  getStats(referenceTime?: number, categoryId?: string | null): Promise<MemoStats>;
 }
 
 export interface CreateCategoryInput {

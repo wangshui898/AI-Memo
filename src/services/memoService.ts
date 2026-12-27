@@ -363,29 +363,31 @@ export class DefaultMemoService implements MemoService {
     return this.findById(id);
   }
 
-  async getStats(referenceTime = Date.now()): Promise<MemoStats> {
+  async getStats(referenceTime = Date.now(), categoryId?: string | null): Promise<MemoStats> {
     const start = new Date(referenceTime);
     start.setHours(0, 0, 0, 0);
     const end = new Date(start);
     end.setDate(end.getDate() + 1);
     const upcomingEnd = referenceTime + 2 * 60 * 60 * 1000;
     const overdueCutoff = referenceTime - 60_000;
+    const scope = categoryId === undefined ? '' : categoryId === null ? ' AND category_id IS NULL' : ' AND category_id = ?';
+    const scopeParams = typeof categoryId === 'string' ? [categoryId] : [];
     const [allPending, todayPending, upcomingReminders, overdue, completed, deleted] = await Promise.all([
-      this.driver.query<{ count: number }>("SELECT COUNT(*) AS count FROM memo WHERE deleted_at IS NULL AND status = 'active'"),
+      this.driver.query<{ count: number }>(`SELECT COUNT(*) AS count FROM memo WHERE deleted_at IS NULL AND status = 'active'${scope}`, scopeParams),
       this.driver.query<{ count: number }>(
-        "SELECT COUNT(*) AS count FROM memo WHERE deleted_at IS NULL AND status = 'active' AND scheduled_at >= ? AND scheduled_at < ?",
-        [start.getTime(), end.getTime()],
+        `SELECT COUNT(*) AS count FROM memo WHERE deleted_at IS NULL AND status = 'active' AND scheduled_at >= ? AND scheduled_at < ?${scope}`,
+        [start.getTime(), end.getTime(), ...scopeParams],
       ),
       this.driver.query<{ count: number }>(
-        "SELECT COUNT(*) AS count FROM memo WHERE deleted_at IS NULL AND status = 'active' AND scheduled_at IS NOT NULL AND scheduled_at > ? AND scheduled_at <= ?",
-        [overdueCutoff, upcomingEnd],
+        `SELECT COUNT(*) AS count FROM memo WHERE deleted_at IS NULL AND status = 'active' AND scheduled_at IS NOT NULL AND scheduled_at > ? AND scheduled_at <= ?${scope}`,
+        [overdueCutoff, upcomingEnd, ...scopeParams],
       ),
       this.driver.query<{ count: number }>(
-        "SELECT COUNT(*) AS count FROM memo WHERE deleted_at IS NULL AND status = 'active' AND scheduled_at IS NOT NULL AND scheduled_at <= ?",
-        [overdueCutoff],
+        `SELECT COUNT(*) AS count FROM memo WHERE deleted_at IS NULL AND status = 'active' AND scheduled_at IS NOT NULL AND scheduled_at <= ?${scope}`,
+        [overdueCutoff, ...scopeParams],
       ),
-      this.driver.query<{ count: number }>("SELECT COUNT(*) AS count FROM memo WHERE deleted_at IS NULL AND status = 'completed'"),
-      this.driver.query<{ count: number }>('SELECT COUNT(*) AS count FROM memo WHERE deleted_at IS NOT NULL'),
+      this.driver.query<{ count: number }>(`SELECT COUNT(*) AS count FROM memo WHERE deleted_at IS NULL AND status = 'completed'${scope}`, scopeParams),
+      this.driver.query<{ count: number }>(`SELECT COUNT(*) AS count FROM memo WHERE deleted_at IS NOT NULL${scope}`, scopeParams),
     ]);
     return {
       allPending: Number(allPending[0]?.count ?? 0),

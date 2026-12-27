@@ -1,139 +1,276 @@
 import { onBeforeUnmount, onMounted, ref, type Ref } from 'vue';
 
+export interface ReorderBox {
+  index: number;
+  top: number;
+  height: number;
+  centerY: number;
+}
+
+export interface LongPressReorderOptions {
+  /** 卡片主体按住多久进入“可拖动”状态；四点手柄不受此延迟限制。 */
+  delay?: number;
+  /** 便签主体从按下开始按住多久复制；期间拖动或滚动会取消复制。 */
+  copyDelay?: number;
+  onLongPressCopy?: (index: number) => void;
+}
+
+/** 计算拖动预览时其他卡片应平移的距离，供纯函数测试和换位动画共用。 */
+export function reorderPreviewOffsets(boxes: ReorderBox[], from: number, to: number): Record<number, number> {
+  if (boxes.length < 2 || from === to || !boxes[from] || !boxes[to]) return {};
+  const sorted = [...boxes].sort((a, b) => a.index - b.index);
+  const gap = sorted.length > 1 ? Math.max(0, sorted[1]!.top - (sorted[0]!.top + sorted[0]!.height)) : 0;
+  const order = sorted.map((box) => box.index);
+  order.splice(order.indexOf(from), 1);
+  order.splice(Math.max(0, Math.min(to, order.length)), 0, from);
+  const byIndex = new Map(sorted.map((box) => [box.index, box]));
+  let cursor = sorted[0]!.top;
+  const targetTop = new Map<number, number>();
+  for (const index of order) {
+    targetTop.set(index, cursor);
+    cursor += (byIndex.get(index)?.height ?? 0) + gap;
+  }
+  const offsets: Record<number, number> = {};
+  for (const box of sorted) {
+    if (box.index === from) continue;
+    const target = targetTop.get(box.index);
+    if (target === undefined) continue;
+    const delta = Math.round(target - box.top);
+    if (Math.abs(delta) >= 1) offsets[box.index] = delta;
+  }
+  return offsets;
+}
+
 export function useLongPressReorder(
   containerRef: Ref<HTMLElement | null>,
   itemSelector: string,
   onReorder: (from: number, to: number) => void | Promise<void>,
-  delay = 600,
+  options: LongPressReorderOptions = {},
 ) {
+  const delay = options.delay ?? 600;
+  const copyDelay = options.copyDelay ?? 2000;
   const draggingIndex = ref<number | null>(null);
+  const armedIndex = ref<number | null>(null);
   const dropIndex = ref<number | null>(null);
   const dragOffsetY = ref(0);
+  const itemOffsets = ref<Record<number, number>>({});
   const suppressClick = ref(false);
-  let timer: number | null = null;
+
+  let holdTimer: number | null = null;
+  let copyTimer: number | null = null;
+  let suppressTimer: number | null = null;
+  let pressedIndex: number | null = null;
   let startX = 0;
   let startY = 0;
-  let pressedIndex: number | null = null;
+  let pointerId = -1;
   let capturedElement: HTMLElement | null = null;
-  let capturedPointerId = -1;
-  let dragBoxes: Array<{ index: number; centerY: number }> = [];
+  let dragBoxes: ReorderBox[] = [];
+  let finalizing = false;
+  let copyTriggered = false;
 
-  function clearTimer() {
-    if (timer !== null) {
-      window.clearTimeout(timer);
-      timer = null;
-    }
+  function clearHoldTimer() {
+    if (holdTimer !== null) { window.clearTimeout(holdTimer); holdTimer = null; }
+  }
+
+  function clearCopyTimer() {
+    if (copyTimer !== null) { window.clearTimeout(copyTimer); copyTimer = null; }
+  }
+
+  function clearTimers() {
+    clearHoldTimer();
+    clearCopyTimer();
   }
 
   function releaseCapture() {
-    try { if (capturedPointerId >= 0) capturedElement?.releasePointerCapture?.(capturedPointerId); } catch { /* ignore */ }
-    capturedPointerId = -1;
+    try { if (pointerId >= 0) capturedElement?.releasePointerCapture?.(pointerId); } catch { /* ignore */ }
     capturedElement = null;
+    pointerId = -1;
   }
 
   function suppressNextClick() {
     suppressClick.value = true;
-    window.setTimeout(() => { suppressClick.value = false; }, 80);
+    if (suppressTimer !== null) window.clearTimeout(suppressTimer);
+    suppressTimer = window.setTimeout(() => { suppressClick.value = false; suppressTimer = null; }, 120);
   }
 
-  function onPointerDown(event: PointerEvent, index: number) {
-    if (event.button !== 0 && event.pointerType === 'mouse') return;
-    const target = event.target as Element | null;
-    if (target?.closest('button, input, textarea, select, [data-no-reorder]')) return;
-    // Touch scrolling owns the card body. Reordering starts only from the explicit grip.
-    if (event.pointerType !== 'mouse' && !target?.closest('[data-reorder-handle]')) return;
-    clearTimer();
-    pressedIndex = index;
-    startX = event.clientX;
-    startY = event.clientY;
+  function lockClickUntilRelease() {
+    if (suppressTimer !== null) { window.clearTimeout(suppressTimer); suppressTimer = null; }
+    suppressClick.value = true;
+  }
+
+  function collectBoxes(): ReorderBox[] {
+    return Array.from(containerRef.value?.querySelectorAll<HTMLElement>(itemSelector) ?? []).map((element, index) => {
+      const rect = element.getBoundingClientRect();
+      return { index, top: rect.top, height: rect.height, centerY: rect.top + rect.height / 2 };
+    });
+  }
+
+  function resetVisuals() {
+    draggingIndex.value = null;
+    armedIndex.value = null;
+    dropIndex.value = null;
     dragOffsetY.value = 0;
-    // Capture immediately while the event is still active. Native events cannot be
-    // stored in a timeout and have currentTarget read 600ms later.
-    capturedElement = event.currentTarget as HTMLElement | null;
-    capturedPointerId = event.pointerId;
-    try { capturedElement?.setPointerCapture(capturedPointerId); } catch { /* ignore */ }
-    timer = window.setTimeout(() => {
-      if (pressedIndex === null) return;
-      dragBoxes = Array.from(containerRef.value?.querySelectorAll<HTMLElement>(itemSelector) ?? []).map((element, index) => {
-        const rect = element.getBoundingClientRect();
-        return { index, centerY: rect.top + rect.height / 2 };
-      });
-      draggingIndex.value = pressedIndex;
-      dropIndex.value = pressedIndex;
-      suppressClick.value = true;
-      navigator.vibrate?.(20);
-    }, delay);
+    itemOffsets.value = {};
+    dragBoxes = [];
   }
 
-  function onPointerMove(event: PointerEvent) {
-    if (draggingIndex.value === null) {
-      if (pressedIndex !== null && Math.hypot(event.clientX - startX, event.clientY - startY) > 8) {
-        clearTimer();
-        pressedIndex = null;
-        releaseCapture();
-        suppressNextClick();
-      }
-      return;
-    }
-    event.preventDefault();
-    dragOffsetY.value = event.clientY - startY;
-    if (!dragBoxes.length) return;
-    let closest = draggingIndex.value;
+  function armFromCard(index: number) {
+    if (pressedIndex !== index) return;
+    dragBoxes = collectBoxes();
+    armedIndex.value = index;
+    lockClickUntilRelease();
+    navigator.vibrate?.(15);
+  }
+
+  function updatePreview(from: number, to: number) {
+    itemOffsets.value = reorderPreviewOffsets(dragBoxes, from, to);
+  }
+
+  function nearestIndex(clientY: number, fallback: number): number {
+    if (!dragBoxes.length) return fallback;
+    let closest = fallback;
     let bestDistance = Number.POSITIVE_INFINITY;
-    dragBoxes.forEach((box) => {
-      const distance = Math.abs(event.clientY - box.centerY);
+    for (const box of dragBoxes) {
+      const distance = Math.abs(clientY - box.centerY);
       if (distance < bestDistance) {
         bestDistance = distance;
         closest = box.index;
       }
-    });
-    dropIndex.value = closest;
+    }
+    return closest;
+  }
+
+  function onPointerDown(event: PointerEvent, index: number) {
+    if (finalizing || (event.button !== 0 && event.pointerType === 'mouse')) return;
+    const target = event.target as Element | null;
+    if (target?.closest('button, input, textarea, select, [data-no-reorder]')) return;
+    const handle = target?.closest('[data-reorder-handle]');
+    clearTimers();
+    pressedIndex = index;
+    startX = event.clientX;
+    startY = event.clientY;
+    dragOffsetY.value = 0;
+    pointerId = event.pointerId;
+    capturedElement = event.currentTarget as HTMLElement | null;
+
+    if (handle) {
+      // 四个点的手柄无需等待：按下即进入拖动态。
+      event.preventDefault();
+      dragBoxes = collectBoxes();
+      draggingIndex.value = index;
+      dropIndex.value = index;
+      lockClickUntilRelease();
+      try { capturedElement?.setPointerCapture?.(pointerId); } catch { /* ignore */ }
+      navigator.vibrate?.(18);
+      return;
+    }
+
+    if (options.onLongPressCopy) {
+      copyTimer = window.setTimeout(() => {
+        if (pressedIndex !== index || armedIndex.value !== index || draggingIndex.value !== null) return;
+        clearTimers();
+        pressedIndex = null;
+        armedIndex.value = null;
+        dragBoxes = [];
+        releaseCapture();
+        copyTriggered = true;
+        lockClickUntilRelease();
+        options.onLongPressCopy?.(index);
+      }, copyDelay);
+    }
+    holdTimer = window.setTimeout(() => {
+      holdTimer = null;
+      armFromCard(index);
+    }, delay);
+  }
+
+  function onPointerMove(event: PointerEvent) {
+    if (finalizing || (pointerId >= 0 && event.pointerId !== pointerId)) return;
+    const distance = Math.hypot(event.clientX - startX, event.clientY - startY);
+    if (draggingIndex.value !== null) {
+      event.preventDefault();
+      dragOffsetY.value = event.clientY - startY;
+      const from = draggingIndex.value;
+      const closest = nearestIndex(event.clientY, from);
+      dropIndex.value = closest;
+      updatePreview(from, closest);
+      return;
+    }
+    if (armedIndex.value !== null) {
+      if (distance <= 4) return;
+      event.preventDefault();
+      clearCopyTimer();
+      lockClickUntilRelease();
+      draggingIndex.value = armedIndex.value;
+      dropIndex.value = armedIndex.value;
+      dragOffsetY.value = event.clientY - startY;
+      armedIndex.value = null;
+      navigator.vibrate?.(12);
+      return;
+    }
+    if (pressedIndex !== null && distance > 8) {
+      clearTimers();
+      pressedIndex = null;
+      releaseCapture();
+    }
   }
 
   function finish(cancelled = false) {
-    if (pressedIndex === null && draggingIndex.value === null) return;
-    clearTimer();
+    if (finalizing) return;
+    clearTimers();
+    const wasPending = pressedIndex !== null || armedIndex.value !== null || draggingIndex.value !== null;
     pressedIndex = null;
+    releaseCapture();
+    if (!wasPending) {
+      if (copyTriggered) {
+        copyTriggered = false;
+        suppressNextClick();
+      }
+      return;
+    }
     const from = draggingIndex.value;
     const to = dropIndex.value;
-    draggingIndex.value = null;
-    dropIndex.value = null;
-    dragOffsetY.value = 0;
-    dragBoxes = [];
-    releaseCapture();
-    if (!cancelled && from !== null && to !== null && from !== to) {
-      suppressNextClick();
-      void onReorder(from, to);
+    if (cancelled || from === null || to === null || from === to) {
+      resetVisuals();
+      if (suppressClick.value) {
+        window.setTimeout(() => { suppressClick.value = false; }, 80);
+      }
+      return;
     }
-    if (suppressClick.value) {
-      window.setTimeout(() => { suppressClick.value = false; }, 80);
-    }
+    finalizing = true;
+    resetVisuals();
+    lockClickUntilRelease();
+    void Promise.resolve()
+      .then(() => onReorder(from, to))
+      .catch(() => undefined)
+      .finally(() => {
+        finalizing = false;
+        suppressNextClick();
+      });
   }
 
   function onPointerUp() { finish(false); }
   function onPointerCancel() { finish(true); }
 
   function onClickCapture(event: MouseEvent) {
-    if (suppressClick.value) {
-      event.preventDefault();
-      event.stopPropagation();
-      suppressClick.value = false;
-    }
+    if (!suppressClick.value) return;
+    event.preventDefault();
+    event.stopPropagation();
   }
 
   onMounted(() => {
-    // Moving outside the original card must keep the drag alive and still allow drop.
     window.addEventListener('pointermove', onPointerMove, { passive: false });
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerCancel);
   });
   onBeforeUnmount(() => {
-    clearTimer();
+    clearTimers();
+    if (suppressTimer !== null) window.clearTimeout(suppressTimer);
     releaseCapture();
     window.removeEventListener('pointermove', onPointerMove);
     window.removeEventListener('pointerup', onPointerUp);
     window.removeEventListener('pointercancel', onPointerCancel);
   });
 
-  return { draggingIndex, dropIndex, dragOffsetY, onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onClickCapture };
+  return { draggingIndex, armedIndex, dropIndex, dragOffsetY, itemOffsets, onPointerDown, onClickCapture };
 }

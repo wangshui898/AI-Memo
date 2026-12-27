@@ -1,7 +1,6 @@
 package top.wangshui898.aimemo;
 
 import android.app.AlarmManager;
-import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -9,7 +8,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
 
-import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
 
 import org.json.JSONObject;
 
@@ -35,7 +34,18 @@ public class ReminderReceiver extends BroadcastReceiver {
         boolean vibrateEnabled = intent.getBooleanExtra("vibrateEnabled", true);
         long triggerAt = intent.getLongExtra("triggerAt", System.currentTimeMillis());
         long originalTriggerAt = intent.getLongExtra("originalTriggerAt", triggerAt);
-        showNotification(context, id, title, body, soundEnabled, vibrateEnabled, originalTriggerAt);
+        ReminderNotifications.show(context, id, title, body, originalTriggerAt, soundEnabled, vibrateEnabled);
+        if (soundEnabled || vibrateEnabled) {
+            Intent ring = new Intent(context, ReminderRingService.class);
+            ring.setAction(ReminderRingService.ACTION_START);
+            ring.putExtra("id", id);
+            ring.putExtra("title", title);
+            ring.putExtra("body", body == null ? "" : body);
+            ring.putExtra("triggerAt", originalTriggerAt);
+            ring.putExtra("soundEnabled", soundEnabled);
+            ring.putExtra("vibrateEnabled", vibrateEnabled);
+            try { ContextCompat.startForegroundService(context, ring); } catch (Exception ignored) {}
+        }
 
         if (ringIndex + 1 < ringCount) {
             int nextIndex = ringIndex + 1;
@@ -63,33 +73,6 @@ public class ReminderReceiver extends BroadcastReceiver {
         prefs.edit().remove(id).apply();
     }
 
-    private void showNotification(Context context, String id, String title, String body, boolean soundEnabled, boolean vibrateEnabled, long triggerAt) {
-        NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (manager == null) return;
-        String channelId = ReminderChannels.ensure(context, soundEnabled, vibrateEnabled);
-        Intent open = new Intent(context, ReminderAlarmActivity.class);
-        open.setAction("top.wangshui898.aimemo.ALARM_SCREEN");
-        open.putExtra("id", id);
-        open.putExtra("title", title);
-        open.putExtra("body", body == null ? "" : body);
-        open.putExtra("triggerAt", triggerAt);
-        open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent content = PendingIntent.getActivity(context, id.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(title)
-            .setContentText(body == null ? "" : body)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setOnlyAlertOnce(false)
-            .setOngoing(true)
-            .setAutoCancel(false)
-            .setContentIntent(content)
-            .setFullScreenIntent(content, true);
-        manager.notify(id.hashCode(), builder.build());
-    }
-
     private void scheduleNext(Context context, String id, String title, String body, String repeatRule,
                               long triggerAt, long originalTriggerAt, int ringIndex, int ringCount, long intervalMs,
                               boolean soundEnabled, boolean vibrateEnabled) {
@@ -110,7 +93,15 @@ public class ReminderReceiver extends BroadcastReceiver {
         AlarmManager manager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (manager == null) return;
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms()) {
-            manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending);
+            Intent show = new Intent(context, ReminderAlarmActivity.class);
+            show.setAction(ReminderNotifications.ACTION_ALARM_SCREEN);
+            show.putExtra("id", id);
+            show.putExtra("title", title);
+            show.putExtra("body", body == null ? "" : body);
+            show.putExtra("triggerAt", triggerAt);
+            show.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            PendingIntent showIntent = PendingIntent.getActivity(context, id.hashCode(), show, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            manager.setAlarmClock(new AlarmManager.AlarmClockInfo(triggerAt, showIntent), pending);
         } else {
             manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending);
         }

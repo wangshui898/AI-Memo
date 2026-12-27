@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -43,6 +44,7 @@ public class ReminderAlarmActivity extends Activity {
             setTurnScreenOn(true);
         }
         setContentView(buildContent());
+        setVolumeControlStream(AudioManager.STREAM_ALARM);
         applyIntent(getIntent());
     }
 
@@ -127,6 +129,7 @@ public class ReminderAlarmActivity extends Activity {
     }
 
     private void dismissAlarm() {
+        stopService(new Intent(this, ReminderRingService.class));
         if (!reminderId.isEmpty()) {
             NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             if (manager != null) manager.cancel(reminderId.hashCode());

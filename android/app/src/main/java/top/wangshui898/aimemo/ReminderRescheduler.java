@@ -68,14 +68,22 @@ public final class ReminderRescheduler {
                 intent.putExtra("vibrateEnabled", vibrateEnabled);
                 intent.putExtra("ringIndex", ringIndex);
                 PendingIntent pending = PendingIntent.getBroadcast(context, id.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-                schedule(manager, triggerAt, pending);
+                Intent show = new Intent(context, ReminderAlarmActivity.class);
+                show.setAction(ReminderNotifications.ACTION_ALARM_SCREEN);
+                show.putExtra("id", id);
+                show.putExtra("title", title);
+                show.putExtra("body", body);
+                show.putExtra("triggerAt", triggerAt);
+                show.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                PendingIntent showIntent = PendingIntent.getActivity(context, id.hashCode(), show, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                schedule(manager, triggerAt, pending, showIntent);
             } catch (Exception ignored) {}
         }
     }
 
-    private static void schedule(AlarmManager manager, long triggerAt, PendingIntent pending) {
+    private static void schedule(AlarmManager manager, long triggerAt, PendingIntent pending, PendingIntent showIntent) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms()) {
-            manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending);
+            manager.setAlarmClock(new AlarmManager.AlarmClockInfo(triggerAt, showIntent), pending);
         } else {
             manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending);
         }
