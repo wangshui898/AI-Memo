@@ -4,6 +4,14 @@
 
 ## [未发布] - 2026-12-26
 
+### 闹钟次数下拉配色回调与 App 自动递增版本
+
+- 按用户最新视觉要求调整 `AlarmView` 次数控件，覆盖此前短暂使用的蓝色锁定态：未手动选择时保持白底跟随全局；点击下拉展开时，原来的次数触发按钮加 `.open` 强制白底黑字，下方 `.alarm-ring-menu` 与所有 `.alarm-ring-option`（含当前选中项）也统一为白底黑字，不再使用蓝紫渐变或深色渐变菜单。选择次数收起后显式 `ringCount=1/3` 的 `.alarm-count-select.locked` 显示为灰底 `#e5e7eb`、黑字 `#111827` 与浅灰边框；重新展开又回白底，收起继续灰底黑字。深色主题的下拉本体同样按要求白底黑字，确保选中值清晰。
+- 持久化逻辑保持上一轮修复：`chooseRingCount` 只在已有显式值等于所选值时跳过，NULL 卡片即使选择与全局默认相同也会写显式值并重排；修改失败仍回读真实状态，不显示假锁定。无需数据库迁移，`tests/reminder.spec.ts` 的显式固定/重排断言继续通过。
+- 应用版本从静态 `0.1.0 / Android 1.0` 改为流行 CI 递增模式：`package.json` 与锁文件基础版本统一为 `1.0.0`；新增 `scripts/appVersion.mjs` 读取基础主/次版本及 GitHub 自动提供的 `GITHUB_RUN_NUMBER`、`GITHUB_RUN_ATTEMPT`，生成 `versionName=主.次.<run_number>`（重跑追加 `.<run_attempt>`）及单调递增的 `versionCode=run_number*1000+run_attempt`，并写入 `GITHUB_ENV` 和 Actions 步骤摘要。首轮及重跑 versionCode 均大于旧版1且严格递增，支持覆盖安装。
+- `.github/workflows/android-build.yml` 在安装 Node 后执行 `node scripts/appVersion.mjs`；`android/app/build.gradle` 从 `APP_VERSION_CODE`/`APP_VERSION_NAME` 注入 defaultConfig，本地未注入时回退 `1 / 1.0.0`。Artifact 名改为 `ai-memo-v<versionName>-build<versionCode>`，构建日志直接显示本次版本。版本计算不依赖 GitHub API、不写回仓库、不需要新增权限或 Secrets。
+- 新增 `scripts/appVersion.mjs` 与类型声明，`tests/appVersion.spec.ts` 验证首次运行、后续运行、同 run 重跑、下一 run、基础版本变更及非法参数；本地以 `GITHUB_RUN_NUMBER=42` 运行脚本实测输出 `1.0.42 (versionCode 42001)` 并正确写入环境变量与摘要。`npm run typecheck`、Vitest 5 共 23 个测试文件、129 个用例、生产构建与 Capacitor 同步通过；真实 GitHub Actions 递增构建与 APK 覆盖安装由推送后的 Runner/用户真机确认。
+
 ### AI 助手输入法弹出时自动贴住最新聊天内容
 
 - `AssistantView.vue` 不再只依赖 `100dvh` 与隐藏底栏：新增 `assistantViewportHeight`，根节点内联高度绑定 `window.visualViewport.height`（无 visualViewport 时回退 `window.innerHeight`），监听 `visualViewport.resize` 与 `window.resize`。输入法弹出使可视高度缩小时，助手页、`chat-stream` 和底部输入条一起伸缩到键盘上沿，输入框落在输入法上方，聊天内容不再被覆盖。

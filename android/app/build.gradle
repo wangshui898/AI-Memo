@@ -6,6 +6,9 @@ def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
 def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+// CI 在每次 GitHub 工作流运行时注入递增版本；本地未注入时使用与 package.json 基线一致的 1.0.0 / 1。
+def aiMemoVersionCode = Integer.parseInt(System.getenv("APP_VERSION_CODE") ?: "1")
+def aiMemoVersionName = System.getenv("APP_VERSION_NAME") ?: "1.0.0"
 
 android {
     namespace = "top.wangshui898.aimemo"
@@ -14,8 +17,8 @@ android {
     defaultConfig {
         applicationId "top.wangshui898.aimemo"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode aiMemoVersionCode
+        versionName aiMemoVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
