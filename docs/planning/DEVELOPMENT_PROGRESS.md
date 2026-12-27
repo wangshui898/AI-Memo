@@ -106,6 +106,7 @@
 - [x] 根 README 改为常规项目首页：项目图标/简介/功能表/下载安装/首次配置/使用示例/修改撤回/隐私/开发命令/文档入口；内部阶段细节保留 docs，README 本地链接检查通过
 - [x] 历史记录清理：AI 助手历史每条会话右侧加独立删除图标、右下角加“清空记录”；`DefaultConversationService.remove/clear` 在事务内删除会话、级联消息及关联 `assistant_operations`，未关联操作的独立账本和已创建业务数据保留，流式回复期间禁用。闹钟“已提醒”每条后加删除图标、右下角加“清空记录”；`removeTriggeredHistory/clearTriggeredHistory` 只写 `reminder_fires`，不触碰 memo/reminder/重复计划。便签“已完成”已有卡片删除图标，不重复添加单条删除，只加右下角“清空记录”；`removeArchived` 仅软删除已完成且未删除便签，普通便签保留。新增共享 `HistoryDeleteButton`、`HistoryClearButton` 统一外观、危险色、禁用和确认交互
 - [x] 毛玻璃新增页与便签详情：备忘录新增/编辑分为标题正文、分类优先级、时间提醒三张毛玻璃分区卡，玻璃选择/输入与胶囊按钮；便签普通/已完成列表点击进入独立 `/notes/:id`，支持完整正文、编辑保存、完成/重启、删除/返回。全局输入focus/visualViewport 隐藏底栏；按钮/设置/卡片统一 `.965` 按压与亮度反馈。
+- [x] 输入法贴底与新增弹层统一：`html.keyboard-open` 时 `--safe-bottom/--nav-clearance/--fab-bottom` 同步收缩，去掉底栏隐藏后残留的约100px空白；新建便签改为与备忘录新增一致的图标标题、说明、字段分区、玻璃输入和取消/保存按钮。全局新增/编辑/图标/删除确认/备份选择弹层使用98.5%不透明蓝紫青主题渐变与24px圆角；分类/模型配置按钮、厂商选择卡统一玻璃、圆角和蓝灰主次层级。
 - [x] 手势与统计大改：`useLongPressReorder` 主体0.6秒进入drag-ready，移动实时计算卡片让位并乐观重排；四点手柄按下立即拖；便签静止2秒复制正文（空正文回退标题）并toast，开始拖动会取消复制。统计条改6张紧凑横向等比毛玻璃卡，全部选中黑底白字、可横滑；`getStats`分类scope、切换分类同时更新列表/统计、分类内清空不跨类。
 - [x] 原生闹钟再修复：精确闹钟用系统 `setAlarmClock`；通知权限不再拒绝落库；v4静音高优先级全屏通知配合 `ReminderRingService` mediaPlayback前台服务，用 `USAGE_ALARM` 播放系统默认闹钟铃声并震动15秒；取消/关闭/全屏页关闭停止服务；Manifest加入FGS权限与服务声明。
 - [x] 2026-12-26 视觉优化：NaviX 风格毛玻璃、紧凑删除确认、统一底部安全区与深色细节
@@ -121,5 +122,5 @@
 
 - 当前开发环境不安装系统级 JDK/Android 工具链；本次使用已有 Node 24.24.0 与 `.tools` 中的临时 npm 12.2.3 完成锁文件生成、类型检查、测试、Web 构建和 Capacitor 同步，临时工具不进入版本控制。
 - 本地未运行 Gradle/Android 构建；签名 APK 由 GitHub Runner 执行，若 Runner 报错则继续按日志修复。
-- 自动化基线：类型检查、20个测试文件114个用例、Vite 8.4.6生产构建、Capacitor 9.2.1同步通过。`backupScopes.spec.ts` 7用例验证配置/数据隔离、加密与错误入口、WebDAV密码迁移、本地备份目录默认/规范化/非法路径拒绝及配置还原、文件名/XML解析；旧全量备份与加密回归保持。毛玻璃/拖动/复制/键盘隐藏与系统闹钟仍需真机；Android OkHttp WebDavPlugin、LocalBackupPlugin、setAlarmClock/FGS铃声服务必须由GitHub Actions编译和用户真实WebDAV账号/真机验收。
+- 自动化基线：类型检查、20个测试文件114个用例、Vite 8.4.6生产构建、Capacitor 9.2.1同步通过。输入法空白修复与弹层统一为CSS/模板改动，既有业务与备份测试全部回归；不同输入法安全区、便签新增、分类/模型/确认/备份弹层的浅色/深色真机观感由用户确认。毛玻璃/拖动/复制与系统闹钟仍需真机；Android OkHttp WebDavPlugin、LocalBackupPlugin、setAlarmClock/FGS铃声服务必须由GitHub Actions编译和用户真实WebDAV账号/真机验收。
 - 原生提醒、语音、动态图标和升级安装必须以真机结果为准；仅通过 TypeScript 单测不视为原生验收完成。

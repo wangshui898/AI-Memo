@@ -21,19 +21,24 @@ export function useKeyboardVisibility() {
   let focused = false;
   let sawViewportShrink = false;
 
+  function setKeyboardVisible(value: boolean) {
+    keyboardVisible.value = value;
+    document.documentElement.classList.toggle('keyboard-open', value);
+  }
+
   function syncViewport() {
     const current = viewportHeight();
     if (!focused) {
       baseHeight = Math.max(baseHeight, current);
-      keyboardVisible.value = false;
+      setKeyboardVisible(false);
       return;
     }
     if (current < baseHeight - 120) {
       sawViewportShrink = true;
-      keyboardVisible.value = true;
+      setKeyboardVisible(true);
     } else if (sawViewportShrink && current >= baseHeight - 48) {
       sawViewportShrink = false;
-      keyboardVisible.value = false;
+      setKeyboardVisible(false);
     }
   }
 
@@ -42,7 +47,7 @@ export function useKeyboardVisibility() {
     focused = true;
     sawViewportShrink = false;
     // Android WebView 部分机型在输入法动画结束前不更新 visualViewport，先即时收起导航。
-    if (window.matchMedia?.('(pointer: coarse)').matches) keyboardVisible.value = true;
+    if (window.matchMedia?.('(pointer: coarse)').matches) setKeyboardVisible(true);
   }
 
   function onFocusOut(event: FocusEvent) {
@@ -50,7 +55,7 @@ export function useKeyboardVisibility() {
     if (isTextEntry(next)) return;
     focused = false;
     sawViewportShrink = false;
-    keyboardVisible.value = false;
+    setKeyboardVisible(false);
     baseHeight = viewportHeight();
   }
 
@@ -69,6 +74,7 @@ export function useKeyboardVisibility() {
     document.removeEventListener('focusout', onFocusOut);
     window.removeEventListener('resize', onResize);
     window.visualViewport?.removeEventListener('resize', onResize);
+    document.documentElement.classList.remove('keyboard-open');
   });
 
   return { keyboardVisible };

@@ -53,6 +53,14 @@
   --floating-bottom-space: calc(var(--nav-clearance) + var(--fab-size) + 14px);
 }
 
+/* 输入法弹出时底栏已隐藏，同时取消仍为底栏预留的空白，让输入框贴近键盘上沿。 */
+html.keyboard-open {
+  --safe-bottom: 0px;
+  --nav-clearance: 10px;
+  --fab-bottom: 10px;
+  --floating-bottom-space: calc(var(--fab-size) + 20px);
+}
+
 [data-theme="dark"] {
   color-scheme: dark;
   --color-bg: #0e1222;
@@ -157,6 +165,45 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .note-row { padding-top: var(--card-padding-y) !important; padding-bottom: var(--card-padding-y) !important; border-radius: var(--glass-radius) !important; }
 .setting-row { min-height: var(--card-control-height) !important; padding-top: var(--card-padding-y) !important; padding-bottom: var(--card-padding-y) !important; border-radius: var(--glass-radius) !important; }
 .memo-card + .memo-card { margin-top: 0 !important; }
+
+/* New/edit dialogs share the memo editor palette: opaque themed gradient, never plain white or see-through. */
+.modal-card, .glass-modal, .icon-picker-dialog, .glass-confirm-card, .onboarding-card, .backup-picker {
+  border-color: rgba(255, 255, 255, .78) !important;
+  background: linear-gradient(145deg, rgba(238, 244, 255, .985) 0%, rgba(246, 242, 255, .985) 52%, rgba(234, 248, 247, .985) 100%) !important;
+  box-shadow: 0 24px 64px rgba(30, 45, 82, .24), 0 2px 8px rgba(30, 45, 82, .08) !important;
+  backdrop-filter: blur(28px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(145%) !important;
+}
+[data-theme="dark"] .modal-card, [data-theme="dark"] .glass-modal, [data-theme="dark"] .icon-picker-dialog,
+[data-theme="dark"] .glass-confirm-card, [data-theme="dark"] .onboarding-card, [data-theme="dark"] .backup-picker {
+  border-color: rgba(255, 255, 255, .14) !important;
+  background: linear-gradient(145deg, rgba(15, 23, 42, .985) 0%, rgba(21, 28, 50, .985) 52%, rgba(17, 33, 36, .985) 100%) !important;
+  box-shadow: 0 26px 68px rgba(0, 0, 0, .48) !important;
+}
+.modal-card, .glass-modal, .icon-picker-dialog { border-radius: 24px !important; }
+.modal-card h3, .glass-modal h2 { margin-bottom: 14px; color: var(--color-ink); font-size: 19px; font-weight: 700; letter-spacing: .1px; }
+.modal-actions .button, .glass-modal .glass-button, .modal-button {
+  min-height: 40px;
+  border: 1px solid var(--glass-border) !important;
+  border-radius: 14px !important;
+  background: var(--control-bg) !important;
+  padding: 9px 17px !important;
+  color: var(--color-ink) !important;
+  font-weight: 650 !important;
+  box-shadow: 0 5px 14px rgba(38, 52, 96, .08);
+}
+.modal-actions .button-primary, .glass-modal .glass-button.primary, .modal-button.primary {
+  border-color: transparent !important;
+  background: var(--accent) !important;
+  color: #fff !important;
+  box-shadow: 0 8px 20px rgba(79, 110, 247, .26) !important;
+}
+.modal-actions .button-danger, .glass-modal .glass-button.danger, .modal-button.danger {
+  border-color: rgba(224, 98, 107, .25) !important;
+  background: var(--danger-surface) !important;
+  color: var(--danger-ink) !important;
+}
+.modal-actions .button:disabled, .glass-modal .glass-button:disabled, .modal-button:disabled { opacity: .5; cursor: wait; }
 .reorder-handle {
   display: grid;
   place-items: center;

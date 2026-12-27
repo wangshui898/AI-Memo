@@ -233,11 +233,17 @@ onBeforeUnmount(() => {
 
     <div v-if="showForm" class="modal-mask" @click.self="showForm = false">
       <form class="glass-modal note-modal" @submit.prevent="addNote">
-        <h2>新建便签</h2>
+        <header class="note-modal-head">
+          <span class="note-modal-icon" aria-hidden="true">📝</span>
+          <div><h2>新建便签</h2><p>记下没有明确时间的想法或清单</p></div>
+          <button type="button" class="note-modal-close" aria-label="关闭新建便签" @click="showForm = false">×</button>
+        </header>
         <div v-if="error" class="form-error">{{ error }}</div>
-        <label><span>主题</span><input v-model="title" type="text" maxlength="60" placeholder="给便签起个主题" autofocus /></label>
-        <label><span>内容</span><textarea v-model="content" rows="6" placeholder="写下你想记住的内容…"></textarea></label>
-        <div class="modal-actions"><button type="button" class="glass-button" @click="showForm = false">取消</button><button type="submit" class="glass-button primary">保存便签</button></div>
+        <div class="note-modal-fields">
+          <label><span>主题 <em>*</em></span><input v-model="title" type="text" maxlength="60" placeholder="例如：周末采购清单" autofocus /></label>
+          <label><span>内容</span><textarea v-model="content" rows="5" placeholder="写下你想记住的内容…"></textarea></label>
+        </div>
+        <div class="modal-actions"><button type="button" class="modal-button" @click="showForm = false">取消</button><button type="submit" class="modal-button primary">保存便签</button></div>
       </form>
     </div>
 
@@ -297,13 +303,21 @@ onBeforeUnmount(() => {
 .completed-pop-enter-active, .completed-pop-leave-active { transition: transform .2s cubic-bezier(.2, .8, .2, 1), opacity .16s ease; }
 .completed-pop-enter-from, .completed-pop-leave-to { opacity: 0; transform: translateX(-16px) scale(.985); }
 .modal-mask { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 18px; background: rgba(30, 41, 59, .32); backdrop-filter: blur(8px); }
-.glass-modal { width: min(100%, 430px); max-height: 88vh; overflow-y: auto; padding: 20px; border: 1px solid var(--glass-border); border-radius: 26px; background: var(--glass-bg-strong); backdrop-filter: blur(28px); box-shadow: var(--glass-shadow); }
-.glass-modal h2 { margin: 0 0 14px; color: var(--color-ink); }
-.glass-modal label { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; color: var(--color-ink); font-size: 13px; font-weight: 600; }
-.glass-modal input, .glass-modal textarea { width: 100%; border: 1px solid var(--glass-border); border-radius: 14px; padding: 11px 12px; background: rgba(255,255,255,.55); color: var(--color-ink); font: inherit; font-weight: 400; outline: 0; }
-.form-error { margin-bottom: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(254,226,226,.8); color: #b42318; font-size: 12px; }
-.modal-actions { display: flex; justify-content: flex-end; gap: 9px; }
-.glass-button { border: 1px solid var(--glass-border); border-radius: 13px; padding: 9px 15px; background: rgba(255,255,255,.55); color: var(--color-ink); cursor: pointer; }
-.glass-button.primary { border-color: transparent; background: var(--accent); color: #fff; }
-.glass-button.danger { border-color: rgba(244,143,152,.4); background: rgba(255,238,240,.72); color: #b42318; }
+.note-modal { width: min(100%, 430px); max-height: 88vh; overflow-y: auto; padding: 17px; border: 1px solid var(--glass-border); }
+.note-modal-head { display: flex; align-items: center; gap: 10px; margin-bottom: 13px; }
+.note-modal-icon { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 13px; background: rgba(79, 140, 255, .12); font-size: 19px; }
+.note-modal-head > div { flex: 1; min-width: 0; }
+.note-modal-head h2 { margin: 0 !important; color: var(--color-ink); font-size: 19px; line-height: 1.3; }
+.note-modal-head p { margin: 2px 0 0; color: var(--color-muted); font-size: 10.5px; }
+.note-modal-close { display: grid; place-items: center; flex: none; width: 31px; height: 31px; border: 0; border-radius: 10px; background: var(--control-bg); color: var(--color-muted); font-size: 21px; line-height: 1; cursor: pointer; }
+.note-modal-fields { display: flex; flex-direction: column; gap: 11px; padding: 12px; border: 1px solid var(--glass-border); border-radius: 18px; background: var(--surface-tint); }
+.note-modal label { display: flex; flex-direction: column; gap: 5px; color: var(--color-ink); font-size: 12px; font-weight: 650; }
+.note-modal label em { color: var(--danger-ink); font-style: normal; }
+.note-modal input, .note-modal textarea { width: 100%; border: 1px solid var(--glass-border); border-radius: 14px; outline: 0; background: var(--field-bg); padding: 10px 11px; color: var(--color-ink); font: inherit; font-size: 13px; font-weight: 400; line-height: 1.55; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16); }
+.note-modal input:focus, .note-modal textarea:focus { border-color: rgba(79, 140, 255, .56); box-shadow: 0 0 0 3px rgba(79, 140, 255, .11); }
+.note-modal input { font-size: 14px; font-weight: 600; }
+.note-modal textarea { min-height: 112px; resize: vertical; }
+.form-error { margin-bottom: 10px; padding: 8px 10px; border-radius: 11px; background: var(--danger-surface); color: var(--danger-ink); font-size: 12px; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 14px; }
+.modal-actions .modal-button { flex: 0 1 104px; cursor: pointer; }
 </style>
