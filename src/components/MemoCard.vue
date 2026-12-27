@@ -33,12 +33,6 @@ const reminderTime = computed(() => {
 });
 const reminderDiffers = computed(() => reminderTime.value !== null && props.memo.scheduledAt !== null && reminderTime.value !== props.memo.scheduledAt);
 const reminderHighlighted = computed(() => alarmOn.value && reminderDiffers.value);
-const reminderOffsetText = computed(() => {
-  if (!alarmOn.value) return '';
-  if (props.memo.remindBeforeMinutes > 0) return `提前 ${props.memo.remindBeforeMinutes} 分钟提醒`;
-  if (props.memo.remindAfterMinutes > 0) return `延后 ${props.memo.remindAfterMinutes} 分钟提醒`;
-  return '';
-});
 const categoryMenuOpen = ref(false);
 
 function chooseCategory(categoryId: string) {
@@ -115,10 +109,7 @@ const statusText = computed(() => {
       </div>
       <div class="memo-time-row reminder" :class="{ emphasized: reminderHighlighted, inactive: reminderTime === null }">
         <span class="memo-time-label">提醒时间</span>
-        <span class="memo-reminder-value">
-          <span class="memo-time-value">{{ reminderTime !== null ? formatDateTime(reminderTime) : '未开启' }}</span>
-          <span v-if="reminderOffsetText" class="reminder-lead">{{ reminderOffsetText }}</span>
-        </span>
+        <span class="memo-time-value">{{ reminderTime !== null ? formatDateTime(reminderTime) : '未开启' }}</span>
       </div>
     </div>
 
@@ -142,6 +133,8 @@ const statusText = computed(() => {
         </Transition>
       </div>
       <span v-else class="category-tag muted">未分类</span>
+      <span v-if="memo.reminderStatus === 'scheduled' && memo.remindBeforeMinutes > 0" class="meta-item reminder-lead">提前 {{ memo.remindBeforeMinutes }} 分钟提醒</span>
+      <span v-if="memo.reminderStatus === 'scheduled' && memo.remindAfterMinutes > 0" class="meta-item reminder-lead">延后 {{ memo.remindAfterMinutes }} 分钟提醒</span>
       <span class="meta-item">创建 {{ formatCreatedAt(memo.createdAt) }}</span>
       <span v-if="memo.priority !== 'normal'" class="meta-item priority-text">{{ priorityLabel(memo.priority) }}</span>
     </div>
@@ -237,14 +230,11 @@ const statusText = computed(() => {
 .memo-title { margin: 0; font-size: 16px; line-height: 1.4; color: var(--color-ink); }
 .completed .memo-title { text-decoration: line-through; }
 .memo-summary { display: -webkit-box; margin: 7px 0 10px; overflow: hidden; color: var(--color-muted); font-size: 13px; line-height: 1.55; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.memo-time-block { display: flex; flex-direction: column; gap: 5px; margin: 8px 0 10px; padding: 8px 10px; border: 1px solid var(--separator); border-radius: 13px; background: rgba(255, 255, 255, .3); }
+.memo-time-block { display: flex; flex-direction: column; gap: 5px; margin: 8px 0 10px; padding: 8px 10px; border: 1px solid rgba(79, 140, 255, .16); border-radius: 13px; background: rgba(79, 140, 255, .075); box-shadow: inset 3px 0 0 rgba(79, 140, 255, .4); }
 .memo-time-row { display: grid; grid-template-columns: 54px minmax(0, 1fr); align-items: center; gap: 8px; min-height: 25px; }
 .memo-time-label { color: var(--color-muted); font-size: 10.5px; font-weight: 600; }
 .memo-time-value { color: var(--color-ink); font-size: 12px; font-weight: 650; line-height: 1.4; font-variant-numeric: tabular-nums; }
-.memo-reminder-value { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
-.memo-time-row.reminder { border-radius: 9px; }
-.memo-time-row.reminder.emphasized { margin: -3px -6px; padding: 3px 6px; background: rgba(214, 66, 79, .1); box-shadow: inset 3px 0 0 var(--upcoming-accent); }
-.memo-time-row.reminder.emphasized .memo-time-label, .memo-time-row.reminder.emphasized .memo-time-value { color: var(--upcoming-accent); font-weight: 750; }
+.memo-time-row.reminder.emphasized .memo-time-label, .memo-time-row.reminder.emphasized .memo-time-value { color: #4f78c9; font-weight: 750; }
 .memo-time-row.reminder.inactive .memo-time-value { color: var(--color-muted); font-weight: 500; }
 .status-badge { flex: 0 0 auto; padding: 3px 9px; border-radius: 999px; background: rgba(79,140,255,.13); color: var(--accent); font-size: 11.5px; font-weight: 600; }
 .status-badge.done { background: rgba(148,163,184,.2); color: #7c8997; }
@@ -271,8 +261,8 @@ const statusText = computed(() => {
 .category-pop-enter-from, .category-pop-leave-to { opacity: 0; transform: translateY(-4px) scale(.97); }
 .priority-text { color: #b45309; font-weight: 600; }
 .reminder-lead { color: var(--upcoming-accent); font-weight: 600; }
-[data-theme="dark"] .memo-time-block { background: rgba(255, 255, 255, .045); }
-[data-theme="dark"] .memo-time-row.reminder.emphasized { background: rgba(255, 123, 134, .13); }
+[data-theme="dark"] .memo-time-block { border-color: rgba(127, 166, 255, .18); background: rgba(96, 142, 255, .1); box-shadow: inset 3px 0 0 rgba(127, 166, 255, .32); }
+[data-theme="dark"] .memo-time-row.reminder.emphasized .memo-time-label, [data-theme="dark"] .memo-time-row.reminder.emphasized .memo-time-value { color: #a9c4f5; }
 [data-theme="dark"] .status-badge.done { background: rgba(148,163,184,.18); color: #c2ccda; }
 [data-theme="dark"] .status-badge.hot { background: rgba(255, 123, 134, .17); color: var(--upcoming-accent); }
 [data-theme="dark"] .status-badge.brown { background: rgba(201,162,126,.15); color: #d9b591; }

@@ -397,13 +397,14 @@ onMounted(loadMemo);
 
 .reminder-detail-value { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; min-height: 32px; }
 .reminder-detail-time { color: var(--color-ink); font-weight: 650; font-variant-numeric: tabular-nums; }
-.reminder-time-item.emphasized .reminder-detail-value { padding: 5px 8px; border-radius: 10px; background: rgba(214, 66, 79, .1); box-shadow: inset 3px 0 0 var(--upcoming-accent); }
-.reminder-time-item.emphasized .reminder-detail-time { color: var(--upcoming-accent); font-weight: 750; }
+.reminder-time-item.emphasized .reminder-detail-value { padding: 5px 8px; border-radius: 10px; border: 1px solid rgba(79, 140, 255, .16); background: rgba(79, 140, 255, .075); box-shadow: inset 3px 0 0 rgba(79, 140, 255, .4); }
+.reminder-time-item.emphasized .reminder-detail-time { color: #4f78c9; font-weight: 750; }
 .reminder-time-item.inactive .reminder-detail-time, .reminder-off { color: var(--color-muted); font-weight: 500; }
 .reminder-lead { color: var(--upcoming-accent); font-size: 11.5px; font-weight: 700; }
 .reminder-state { padding: 2px 6px; border-radius: 999px; background: var(--control-bg); color: var(--color-muted); font-size: 10px; font-weight: 650; }
 .created-time-item { color: var(--color-muted); }
-[data-theme="dark"] .reminder-time-item.emphasized .reminder-detail-value { background: rgba(255, 123, 134, .13); }
+[data-theme="dark"] .reminder-time-item.emphasized .reminder-detail-value { border-color: rgba(127, 166, 255, .18); background: rgba(96, 142, 255, .1); box-shadow: inset 3px 0 0 rgba(127, 166, 255, .32); }
+[data-theme="dark"] .reminder-time-item.emphasized .reminder-detail-time { color: #a9c4f5; }
 
 .category-picker {
   position: relative;
