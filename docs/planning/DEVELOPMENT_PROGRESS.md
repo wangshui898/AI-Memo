@@ -150,5 +150,6 @@
 - [x] 分类全量下拉：`MemoCard`普通卡片不再保留静态分类标签，已分类/未分类统一为`.category-trigger`下拉；菜单新增未分类首项、当前项高亮勾选、选项省略与纵向滚动。`chooseCategory`接受`string|null`，`MemoHomeView.setCategory`同步类型并继续调用`MemoStore.updateMemo`；批量态仍只读。
 - [x] 备忘录切回静默刷新：`MemoStore.initialize()`已初始化时走`refreshAll({silent:true})`，不清列表/不切loading；仅首次显示“加载中…”，分类后将统计/列表/时间监听并行。`BottomNav`跨页签只reset筛选不查询，避免与挂载重复；当前页重复点击仍重载。新用例验证外部新增后缓存先显、后台补齐。
 - [x] 分类下拉点外隔离：关闭层由卡片内`fixed`改为Teleport到body的全屏z44遮罩，当前菜单卡片z45；pointerdown.stop后由click.prevent.stop关闭并吞掉首次点击，避免命中其他卡片RouterLink。
+- [x] 当前卡片同页隔离：`MemoCard`根`click.capture`在菜单开时只放行`.category-menu/.category-trigger`，当前卡片正文/优先级/完成喇叭删除首次点击被拦截并关闭菜单，不导航不触发按钮；第二次恢复正常。批量选择逻辑合并到同一capture handler。
 - [x] 闹钟进页性能优化：定位 `AlarmView.load` 阻塞等待 `reconcile` 且常规 SQL 把所有 `scheduled` 都逐条重新注册为根因。`reconcile(now, {includeScheduled:true})` 仅用于备份恢复和从权限设置返回；默认只补无 reminder 行的定时事项并重试 failed，已有 scheduled 继续由原生 AlarmManager、开机/时间广播与冷启动 `rescheduleStored` 后台维护。闹钟页先 `syncTriggered` 后并行取设置/卡片/历史/权限并立即展示，权限五项并发，reconcile 改为单飞后台任务并在 synced>0 时刷新列表；新用例验证 routine 零次 native schedule、restore 一次。
 - [x] 四点手柄防误触：`LongPressReorderOptions` 新增 `handleDelay=180ms`，手柄pointerdown不再preventDefault、setPointerCapture或直接进入dragging，只启动确认计时并屏蔽本次click。静止满180ms后走`armFromCard`进入drag-ready/轻震/捕获，之后超过4px才拖动；确认前移动超过8px则清计时、释放状态和点击抑制，把纵滑完整交给原生滚动。`.reorder-handle`静止态改为`touch-action:pan-y`，仅父卡片drag-ready/dragging时为none；主体600ms与备忘录/便签共用逻辑不变。

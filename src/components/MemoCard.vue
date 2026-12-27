@@ -46,7 +46,16 @@ function chooseCategory(categoryId: string | null) {
   emit('set-category', props.memo.id, categoryId);
 }
 
-function onRootClick(event: MouseEvent) {
+function onRootClickCapture(event: MouseEvent) {
+  if (categoryMenuOpen.value) {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target?.closest('.category-menu, .category-trigger')) {
+      event.preventDefault();
+      event.stopPropagation();
+      categoryMenuOpen.value = false;
+      return;
+    }
+  }
   if (!props.selectable) return;
   event.preventDefault();
   event.stopPropagation();
@@ -85,7 +94,7 @@ const statusText = computed(() => {
     :aria-label="props.selectable ? `${props.selected ? '取消选择' : '选择'}备忘录：${memo.title}` : undefined"
     @dragstart.prevent
     @contextmenu.prevent
-    @click.capture="onRootClick"
+    @click.capture="onRootClickCapture"
     @keydown="onRootKeydown"
   >
     <div class="memo-card-top">

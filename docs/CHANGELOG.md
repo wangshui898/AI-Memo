@@ -4,6 +4,13 @@
 
 ## [未发布] - 2026-12-26
 
+### 分类菜单展开时点当前卡片也只关闭，不进入详情或触发按钮
+
+- 根因：当前展开菜单的卡片层级高于 body 遮罩，菜单才可操作；因此点到当前卡片的正文或底部按钮不会命中遮罩，而会直接触发当前 `RouterLink` 详情或完成/闹钟/删除按钮。
+- `MemoCard` 根节点的统一 `click.capture` 检查 `categoryMenuOpen`：目标位于 `.category-menu`（菜单项/空列表）或 `.category-trigger`（当前分类按钮）时放行；当前卡片其余正文、分类标签内部非按钮区域、优先级和操作按钮首次点击均 `preventDefault+stopPropagation`，只设置 `categoryMenuOpen=false` 并返回，不执行目标 handler。关闭后第二次点击恢复正常详情/按钮行为。
+- 原有批量选择态的根捕获逻辑合并进同一 handler：菜单关闭且 `selectable` 时继续阻止 RouterLink 并发出选择事件；非批量普通卡片直接放行。Teleport 外部遮罩对其他卡片/顶栏/底栏的行为保持不变。
+- `npm run typecheck`、Vitest 5 共 24 个测试文件、137 个用例、Vite 生产构建与 Capacitor 同步通过；当前卡片正文/完成/喇叭/删除首下只收菜单、第二下生效，菜单项/当前分类按钮/其他卡片/空白/批量选择由用户真机复验。
+
 ### 分类下拉外部关闭层移出卡片，第一次点旁白只收起菜单
 
 - 根因：`.category-dismiss` 虽然使用 `position:fixed; inset:0`，但它位于带毛玻璃 `backdrop-filter` 的 `.memo-card` 内部；该祖先会为 fixed 子元素建立包含块，使透明层只覆盖当前卡片范围。点到别的卡片时实际命中的是目标卡片，于是菜单还没来得及关闭，目标 `RouterLink` 已跳转详情。
