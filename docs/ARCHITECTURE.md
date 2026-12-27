@@ -135,7 +135,7 @@ V4.3 第 10 节定义 12 张核心表：
 
 - Android 使用 `CapacitorDriver` 操作原生 SQLite；浏览器开发预览使用 `WebSqliteDriver`（SQLite WASM），将数据库字节持久化到 localStorage，两者执行同一套迁移和 Service。
 - 第二阶段新增 v2 迁移并在测试中验证：删除分类后，备忘录按“转为未分类”或“转移至其他分类”更新，提醒保留，历史分类建议的目标置空。
-- 后续迁移依次增加 v3 便签表、v4 使用统计事件、v5 备忘录置顶、v6 便签归档、v7 备忘录/便签排序字段、v8 备忘录软删除回收站；v9 增加 `assistant_operations` 操作账本与助手操作字段；v10 增加 `reminder_fires` 真实触发历史并回填旧版 `triggered` 记录；v11 给 `ai_models` 增加 `purpose`；v12 给 `memo` 增加 `remind_before_minutes`/`remind_after_minutes`（默认0，0～10080且互斥）。迁移版本只向前递增，类别与备份完整性以迁移测试为准。
+- 后续迁移依次增加 v3 便签表、v4 使用统计事件、v5 备忘录置顶、v6 便签归档、v7 备忘录/便签排序字段、v8 备忘录软删除回收站；v9 增加 `assistant_operations` 操作账本与助手操作字段；v10 增加 `reminder_fires` 真实触发历史并回填旧版 `triggered` 记录；v11 给 `ai_models` 增加 `purpose`；v12 给 `memo` 增加 `remind_before_minutes`/`remind_after_minutes`（默认0，0～10080且互斥）；v13 给 `reminder` 增加可空 `ring_count`（仅允许1/3；NULL表示跟随全局默认，显式值表示单卡固定选择）。迁移版本只向前递增，类别与备份完整性以迁移测试为准。
 - 数据库版本只向前递增；每个版本拥有不可变的升级步骤和校验查询。
 - 初始化、回滚测试与重复启动测试从空数据库和上一版本快照分别执行。
 - 多表写入由 Service 开启事务；Android 提醒注册是外部副作用，不能假设与 SQLite 事务原子提交，因此需要可重试的状态与补偿流程。
@@ -234,6 +234,8 @@ GitHub Raw / 自建 HTTPS（可拼接代理前缀或 {url} 模板）
 - 接收器使用字符串集合 `triggered` 回传触发 ID，插件兼容旧布尔键；一次性提醒同步为 `triggered`，重复提醒继续为下一周期的 `scheduled`。
 - `ReminderNotifications` 为广播与前台服务共用一条高优先级 `CATEGORY_ALARM`/FullScreenIntent 通知；v4 通知渠道保持静音且不震动，只承担视觉与全屏入口。到点后 `ReminderReceiver` 通过 `ContextCompat.startForegroundService` 启动 `ReminderRingService`（manifest `foregroundServiceType=mediaPlayback`，声明 `FOREGROUND_SERVICE` 与 `FOREGROUND_SERVICE_MEDIA_PLAYBACK`），服务用 `MediaPlayer` + `USAGE_ALARM` 直接循环播放系统闹钟铃声并驱动原生 `Vibrator`，约15秒后停止发声但保留通知。`ReminderAlarmActivity` 是独立原生全屏提醒页，不依赖 WebView；关闭时停止铃声服务并取消通知，Android 14+ 需 `USE_FULL_SCREEN_INTENT`。第三方 APP 不能静默写入厂商系统“时钟”列表，APP 不宣称已创建时钟条目。
 - 全局闹钟设置在每次 `ReminderService.schedule` 时读取：默认开启开关同时约束手动新建、语音和 AI 创建；通知方式决定 `ReminderRingService` 是否播放铃声/震动，连续三次由 `ReminderReceiver` 用系统闹钟调度顺序执行，间隔由原生 SharedPreferences 保存，最终一次才回传触发 ID。`cancelByMemoId` 必须取消剩余 AlarmManager 并停止当前铃声服务与通知。
+- 单卡响铃次数：`reminder.ring_count=NULL` 时沿用全局 `ringMode`；用户从卡片下拉选择一次/三次后写显式1/3并立即以同一触发时间重新注册（已过期/已关闭/已触发记录只持久化偏好，不重新激活），后续 `reconcile`、`reconfigureScheduled`、应用重启和备份恢复都优先保留显式值。`listCards()` 返回未删除、未完成备忘录关联的 `scheduled/failed/triggered/cancelled` 卡片供主页和历史共同派生。
+- 主列表状态：`visibleReminders` 将 `scheduled且remind_at<=当前时间` 的过期卡片从主列表过滤，只保留待提醒（蓝）、triggered已提醒（红）、cancelled已关闭（黑）、failed未注册；过期项不占主列表，自动只归左上角历史。左上角“闹钟记录”由 `recordGroups` 分组：已提醒来自 `reminder_fires`（保留单条删除与清空已提醒）、已关闭来自 cancelled 卡片、已过期来自未触发的过期 scheduled 卡片、未注册来自 failed 卡片。主页每2.5秒静默更新 `alarmNow`、`syncTriggered()` 并重读卡片与触发历史，使已到点的待提醒自动移出主列表并出现在历史的已过期组。
 - 闹钟卡片喇叭只反映真实 `reminder.status === 'scheduled'`；开启要求未来计划时间，关闭写 `cancelled` 并从有效闹钟主列表隐藏。保存全局设置时 `reconfigureScheduled` 只重注册未删除、未完成且未来有效的当前闹钟。
 - 闹钟主列表始终 `JOIN memo`，仅显示 `memo.deleted_at IS NULL` 且 `scheduled` / `failed` 的有效项；删除、完成、取消与已触发项隐藏，恢复并在未来重新 reconcile 后显示。收到原生触发 ID 时先写 `reminder_fires` 再推进/更新 `reminder`，因此重复提醒推进后仍能回看每次真实响铃，未回传的定时或失败记录不会进入历史。
 
@@ -263,7 +265,7 @@ GitHub Raw / 自建 HTTPS（可拼接代理前缀或 {url} 模板）
 - 分类收藏与图标默认：纯函数测试验证单个 emoji grapheme（含变体/ZWJ/keycap）、拒绝普通文本/多 emoji、重启解析去重/过滤预设、新增置顶与上限、删除保序；测试同时断言 `DEFAULT_APP_ICON_STYLE/APP_ICON_OPTIONS/appIconUrl` 指向 `brain` 思维清单。收藏 `app_settings` 持久化与原生启动迁移需 Android Runner/真机验证。
 - 原生提醒：必须经过 Android 构建和真机场景；仅验证 TypeScript 调用参数不构成“提醒可靠”的证据。
 - 提醒历史：单元测试验证删除过滤、恢复重显、真实触发写历史、一次性主列表迁移及重复提醒历史保留；只有真机系统广播/通知实际触发并回传 ID 才能产生生产历史。
-- 闹钟配置：服务测试验证默认开启/关闭、卡片喇叭 toggle、连续三次/仅震动/间隔参数传给原生桥。Android 端本轮改为 `setAlarmClock`、共享全屏通知、媒体播放前台服务与系统闹钟铃声/震动；Java 编译、Android 14+ FGS 类型权限、后台/锁屏/重启真实响铃及厂商省电策略只能在 GitHub Runner 和真机验收，不能由 TypeScript 单测代替。
+- 闹钟配置：服务测试验证默认开启/关闭、卡片喇叭 toggle、连续三次/仅震动/间隔参数传给原生桥；v13 nullable ring_count迁移、全局默认NULL跟随、单卡显式1/3即时重排并在普通reschedule/reconfigure中保持；`listCards`覆盖待提醒、已提醒、已关闭、过期scheduled且排除completed/deleted，主页过滤器让过期只进左上角历史。Android端`setAlarmClock`、共享全屏通知、媒体播放前台服务与系统铃声/震动由Runner/真机验收。
 - 主页统计/便签与手势：`tests/memoCompletion.spec.ts` 增补分类 scope 用例，验证全部/指定分类/未分类的六项统计分别计算、切换分类同时刷新列表与统计、分类内一键清空只处理当前分类；`tests/reorderPreview.spec.ts` 用不同高度卡片验证向下/向上拖动时其他卡片的实时位移、落点自身不变与无效输入。便签复制使用 `navigator.clipboard.writeText` 并带 `execCommand('copy')` 回退；键盘隐藏、0.6秒主体拖动、长按后的非被动touchmove捕获、2秒弹出复制按钮、四点手柄即时拖动、笔记详情路由、表单毛玻璃外观和统一按压反馈由类型检查、生产构建与用户真机最终确认。
 - 备份/WebDAV：`tests/backupScopes.spec.ts` 7用例覆盖配置备份隔离业务与密码、恢复头像/主题/APP图标/设置及自定义备份目录、数据备份隔离配置并恢复备忘录/便签/分类、加密密码错误/缺失、配置/数据跨入口拒绝、旧 WebDAV 明文密码迁移到安全存储、本地目录默认/规范化/越界拒绝、时间文件名解析及多命名空间 PROPFIND XML。真实账号连接、目录创建、列出云端文件、上传后点选恢复需用户用实际 WebDAV 服务验收；Android OkHttp/LocalBackup Java 插件需 GitHub Actions 编译与真机配置目录/下载路径确认。
 - 时间状态：纯函数验证 `memoTimeUrgency` 在 >2h、=2h、1h+1ms、=1h、30m+1ms、=30m、到期前1ms 的 two-hour/one-hour/imminent 分级，以及 due 60 秒、overdue 与边界跨越；`memoTimeState` 保持 upcoming/due/overdue 兼容，服务测试验证 upcoming/overdue 列表和统计在宽限分钟结束后迁移。真机 2s/1s 动画节奏与常亮视觉由用户确认。

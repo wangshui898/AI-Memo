@@ -162,6 +162,13 @@ describe('database migrations', () => {
     const rows = await driver.query<{ remind_before_minutes: number; remind_after_minutes: number }>("SELECT remind_before_minutes, remind_after_minutes FROM memo WHERE id = 'legacy-offset-check'");
     expect(rows[0]).toEqual({ remind_before_minutes: 0, remind_after_minutes: 0 });
   });
+
+  it('adds nullable per-reminder ring count in migration v13', async () => {
+    const columns = await driver.query<{ name: string; dflt_value: string | null }>('PRAGMA table_info(reminder)');
+    const ringCount = columns.find((column) => column.name === 'ring_count');
+    expect(ringCount).toBeTruthy();
+    expect(ringCount?.dflt_value).toBeNull();
+  });
 });
 
 describe('memo service', () => {

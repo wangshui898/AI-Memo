@@ -308,4 +308,11 @@ export const migrations: DatabaseMigration[] = [
       `ALTER TABLE memo ADD COLUMN remind_after_minutes INTEGER NOT NULL DEFAULT 0 CHECK (remind_after_minutes >= 0 AND remind_after_minutes <= 10080)`,
     ],
   },
+  {
+    version: 13,
+    statements: [
+      // 空值代表跟随全局默认；用户单独选择一次/三次后固定保存，后续重启、重排与备份均保留。
+      `ALTER TABLE reminder ADD COLUMN ring_count INTEGER CHECK (ring_count IS NULL OR ring_count IN (1, 3))`,
+    ],
+  },
 ];

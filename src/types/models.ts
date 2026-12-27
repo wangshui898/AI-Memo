@@ -43,6 +43,7 @@ export interface Reminder {
   remindAt: number;
   timezone: string;
   repeatRule: string | null;
+  ringCount: 1 | 3 | null;
   notificationId: number | null;
   status: ReminderStatus;
   createdAt: number;

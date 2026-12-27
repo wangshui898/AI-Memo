@@ -11,6 +11,7 @@ interface ReminderRow {
   remind_at: number;
   timezone: string;
   repeat_rule: string | null;
+  ring_count: number | null;
   notification_id: number | null;
   status: ReminderStatus;
   created_at: number;
@@ -47,6 +48,7 @@ function mapRow(row: ReminderRow & { title?: string; content?: string }): Remind
     remindAt: Number(row.remind_at),
     timezone: row.timezone,
     repeatRule: row.repeat_rule,
+    ringCount: row.ring_count === 1 || row.ring_count === 3 ? row.ring_count : null,
     notificationId: row.notification_id !== null ? Number(row.notification_id) : null,
     status: row.status,
     createdAt: Number(row.created_at),
@@ -67,7 +69,7 @@ export class DefaultReminderService {
     this.alarmSettings = alarmSettings ?? new DefaultAlarmSettingsService(driver);
   }
 
-  async schedule(memoId: string, remindAt: number, repeatRule?: string | null): Promise<ReminderListItem> {
+  async schedule(memoId: string, remindAt: number, repeatRule?: string | null, ringCountOverride?: 1 | 3 | null): Promise<ReminderListItem> {
     const memo = await this.driver.query<{ id: string; title: string; content: string }>('SELECT id, title, content FROM memo WHERE id = ? AND deleted_at IS NULL LIMIT 1', [memoId]);
     if (!memo[0]) throw new Error('备忘录不存在或已删除，无法设置提醒。');
     if (!Number.isFinite(remindAt) || remindAt <= Date.now()) throw new Error('提醒时间已经过去，请选择未来的时间。');
@@ -76,7 +78,9 @@ export class DefaultReminderService {
     const timezone = localTimezone();
     const now = Date.now();
     const alarmSettings = await this.alarmSettings.get();
-    const ringCount = alarmSettings.ringMode === 'three' ? 3 : 1;
+    const existingRingCount = existing[0]?.ring_count === 1 || existing[0]?.ring_count === 3 ? existing[0].ring_count : null;
+    const explicitRingCount = ringCountOverride === 1 || ringCountOverride === 3 ? ringCountOverride : existingRingCount;
+    const ringCount = explicitRingCount ?? (alarmSettings.ringMode === 'three' ? 3 : 1);
     const intervalMs = alarmSettings.followUpMinutes * 60_000;
     const soundEnabled = alarmSettings.notificationMode === 'sound_vibrate' || alarmSettings.notificationMode === 'sound';
     const vibrateEnabled = alarmSettings.notificationMode === 'sound_vibrate' || alarmSettings.notificationMode === 'vibrate';
@@ -91,20 +95,20 @@ export class DefaultReminderService {
     } catch (error) {
       const reason = error instanceof Error ? error.message : '系统未接受提醒注册。';
       await this.driver.execute(
-        `INSERT INTO reminder (id, memo_id, remind_at, timezone, repeat_rule, notification_id, status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, NULL, 'failed', ?, ?)
+        `INSERT INTO reminder (id, memo_id, remind_at, timezone, repeat_rule, ring_count, notification_id, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, NULL, 'failed', ?, ?)
          ON CONFLICT(id) DO UPDATE SET status = 'failed', remind_at = excluded.remind_at, timezone = excluded.timezone,
-           repeat_rule = excluded.repeat_rule, notification_id = NULL, updated_at = excluded.updated_at`,
-        [id, memoId, remindAt, timezone, repeatRule ?? null, now, now],
+           repeat_rule = excluded.repeat_rule, ring_count = excluded.ring_count, notification_id = NULL, updated_at = excluded.updated_at`,
+        [id, memoId, remindAt, timezone, repeatRule ?? null, explicitRingCount, now, now],
       );
       throw new Error(`提醒未成功注册：${reason}`);
     }
     await this.driver.execute(
-      `INSERT INTO reminder (id, memo_id, remind_at, timezone, repeat_rule, notification_id, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, 'scheduled', ?, ?)
+      `INSERT INTO reminder (id, memo_id, remind_at, timezone, repeat_rule, ring_count, notification_id, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, ?)
        ON CONFLICT(id) DO UPDATE SET status = 'scheduled', remind_at = excluded.remind_at, timezone = excluded.timezone,
-         repeat_rule = excluded.repeat_rule, notification_id = excluded.notification_id, updated_at = excluded.updated_at`,
-      [id, memoId, remindAt, timezone, repeatRule ?? null, notificationId, now, now],
+         repeat_rule = excluded.repeat_rule, ring_count = excluded.ring_count, notification_id = excluded.notification_id, updated_at = excluded.updated_at`,
+      [id, memoId, remindAt, timezone, repeatRule ?? null, explicitRingCount, notificationId, now, now],
     );
     return (await this.findByMemoId(memoId)) as ReminderListItem;
   }
@@ -127,6 +131,30 @@ export class DefaultReminderService {
     return rows.map(mapRow);
   }
 
+  /** 闹钟主页：包含待提醒、已提醒与人为关闭，供卡片显示真实状态。 */
+  async listCards(): Promise<ReminderListItem[]> {
+    const rows = await this.driver.query<ReminderRow & { title: string; content: string }>(
+      `SELECT r.*, m.title, m.content FROM reminder r JOIN memo m ON m.id = r.memo_id
+       WHERE m.deleted_at IS NULL AND m.status = 'active'
+         AND r.status IN ('scheduled', 'failed', 'triggered', 'cancelled')
+       ORDER BY CASE r.status WHEN 'scheduled' THEN 0 WHEN 'failed' THEN 1 WHEN 'triggered' THEN 2 WHEN 'cancelled' THEN 3 ELSE 4 END,
+         CASE WHEN r.status IN ('triggered', 'cancelled') THEN -r.remind_at ELSE r.remind_at END`,
+      [],
+    );
+    return rows.map(mapRow);
+  }
+
+  async setRingCount(reminderId: string, ringCount: 1 | 3): Promise<ReminderListItem | null> {
+    const rows = await this.driver.query<ReminderRow>('SELECT * FROM reminder WHERE id = ? LIMIT 1', [reminderId]);
+    const current = rows[0];
+    if (!current) return null;
+    if (current.status === 'scheduled' && Number(current.remind_at) > Date.now()) {
+      return this.schedule(current.memo_id, Number(current.remind_at), current.repeat_rule, ringCount);
+    }
+    await this.driver.execute('UPDATE reminder SET ring_count = ?, updated_at = ? WHERE id = ?', [ringCount, Date.now(), reminderId]);
+    return this.findByMemoId(current.memo_id);
+  }
+
   async findByMemoId(memoId: string): Promise<ReminderListItem | null> {
     const rows = await this.driver.query<ReminderRow & { title: string; content: string }>(
       'SELECT r.*, m.title, m.content FROM reminder r JOIN memo m ON m.id = r.memo_id WHERE r.memo_id = ? LIMIT 1',
@@ -137,8 +165,8 @@ export class DefaultReminderService {
 
   /** Re-registers missing/failed active reminders and heals native registration after reboot, restore or permission grant. */
   async reconcile(now = Date.now()): Promise<ReminderReconcileResult> {
-    const rows = await this.driver.query<{ memo_id: string; scheduled_at: number; remind_before_minutes: number; remind_after_minutes: number; repeat_rule: string | null }>(
-      `SELECT m.id AS memo_id, m.scheduled_at, m.remind_before_minutes, m.remind_after_minutes, r.repeat_rule
+    const rows = await this.driver.query<{ memo_id: string; scheduled_at: number; remind_before_minutes: number; remind_after_minutes: number; repeat_rule: string | null; ring_count: number | null }>(
+      `SELECT m.id AS memo_id, m.scheduled_at, m.remind_before_minutes, m.remind_after_minutes, r.repeat_rule, r.ring_count
        FROM memo m LEFT JOIN reminder r ON r.memo_id = m.id
        WHERE m.deleted_at IS NULL AND m.status = 'active' AND m.scheduled_at IS NOT NULL
          AND (r.id IS NULL OR r.status IN ('scheduled', 'failed'))`,
@@ -155,7 +183,7 @@ export class DefaultReminderService {
     let message: string | null = null;
     for (const row of candidates) {
       try {
-        await this.schedule(row.memo_id, row.triggerAt, row.repeat_rule);
+        await this.schedule(row.memo_id, row.triggerAt, row.repeat_rule, row.ring_count === 1 || row.ring_count === 3 ? row.ring_count : null);
         synced += 1;
       } catch (error) {
         failed += 1;
@@ -167,8 +195,8 @@ export class DefaultReminderService {
 
   /** 保存全局闹钟设置后，把响铃次数/声音/震动重新写入现有未来闹钟。 */
   async reconfigureScheduled(now = Date.now()): Promise<{ total: number; synced: number; failed: number }> {
-    const rows = await this.driver.query<{ memo_id: string; remind_at: number; repeat_rule: string | null }>(
-      `SELECT r.memo_id, r.remind_at, r.repeat_rule FROM reminder r JOIN memo m ON m.id = r.memo_id
+    const rows = await this.driver.query<{ memo_id: string; remind_at: number; repeat_rule: string | null; ring_count: number | null }>(
+      `SELECT r.memo_id, r.remind_at, r.repeat_rule, r.ring_count FROM reminder r JOIN memo m ON m.id = r.memo_id
        WHERE m.deleted_at IS NULL AND m.status = 'active' AND r.status = 'scheduled' AND r.remind_at > ?`,
       [now],
     );
@@ -176,7 +204,7 @@ export class DefaultReminderService {
     let failed = 0;
     for (const row of rows) {
       try {
-        await this.schedule(row.memo_id, Number(row.remind_at), row.repeat_rule);
+        await this.schedule(row.memo_id, Number(row.remind_at), row.repeat_rule, row.ring_count === 1 || row.ring_count === 3 ? row.ring_count : null);
         synced += 1;
       } catch {
         failed += 1;

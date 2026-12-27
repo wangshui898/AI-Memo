@@ -101,4 +101,67 @@ describe('native reminder scheduling chain', () => {
       ringCount: 3, intervalMs: 180000, soundEnabled: false, vibrateEnabled: true,
     }));
   });
+
+  it('stores a per-card once/three-times choice and preserves explicit choices during native reconfiguration', async () => {
+    await services.alarmSettings.save({ defaultEnabled: true, notificationMode: 'sound_vibrate', ringMode: 'three', followUpMinutes: 5 });
+    const future = Date.now() + 3_600_000;
+    const firstMemo = await services.memo.create({ title: '跟随全局三次', scheduledAt: future });
+    const secondMemo = await services.memo.create({ title: '单独改一次', scheduledAt: future + 60_000 });
+    const scheduleSpy = vi.spyOn(reminderBridge, 'schedule').mockResolvedValue({ scheduled: true, notificationId: 4321 });
+    const first = await services.reminder.schedule(firstMemo.id, future);
+    const second = await services.reminder.schedule(secondMemo.id, future + 60_000);
+    expect(first.ringCount).toBeNull();
+    expect(second.ringCount).toBeNull();
+    expect(scheduleSpy).toHaveBeenLastCalledWith(expect.objectContaining({ ringCount: 3 }));
+
+    const changed = await services.reminder.setRingCount(second.id, 1);
+    expect(changed?.ringCount).toBe(1);
+    expect(scheduleSpy).toHaveBeenLastCalledWith(expect.objectContaining({ id: second.id, ringCount: 1 }));
+    const rescheduled = await services.reminder.schedule(secondMemo.id, future + 120_000, null);
+    expect(rescheduled.ringCount).toBe(1);
+    expect(scheduleSpy).toHaveBeenLastCalledWith(expect.objectContaining({ id: second.id, ringCount: 1 }));
+
+    scheduleSpy.mockClear();
+    await services.reminder.reconfigureScheduled();
+    const calls = new Map((scheduleSpy.mock.calls as unknown as Array<[{ id: string; ringCount: number }]>).map(([input]) => [input.id, input.ringCount]));
+    expect(calls.get(first.id)).toBe(3);
+    expect(calls.get(second.id)).toBe(1);
+  });
+
+  it('lists pending, reminded, manually closed and expired alarms while excluding completed or deleted memos', async () => {
+    const future = Date.now() + 3_600_000;
+    const pendingMemo = await services.memo.create({ title: '待提醒卡片', scheduledAt: future });
+    const pending = await services.reminder.schedule(pendingMemo.id, future);
+    const firedMemo = await services.memo.create({ title: '响过的卡片', scheduledAt: future + 60_000 });
+    const fired = await services.reminder.schedule(firedMemo.id, future + 60_000);
+    const closedMemo = await services.memo.create({ title: '手动关闭卡片', scheduledAt: future + 120_000 });
+    const closed = await services.reminder.schedule(closedMemo.id, future + 120_000);
+    await services.reminder.cancelByMemoId(closedMemo.id);
+    const expiredMemo = await services.memo.create({ title: '漏响过期卡片', scheduledAt: future + 180_000 });
+    const expired = await services.reminder.schedule(expiredMemo.id, future + 180_000);
+    await driver.execute('UPDATE reminder SET remind_at = ? WHERE id = ?', [Date.now() - 60_000, expired.id]);
+    const completedMemo = await services.memo.create({ title: '完成后的卡片', scheduledAt: future + 240_000 });
+    await services.reminder.schedule(completedMemo.id, future + 240_000);
+    await services.memo.complete(completedMemo.id);
+    const deletedMemo = await services.memo.create({ title: '删除后的卡片', scheduledAt: future + 300_000 });
+    await services.reminder.schedule(deletedMemo.id, future + 300_000);
+    await services.memo.remove(deletedMemo.id);
+    vi.spyOn(reminderBridge, 'getTriggered').mockResolvedValueOnce([fired.id]);
+    vi.spyOn(reminderBridge, 'clearTriggered').mockResolvedValueOnce();
+    await services.reminder.syncTriggered();
+
+    const cards = await services.reminder.listCards();
+    expect(Object.fromEntries(cards.map((card) => [card.memoId, card.status]))).toEqual({
+      [pendingMemo.id]: 'scheduled',
+      [firedMemo.id]: 'triggered',
+      [closedMemo.id]: 'cancelled',
+      [expiredMemo.id]: 'scheduled',
+    });
+    expect(cards.find((card) => card.id === pending.id)?.ringCount).toBeNull();
+    expect(cards.find((card) => card.id === closed.id)?.status).toBe('cancelled');
+    expect(cards.find((card) => card.id === expired.id)?.remindAt).toBeLessThan(Date.now());
+    const closedAfterChange = await services.reminder.setRingCount(closed.id, 3);
+    expect(closedAfterChange?.ringCount).toBe(3);
+    expect((await services.reminder.listCards()).find((card) => card.id === closed.id)?.ringCount).toBe(3);
+  });
 });

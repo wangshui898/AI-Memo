@@ -7,7 +7,6 @@ import { getServiceRegistry } from '@/services/runtime';
 import { reminderBridge } from '@/native/reminderBridge';
 import { useUiStore } from '@/stores/ui';
 import type { ReminderFireItem, ReminderListItem } from '@/services';
-import type { ReminderStatus } from '@/types/models';
 import { formatDateTime } from '@/utils/format';
 
 type PermissionKey = 'notification' | 'exactAlarm' | 'fullScreenIntent' | 'batteryOptimization';
@@ -19,11 +18,18 @@ const historyOpen = ref(false);
 const historyLoading = ref(true);
 const historyBusy = ref(false);
 const historyClearing = ref(false);
+const defaultRingMode = ref<'once' | 'three'>('once');
+const openRingMenuId = ref<string | null>(null);
+const updatingRingId = ref<string | null>(null);
+const ringOptions = [1, 3] as const;
+const alarmNow = ref(Date.now());
+let statusTimer: number | null = null;
 const search = ref('');
 const visibleReminders = computed(() => {
   const keyword = search.value.trim().toLowerCase();
-  if (!keyword) return reminders.value;
-  return reminders.value.filter((item) => `${item.title} ${item.content}`.toLowerCase().includes(keyword));
+  const current = reminders.value.filter((item) => !(item.status === 'scheduled' && item.remindAt <= alarmNow.value));
+  if (!keyword) return current;
+  return current.filter((item) => `${item.title} ${item.content}`.toLowerCase().includes(keyword));
 });
 const loading = ref(true);
 const error = ref('');
@@ -38,25 +44,87 @@ const requiredPermissions = computed(() => {
   return missing;
 });
 
-function statusLabel(status: ReminderStatus): string {
-  const labels: Record<ReminderStatus, string> = {
-    scheduled: '待提醒',
-    triggered: '已触发',
-    cancelled: '已取消',
-    completed: '已完成',
-    failed: '注册失败',
-  };
-  return labels[status] ?? status;
+function ringCount(item: ReminderListItem): 1 | 3 {
+  return item.ringCount ?? (defaultRingMode.value === 'three' ? 3 : 1);
+}
+
+function ringLabel(value: 1 | 3): string {
+  return value === 3 ? '三次' : '一次';
+}
+
+function reminderState(item: ReminderListItem): { label: string; tone: string } {
+  if (item.status === 'triggered') return { label: '已提醒', tone: 'reminded' };
+  if (item.status === 'cancelled') return { label: '已关闭', tone: 'closed' };
+  if (item.status === 'failed') return { label: '未注册', tone: 'failed' };
+  return { label: '待提醒', tone: 'pending' };
+}
+
+interface AlarmRecordGroup {
+  key: 'reminded' | 'closed' | 'expired' | 'failed';
+  label: string;
+  items: Array<{ key: string; fireId?: string; title: string; detail: string }>;
+}
+
+const recordGroups = computed<AlarmRecordGroup[]>(() => {
+  const now = alarmNow.value;
+  const reminded = triggeredHistory.value.map((item) => ({
+    key: `fire:${item.id}`, fireId: item.id, title: item.title,
+    detail: `${formatDateTime(item.scheduledAt)} · ${item.repeatRule ? '重复提醒' : '一次提醒'}`,
+  }));
+  const reminderItems = (filter: (item: ReminderListItem) => boolean) => reminders.value.filter(filter).map((item) => ({
+    key: `reminder:${item.id}`, title: item.title,
+    detail: `${formatDateTime(item.remindAt)} · ${ringLabel(ringCount(item))}`,
+  }));
+  const groups: AlarmRecordGroup[] = [
+    { key: 'reminded', label: '已提醒', items: reminded },
+    { key: 'closed', label: '已关闭', items: reminderItems((item) => item.status === 'cancelled') },
+    { key: 'expired', label: '已过期', items: reminderItems((item) => item.status === 'scheduled' && item.remindAt <= now) },
+    { key: 'failed', label: '未注册', items: reminderItems((item) => item.status === 'failed') },
+  ];
+  return groups.filter((group) => group.items.length > 0);
+});
+
+const recordCount = computed(() => recordGroups.value.reduce((count, group) => count + group.items.length, 0));
+
+function repeatLabel(rule: string | null): string {
+  if (!rule) return '';
+  if (rule.includes('DAILY')) return '每天重复';
+  if (rule.includes('WEEKLY')) return '每周重复';
+  if (rule.includes('MONTHLY')) return '每月重复';
+  return '重复';
+}
+
+function toggleRingMenu(id: string) {
+  openRingMenuId.value = openRingMenuId.value === id ? null : id;
+}
+
+async function chooseRingCount(item: ReminderListItem, value: 1 | 3) {
+  openRingMenuId.value = null;
+  if (updatingRingId.value || ringCount(item) === value) return;
+  updatingRingId.value = item.id;
+  error.value = '';
+  try {
+    await getServiceRegistry().reminder.setRingCount(item.id, value);
+    reminders.value = await getServiceRegistry().reminder.listCards();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : '修改响铃次数失败。';
+    await refreshStatuses();
+  } finally {
+    updatingRingId.value = null;
+  }
 }
 
 async function load() {
   loading.value = true;
   error.value = '';
   try {
+    alarmNow.value = Date.now();
     const service = getServiceRegistry().reminder;
     await service.syncTriggered();
     const reconciled = await service.reconcile();
-    [reminders.value, triggeredHistory.value] = await Promise.all([service.list(), service.triggeredHistory()]);
+    const settings = await getServiceRegistry().alarmSettings.get();
+    defaultRingMode.value = settings.ringMode;
+    [reminders.value, triggeredHistory.value] = await Promise.all([service.listCards(), service.triggeredHistory()]);
     permission.value = await service.permissionState();
     reconcileMessage.value = reconciled.failed > 0 ? (reconciled.message || `有 ${reconciled.failed} 条提醒尚未注册。`) : '';
   } catch (cause) {
@@ -67,12 +135,24 @@ async function load() {
   }
 }
 
+async function refreshStatuses() {
+  if (document.visibilityState === 'hidden') return;
+  try {
+    alarmNow.value = Date.now();
+    const service = getServiceRegistry().reminder;
+    await service.syncTriggered();
+    [reminders.value, triggeredHistory.value] = await Promise.all([service.listCards(), service.triggeredHistory()]);
+  } catch { /* 后台轮询失败不打断当前列表 */ }
+}
+
 function toggleTriggeredHistory() {
   historyOpen.value = !historyOpen.value;
 }
 
-async function removeTriggeredEntry(item: ReminderFireItem) {
+async function removeTriggeredEntry(historyId: string) {
   if (historyBusy.value) return;
+  const item = triggeredHistory.value.find((entry) => entry.id === historyId);
+  if (!item) return;
   historyBusy.value = true;
   error.value = '';
   try {
@@ -134,8 +214,12 @@ function onVisibilityChange() {
 onMounted(() => {
   document.addEventListener('visibilitychange', onVisibilityChange);
   void load();
+  statusTimer = window.setInterval(() => { void refreshStatuses(); }, 2500);
 });
-onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisibilityChange));
+onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', onVisibilityChange);
+  if (statusTimer !== null) window.clearInterval(statusTimer);
+});
 </script>
 
 <template>
@@ -150,29 +234,34 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisibil
 
     <div v-if="historyOpen" class="history-dismiss" @pointerdown.stop="historyOpen = false"></div>
     <Transition name="history-pop">
-      <aside v-if="historyOpen" class="alarm-history-drawer" aria-label="已提醒闹钟">
+      <aside v-if="historyOpen" class="alarm-history-drawer" aria-label="闹钟记录">
         <div class="history-head">
-          <div><strong>已提醒</strong><span>{{ triggeredHistory.length }}</span></div>
-          <button type="button" aria-label="关闭已提醒记录" @click="historyOpen = false">×</button>
+          <div><strong>闹钟记录</strong><span>{{ recordCount }}</span></div>
+          <button type="button" aria-label="关闭闹钟记录" @click="historyOpen = false">×</button>
         </div>
         <div class="history-list">
           <div v-if="historyLoading" class="history-empty">正在加载…</div>
-          <div v-else-if="triggeredHistory.length === 0" class="history-empty">还没有真实响过的闹钟</div>
+          <div v-else-if="recordGroups.length === 0" class="history-empty">还没有已提醒、已关闭或已过期的闹钟</div>
           <template v-else>
-            <div v-for="item in triggeredHistory" :key="item.id" class="history-item">
-              <span class="history-alarm-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 7a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM12 10v3.5l2.2 1.3M5.5 4.5 3.5 6.5M18.5 4.5l2 2" /></svg></span>
-              <span class="history-copy"><strong>{{ item.title }}</strong><small>{{ formatDateTime(item.scheduledAt) }} · {{ item.repeatRule ? '重复' : '一次' }}</small></span>
-              <HistoryDeleteButton
-                :label="`删除提醒记录：${item.title}`"
-                :disabled="historyBusy"
-                @delete="removeTriggeredEntry(item)"
-              />
-            </div>
+            <section v-for="group in recordGroups" :key="group.key" class="record-group">
+              <header class="record-group-head" :class="group.key"><span aria-hidden="true"></span><strong>{{ group.label }}</strong><small>{{ group.items.length }}</small></header>
+              <div v-for="item in group.items" :key="item.key" class="history-item">
+                <span class="history-alarm-icon" :class="group.key" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 7a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM12 10v3.5l2.2 1.3M5.5 4.5 3.5 6.5M18.5 4.5l2 2" /></svg></span>
+                <span class="history-copy"><strong>{{ item.title }}</strong><small>{{ item.detail }}</small></span>
+                <HistoryDeleteButton
+                  v-if="item.fireId"
+                  :label="`删除提醒记录：${item.title}`"
+                  :disabled="historyBusy"
+                  @delete="removeTriggeredEntry(item.fireId)"
+                />
+              </div>
+            </section>
           </template>
         </div>
         <HistoryClearButton
           :busy="historyClearing"
           :disabled="historyBusy || triggeredHistory.length === 0"
+          label="清空已提醒"
           @clear="clearTriggeredEntries"
         />
       </aside>
@@ -199,16 +288,33 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisibil
     <div v-if="loading" class="alarm-empty glass-surface">正在加载提醒…</div>
     <div v-else-if="visibleReminders.length === 0" class="alarm-empty glass-surface">
       <div>⏰</div>
-      <p>{{ search.trim() ? '没有匹配的提醒' : '还没有设置提醒。给备忘录设置计划时间并开启提醒后会出现在这里。' }}</p>
+      <p>{{ search.trim() ? '没有匹配的提醒' : recordCount > 0 ? '当前没有待提醒或已关闭的闹钟，点击左上角可查看已过期等记录。' : '还没有设置提醒。给备忘录设置计划时间并开启提醒后会出现在这里。' }}</p>
     </div>
     <div v-else class="alarm-list">
-      <article v-for="item in visibleReminders" :key="item.id" class="alarm-row glass-surface" :class="item.status">
+      <article v-for="item in visibleReminders" :key="item.id" class="alarm-row glass-surface" :class="[item.status, { 'menu-open': openRingMenuId === item.id }]">
         <div class="alarm-icon">⏰</div>
         <div class="alarm-main">
           <strong>{{ item.title }}</strong>
-          <span>{{ formatDateTime(item.remindAt) }} · {{ statusLabel(item.status) }}</span>
+          <span>{{ formatDateTime(item.remindAt) }}<template v-if="item.repeatRule"> · {{ repeatLabel(item.repeatRule) }}</template></span>
         </div>
-        <span class="alarm-status" :class="{ failed: item.status === 'failed', triggered: item.status === 'triggered' }">{{ item.repeatRule ? '重复' : '一次' }}</span>
+        <div class="alarm-controls">
+          <div class="alarm-ring-control">
+            <button type="button" class="alarm-count-select" :class="{ open: openRingMenuId === item.id }" :disabled="updatingRingId === item.id" :aria-expanded="openRingMenuId === item.id" aria-haspopup="listbox" :aria-label="`响铃次数：${ringLabel(ringCount(item))}`" @click.stop="toggleRingMenu(item.id)">
+              <svg class="count-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
+              <span>{{ updatingRingId === item.id ? '保存中' : ringLabel(ringCount(item)) }}</span>
+            </button>
+            <template v-if="openRingMenuId === item.id">
+              <div class="alarm-ring-dismiss" @click.stop="openRingMenuId = null"></div>
+              <div class="alarm-ring-menu" role="listbox" aria-label="选择响铃次数">
+                <button v-for="value in ringOptions" :key="value" type="button" class="alarm-ring-option" :class="{ active: ringCount(item) === value }" role="option" :aria-selected="ringCount(item) === value" @click.stop="chooseRingCount(item, value)">
+                  <span>{{ ringLabel(value) }}</span>
+                  <svg v-if="ringCount(item) === value" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10" /></svg>
+                </button>
+              </div>
+            </template>
+          </div>
+          <span class="alarm-status" :class="reminderState(item).tone">{{ reminderState(item).label }}</span>
+        </div>
       </article>
     </div>
   </section>
@@ -230,7 +336,20 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisibil
 .history-head button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--color-muted); font-size: 20px; cursor: pointer; }
 .history-list { display: flex; flex: 1; flex-direction: column; gap: 3px; min-height: 0; padding: 6px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .history-item { display: flex; flex: none; align-items: center; gap: 7px; min-height: 42px; padding: 6px 7px; border-radius: 11px; }
+.record-group { display: flex; flex-direction: column; gap: 2px; margin-bottom: 4px; }
+.record-group-head { display: flex; align-items: center; gap: 6px; padding: 4px 7px 3px; color: var(--color-muted); }
+.record-group-head > span { width: 6px; height: 6px; border-radius: 50%; background: var(--color-muted); }
+.record-group-head.reminded > span { background: #dc2626; }
+.record-group-head.closed > span { background: #111827; }
+.record-group-head.expired > span { background: #b07c52; }
+.record-group-head.failed > span { background: var(--danger); }
+.record-group-head strong { font-size: 11px; font-weight: 700; }
+.record-group-head small { margin-left: auto; font-size: 9.5px; }
 .history-alarm-icon { display: grid; place-items: center; flex: none; width: 25px; height: 25px; border-radius: 8px; background: rgba(16, 155, 128, .12); color: #0f9b82; }
+.history-alarm-icon.reminded { background: rgba(220, 38, 38, .12); color: #dc2626; }
+.history-alarm-icon.closed { background: rgba(17, 24, 39, .1); color: #111827; }
+.history-alarm-icon.expired { background: rgba(176, 124, 82, .14); color: #9a7049; }
+.history-alarm-icon.failed { background: var(--danger-surface); color: var(--danger); }
 .history-alarm-icon svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .history-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 1px; }
 .history-copy strong { overflow: hidden; color: var(--color-ink); font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
@@ -255,20 +374,47 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisibil
 .alarm-empty div { font-size: 32px; margin-bottom: 6px; }
 .alarm-empty p { margin: 0; font-size: 13px; line-height: 1.65; }
 .alarm-list { display: flex; flex-direction: column; gap: 11px; }
-.alarm-row { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 22px; }
+.alarm-row { position: relative; display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 22px; }
+.alarm-row.menu-open { z-index: 46; }
 .alarm-icon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px; background: rgba(79,140,255,.14); font-size: 21px; }
 .alarm-main { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 3px; }
 .alarm-main strong { overflow: hidden; color: var(--color-ink); font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
 .alarm-main span { color: var(--color-muted); font-size: 12px; }
-.alarm-status { flex: none; padding: 3px 8px; border-radius: 999px; background: rgba(79,140,255,.13); color: var(--accent); font-size: 11px; }
-.alarm-status.triggered { background: rgba(16,155,128,.14); color: #0f8b74; }
+.alarm-controls { display: flex; flex: none; align-items: center; gap: 5px; }
+.alarm-ring-control { position: relative; z-index: 42; }
+.alarm-count-select, .alarm-status { display: inline-flex; align-items: center; justify-content: center; height: 25px; padding: 0 8px; border: 1px solid transparent; border-radius: 999px; font-size: 11px; font-weight: 650; line-height: 1; white-space: nowrap; }
+.alarm-count-select { gap: 1px; padding-left: 5px; border-color: var(--glass-border); background: var(--control-bg); color: var(--color-ink); cursor: pointer; }
+.alarm-count-select:disabled { opacity: .56; cursor: wait; }
+.count-chevron { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .16s ease; }
+.alarm-count-select.open .count-chevron { transform: rotate(180deg); }
+.alarm-ring-dismiss { position: fixed; inset: 0; z-index: 40; background: transparent; }
+.alarm-ring-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 43; display: flex; flex-direction: column; gap: 2px; width: 102px; padding: 5px; border: 1px solid var(--glass-border); border-radius: 13px; background: linear-gradient(145deg, #eef4ff 0%, #f6f2ff 52%, #eaf8f7 100%); box-shadow: 0 12px 30px rgba(30, 45, 82, .24); }
+[data-theme="dark"] .alarm-ring-menu { background: linear-gradient(145deg, #0f172a 0%, #151c32 52%, #112124 100%); box-shadow: 0 12px 30px rgba(0, 0, 0, .46); }
+.alarm-ring-option { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 32px; padding: 0 8px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--color-ink); font-size: 11.5px; font-weight: 600; cursor: pointer; }
+.alarm-ring-option.active { border-color: rgba(79, 140, 255, .24); background: rgba(79, 140, 255, .11); color: var(--accent); }
+.alarm-ring-option svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.alarm-status.pending { background: rgba(79, 140, 255, .13); color: var(--accent); }
+.alarm-status.reminded { background: rgba(220, 38, 38, .14); color: #dc2626; }
+.alarm-status.closed { border-color: #111827; background: #111827; color: #fff; }
+.alarm-status.expired { background: rgba(180, 138, 96, .16); color: #9a7049; }
 .alarm-status.failed { background: var(--danger-surface); color: var(--danger-ink); }
-.alarm-row.triggered { opacity: .78; }
-.alarm-row.cancelled, .alarm-row.completed { opacity: .6; }
+.alarm-row.triggered { opacity: .9; }
+.alarm-row.cancelled { opacity: .84; }
 .alarm-row.failed { border-color: rgba(224, 98, 107, .28) !important; }
 [data-theme="dark"] .permission-hint { border-color: rgba(251,191,36,.2); background: rgba(180,83,9,.16); color: #f5cc7a; }
 [data-theme="dark"] .alarm-sync-warning { color: #f5cc7a; }
+[data-theme="dark"] .alarm-status.reminded { background: rgba(248, 113, 113, .16); color: #fca5a5; }
+[data-theme="dark"] .alarm-status.closed { border-color: #0b1020; background: #0b1020; color: #e5e7eb; }
+[data-theme="dark"] .alarm-status.expired { background: rgba(201, 162, 126, .16); color: #d9b591; }
+[data-theme="dark"] .record-group-head.closed > span { background: #cbd5e1; }
+[data-theme="dark"] .history-alarm-icon.closed { background: rgba(203, 213, 225, .12); color: #cbd5e1; }
+@media (max-width: 380px) {
+  .alarm-row { gap: 8px; padding: 12px 13px; }
+  .alarm-icon { width: 38px; height: 38px; border-radius: 12px; font-size: 19px; }
+  .alarm-controls { gap: 4px; }
+  .alarm-count-select, .alarm-status { padding-left: 7px; padding-right: 7px; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .alarm-history-toggle, .history-pop-enter-active, .history-pop-leave-active { transition: none; }
+  .alarm-history-toggle, .history-pop-enter-active, .history-pop-leave-active, .count-chevron { transition: none; }
 }
 </style>

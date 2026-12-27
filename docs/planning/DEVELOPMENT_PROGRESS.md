@@ -4,7 +4,7 @@
 > 产品需求以 V4.3 为权威；阶段编号沿用 Q-001 已确认的原始进度表口径。
 > 状态说明：`[ ]` 未完成、`[/]` 进行中、`[x]` 已完成、`[!]` 阻塞。实现项标记为 `[x]` 表示代码与文档已落地，不等同于真机、真实账号或云端构建已经验收。
 
-整体进度：P0/P1 功能与 P2 非真机项已完成实现；2026-12-26 完成 NaviX 风格优化、框架/Android/Actions 升级、单助手受控闭环、APP 内置标准时间输出与中文口语归一化协议、提前/延后/相对当前时间提醒、显式提前提醒原话兜底、备注移除、自然语言修改与意图还原、系统闹钟与原生铃声、毛玻璃表单、便签详情、动态拖动/四点即时拖动/2秒复制按钮、分类联动统计、原生闹钟、配置/数据分区备份、本地下载目录导出和原生 WebDAV 列表选择恢复等能力。最新本地类型检查、21 个测试文件 118 个用例、Web 构建和 Capacitor 同步通过，等待本次提交推送后的 GitHub Actions Android 结果与用户真实模型/真机验收。
+整体进度：P0/P1 功能与 P2 非真机项已完成实现；2026-12-26 完成 NaviX 风格优化、框架/Android/Actions 升级、单助手受控闭环、APP 内置标准时间输出与中文口语归一化协议、提前/延后/相对当前时间提醒、显式提前提醒原话兜底、备注移除、自然语言修改与意图还原、系统闹钟与原生铃声、毛玻璃表单、便签详情、动态拖动/四点即时拖动/2秒复制按钮、分类联动统计、原生闹钟、配置/数据分区备份、本地下载目录导出和原生 WebDAV 列表选择恢复等能力。最新本地类型检查、21 个测试文件 121 个用例、Web 构建和 Capacitor 同步通过，等待本次提交推送后的 GitHub Actions Android 结果与用户真实模型/真机验收。
 
 ## 阶段一：工程骨架、数据库地基与 CI/CD
 
@@ -110,6 +110,7 @@
 - [x] 详情改时间与全自绘选择器：详情计划时间嵌入 `GlassDateTimePicker`，选择后更新数据库并同步已有提醒（未来重排/清除或过点取消、未开启不自动开）；`MemoEditorView` 的分类/优先级替换为 `GlassOptionPicker`，时间替换为自绘月历（周一首6周、相邻月、今天/明天/后天）+小时/分钟步进+快捷分钟，完全移除新增/编辑页原生 select/datetime 弹窗。`localDateTimePicker.ts` 提供无UTC本地时间解析格式化。
 - [x] 手势与统计大改：`useLongPressReorder` 主体0.6秒进入drag-ready并setPointerCapture；新增非被动原生touchmove，仅长按成立后preventDefault，修复Android WebView把移动判成滚动并pointercancel导致主体拖动失效；移动实时让位并乐观重排；四点按下立即拖。便签静止2秒只弹出“复制便签内容”按钮并震动，点击才复制（空正文回退标题）并toast，点外/返回关闭，开始拖动取消按钮计时。统计6张紧凑横向卡与分类scope联动。
 - [x] 原生闹钟再修复：精确闹钟用系统 `setAlarmClock`；通知权限不再拒绝落库；v4静音高优先级全屏通知配合 `ReminderRingService` mediaPlayback前台服务，用 `USAGE_ALARM` 播放系统默认闹钟铃声并震动15秒；取消/关闭/全屏页关闭停止服务；Manifest加入FGS权限与服务声明。
+- [x] 单卡响铃次数与状态：v13 reminder.ring_count可空（NULL跟随全局，1/3单卡固定）；`setRingCount`对未来scheduled即时重排原生，已关闭/已提醒/过期只保存偏好；reconcile/reconfigureScheduled保留显式值。卡片前置箭头下拉一次/三次+同款状态胶囊（待提醒蓝/已提醒红/已关闭黑/未注册）；主列表过滤过期scheduled，自动只归左上角“闹钟记录”，记录按已提醒/已关闭/已过期/未注册分组并2.5秒轮询。
 - [x] 2026-12-26 视觉优化：NaviX 风格毛玻璃、紧凑删除确认、统一底部安全区与深色细节
 - [x] 2026-12-26 真机问题修复：Capacitor 9 顶部/左右安全区、卡片主体 `pan-y` 原生竖向滚动与独立排序手柄、AI 对话切页恢复最后一条
 - [x] 便签工具栏按右手操作调整：左侧归档图标+归档，右侧加号+新建便签
@@ -123,5 +124,5 @@
 
 - 当前开发环境不安装系统级 JDK/Android 工具链；本次使用已有 Node 24.24.0 与 `.tools` 中的临时 npm 12.2.3 完成锁文件生成、类型检查、测试、Web 构建和 Capacitor 同步，临时工具不进入版本控制。
 - 本地未运行 Gradle/Android 构建；签名 APK 由 GitHub Runner 执行，若 Runner 报错则继续按日志修复。
-- 自动化基线：类型检查、21个测试文件118个用例、Vite 8.4.6生产构建、Capacitor 9.2.1同步通过。输入法空白修复与弹层统一为CSS/模板改动，既有业务与备份测试全部回归；不同输入法安全区、便签新增、分类/模型/确认/备份弹层的浅色/深色真机观感由用户确认。毛玻璃/拖动/复制与系统闹钟仍需真机；Android OkHttp WebDavPlugin、LocalBackupPlugin、setAlarmClock/FGS铃声服务必须由GitHub Actions编译和用户真实WebDAV账号/真机验收。
+- 自动化基线：类型检查、21个测试文件121个用例、Vite 8.4.6生产构建、Capacitor 9.2.1同步通过。新增v13 nullable ring_count迁移测试、单卡1/3固定与全局跟随/重排保持测试、待提醒/已提醒/已关闭/过期listCards与排除completed/deleted测试；真机下拉菜单/状态颜色/过期自动归类与响铃仍需用户确认。Android OkHttp WebDavPlugin、LocalBackupPlugin、setAlarmClock/FGS铃声服务必须由GitHub Actions编译和用户真实WebDAV账号/真机验收。
 - 原生提醒、语音、动态图标和升级安装必须以真机结果为准；仅通过 TypeScript 单测不视为原生验收完成。
