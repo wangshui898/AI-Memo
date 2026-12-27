@@ -16,6 +16,7 @@ import { DefaultModelService } from './modelService';
 import { DefaultOperationService } from './operationService';
 import { DefaultPromptService } from './promptService';
 import { DefaultPromptRemoteService } from './promptRemoteService';
+import { DefaultInitializationService } from './initializationService';
 import { DefaultQuickNoteService } from './quickNoteService';
 import { DefaultReminderService } from './reminderService';
 import { DefaultSettingsService } from './settingsService';
@@ -46,6 +47,7 @@ export interface ServiceRegistry {
   memoVoice: MemoVoiceExtractionService;
   speechInput: SpeechInputService;
   assistantOperations: AssistantOperationService;
+  initialization: DefaultInitializationService;
 }
 
 export interface CreateServicesOptions extends BackupAutomationOptions {
@@ -86,6 +88,8 @@ export function createServices(driver: SqliteDriver, options: CreateServicesOpti
     memoVoice: new MemoVoiceExtractionService(serviceDriver),
     speechInput: new SpeechInputService(serviceDriver),
     assistantOperations: new AssistantOperationService(serviceDriver, memo, quickNotes, reminder, classification, alarmSettings),
+    // 初始化是显式的破坏性操作，不触发自动备份的改动去抖。
+    initialization: new DefaultInitializationService(driver),
   };
   changeDriver?.onScopeChanged((scope) => backupAutomation.notifyChange(scope));
   return registry;
@@ -96,6 +100,7 @@ export { DefaultAlarmSettingsService, DEFAULT_ALARM_SETTINGS, type AlarmSettings
 export {
   DefaultBackupService,
   CONFIG_SETTING_KEYS,
+  DATA_TABLES,
   DEFAULT_LOCAL_BACKUP_DIRECTORY,
   normalizeLocalBackupDirectory,
   type BackupDocument,
@@ -104,6 +109,7 @@ export {
   type ScopedBackupExport,
   type ScopedBackupImport,
 } from './backupService';
+export { DefaultInitializationService } from './initializationService';
 export {
   DefaultBackupAutomationService,
   BackupChangeDriver,

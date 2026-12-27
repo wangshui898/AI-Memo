@@ -1,12 +1,12 @@
 # 项目状态
 
 > 更新日期：2026-12-26
-> 当前里程碑：功能、视觉优化、框架/工具链升级、单助手闭环、AI 操作结果卡片与确认/撤销、系统闹钟调度与原生铃声、便签分类与已完成/已删除记录恢复、便签独立详情与手势、分类联动统计、输入法贴底与弹层视觉统一、统一备份中心与原生 WebDAV 等已完成，等待本次提交推送后的 GitHub Actions 结果与用户真机/真实账号验收
+> 当前里程碑：功能、视觉优化、框架/工具链升级、单助手闭环、AI 操作结果卡片与确认/撤销、系统闹钟调度与原生铃声、便签分类与已完成/已删除记录恢复、便签独立详情与手势、分类联动统计、输入法贴底与弹层视觉统一、统一备份中心、重置与初始化及原生 WebDAV 等已完成，等待本次提交推送后的 GitHub Actions 结果与用户真机/真实账号验收
 > 阶段进度：代码开发完成；云端构建、真机能力和真实账号联调由用户验收
 
 ## 当前结论
 
-应用功能开发已完成：备忘录、便签、AI 引擎与对话、智能分类与撤销、原生提醒、云端语音输入、加密备份、WebDAV、统计、权限检查、外观导航和提示词管理都已实现。2026-12-26 完成参考 NaviX 的玻璃视觉与细节优化、应用框架/Android 工程/GitHub Actions 整体升级，并将 AI 重构为单一“备忘录智能体”：模型理解文本并返回结构化参数，APP负责追问、校验、执行、回读。最新备份体系拆为配置备份与数据备份：配置覆盖主题、毛玻璃、头像、导航、APP图标及快捷 app_settings；数据覆盖备忘录、便签、分类、提醒与历史。本地导出由原生 MediaStore 写入公共“下载/AI-Memo”并显示实际路径/文件名；WebDAV参照NaviX改为OkHttp原生桥接，支持目录创建、密码迁移安全存储、上传后显示文件名，并在恢复前拉取云端备份列表、手动选择文件后校验恢复。便签分类归属与左上角已完成/已删除记录（分类筛选、重启、恢复）、新增页毛玻璃、便签详情、0.6秒主体拖动/四点即时拖动、卡片复制与独立删除按钮、统一按压、分类联动统计和系统闹钟/铃声前台服务保持。手动新增备忘录的自然语言识别保存现在也会记录识别原话，并复用 AI 对话的绿色新增结果卡写入历史；APK由GitHub Actions产出并由用户手动验收。
+应用功能开发已完成：备忘录、便签、AI 引擎与对话、智能分类与撤销、原生提醒、云端语音输入、加密备份、WebDAV、统计、权限检查、外观导航和提示词管理都已实现。2026-12-26 完成参考 NaviX 的玻璃视觉与细节优化、应用框架/Android 工程/GitHub Actions 整体升级，并将 AI 重构为单一“备忘录智能体”：模型理解文本并返回结构化参数，APP负责追问、校验、执行、回读。最新备份体系拆为配置备份与数据备份：配置覆盖主题、毛玻璃、头像、导航、APP图标及快捷 app_settings；数据覆盖备忘录、便签、分类、提醒与历史。本地导出由原生 MediaStore 写入公共“下载/AI-Memo”并显示实际路径/文件名；WebDAV参照NaviX改为OkHttp原生桥接，支持目录创建、密码迁移安全存储、上传后显示文件名，并在恢复前拉取云端备份列表、手动选择文件后校验恢复。便签分类归属与左上角已完成/已删除记录（分类筛选、重启、恢复）、新增页毛玻璃、便签详情、0.6秒主体拖动/四点即时拖动、卡片复制与独立删除按钮、统一按压、分类联动统计和系统闹钟/铃声前台服务保持。手动新增备忘录的自然语言识别保存现在也会记录识别原话，并复用 AI 对话的绿色新增结果卡写入历史。备份与恢复页底部新增“重置与初始化”：配置初始化重置偏好、图标、配置与密钥并保留业务数据；数据初始化先取消系统闹钟再清空 11 张业务表并保留配置；两项都用 5 秒倒计时后才开放最终确认。APK由GitHub Actions产出并由用户手动验收。
 
 ## 已完成范围
 
@@ -28,6 +28,7 @@
 | 统一备份中心 | 设置只保留一个“备份与恢复”：第一步配置本地备份目录（默认`AI-Memo`，可改Downloads下多级子目录、规范化/越界校验/恢复默认）和WebDAV；第二步以页签切换配置备份/数据备份。旧section链接映射兼容，APP图标仍倒数第三 | `BackupCenterPanel.vue`、`WebdavConfigPanel.vue`、`SettingsView.vue`、`BackupService`目录配置、`backupScopes.spec.ts` | 类型检查和132用例通过；目录默认/规范化/拒绝越界与配置备份还原已自动验证；真机布局/目录输入由用户确认 |
 | 配置备份与恢复 | 独立 `aimemo-config` 格式，含偏好存储（主题/毛玻璃/头像/导航/分类显示）、APP图标和白名单设置（含自定义本地备份目录）；不包含业务数据、API Key、WebDAV密码。支持本地/WebDAV上传及列表选择恢复 | `backupService.ts`、`BackupPanel.vue`、`preferences.ts`、`iconBridge.ts`、`LocalBackupPlugin.java`、`tests/backupScopes.spec.ts` | 类型检查/132用例/构建通过；配置恢复还原自定义目录/主题/头像/图标；真机反馈由用户确认 |
 | 数据备份与恢复 | 独立 `aimemo-data` 格式，含分类、备忘录、提醒/真实闹钟历史、便签、AI对话与操作账本；不覆盖外观/模型/WebDAV/本地目录配置。单事务替换并取消旧原生闹钟、重排恢复提醒；保留旧版全量导入 | `backupService.ts`、`BackupPanel.vue`、`ReminderService`、`tests/backupScopes.spec.ts` | 类型检查/132用例/构建通过；旧格式兼容与加密回归通过；真机提醒重排由用户验收 |
+| 重置与初始化 | 入口位于“备份与恢复”底部，不增加设置行。配置初始化恢复默认偏好与“思维清单”APP 图标，清除模型、API Key、WebDAV 密码、自定义提示词、智能体绑定与全部 `app_settings`，保留业务数据和首次引导完成状态；数据初始化先取消全部应用系统闹钟，任一失败则零改动中止，成功后事务清空 `DATA_TABLES` 11 张业务表并清空已触发队列；两项都需先等待5秒再手动确认 | `InitializationPanel.vue`、`BackupCenterPanel.vue`、`initializationService.ts`、`preferences.ts`、`app.ts`、`tests/initialization.spec.ts` | 类型检查、24文件135用例、构建与Cap同步通过；范围隔离、密钥清理、图标/提示词重置、全业务表清空与取消失败保护自动验证；倒计时触控、原生密钥/图标与系统闹钟取消由用户真机确认 |
 | WebDAV 与本地文件桥 | `WebDavPlugin` OkHttp原生PROPFIND/MKCOL/PUT/GET/DELETE/MOVE，兼容多命名空间列表XML与UTF8 Basic Auth；密码迁SecureStorage。`LocalBackupPlugin` MediaStore写`Download/<配置目录>/`；远程备份显示实际文件名，恢复先列同scope文件再选择确认 | `WebDavPlugin.java`、`LocalBackupPlugin.java`、`webdavService.ts`、`localBackupBridge.ts`、`WebdavConfigPanel.vue`、`MainActivity.java`、`android/app/build.gradle` | JS单测/构建通过；新增OkHttp依赖与Java插件需GitHub Actions编译，真实WebDAV账号/目录/列表/下载及真机自定义路径由用户验收 |
 | 自绘时间与选项面板 | 备忘录详情计划时间可直接修改/清除并同步重排或关闭已开启提醒；`GlassDateTimePicker`含6×7月历、相邻月、今天/明天/后天、时分步进和分钟快捷档；`GlassOptionPicker`替换新增/编辑页分类与优先级原生select；`localDateTimePicker.ts`本地时间纯函数 | `GlassDateTimePicker.vue`、`GlassOptionPicker.vue`、`MemoDetailView.vue`、`MemoEditorView.vue`、`localDateTimePicker.ts`、`tests/localDateTimePicker.spec.ts` | 类型检查、23文件132用例与构建通过；时间往返/月历/步进自动验证；真机弹层外观、触摸滚动及提醒重排/取消由用户验收 |
 | 闹钟卡片次数与状态 | 卡片“一次/三次”带前置箭头下拉，单卡改次数并即时重排未来原生闹钟；靠近底部工具栏时按可用空间自动向上展开，滚动或尺寸变化自动收起，展开卡片层级低于固定导航，不再遮住工具栏。不设“已过期”正式状态：正常到点回传→已提醒红；人为关闭→已关闭黑；未来→待提醒蓝；到点但尚未回传→待确认琥珀（不冒充已提醒，连续三次间隔中也如此）；failed→未注册。左上角“闹钟记录”按已提醒/已关闭/待确认/未注册分组，真实响铃保留删除/清空，2.5秒轮询待确认自动转已提醒 | `AlarmView.vue`、`reminderService.ts`、`models.ts`、`migrations.ts`、`tests/reminder.spec.ts`、`tests/database.spec.ts` | 类型检查、23文件132用例、构建与Cap同步通过；v13迁移、全局跟随/单卡固定、重排保留、状态数据自动验证；真机上下展开方向、底部导航避让与触控由用户确认 |
@@ -38,7 +39,8 @@
 
 ## 验证状态
 
-- 使用现有 Node 24.24.0 与临时 npm 12.2.3 验证：`vue-tsc` 类型检查通过，Vitest 5 的 23 个测试文件共 132 个用例通过，Vite 8.4.6 生产构建通过，Capacitor 9.2.1 `cap sync android` 成功。
+- 使用现有 Node 24.24.0 与临时 npm 12.2.3 验证：`vue-tsc` 类型检查通过，Vitest 5 的 24 个测试文件共 135 个用例通过，Vite 8.4.6 生产构建通过，Capacitor 9.2.1 `cap sync android` 成功。
+- 本轮初始化基线：`tests/initialization.spec.ts` 新增3个集成用例，验证配置初始化清空模型与 Secure Storage 密钥、恢复偏好/图标/提示词并保留备忘录/便签/分类/对话；数据初始化清空全部11张业务表且保留模型、密钥、配置与图标；原生闹钟取消失败时数据库保持原状。类型检查、24个测试文件135个用例、Vite生产构建与Capacitor同步通过；5秒倒计时和真机原生调用由用户验收。
 - 备份专项验证：`tests/backupScopes.spec.ts` 7用例覆盖配置/数据隔离、头像/图标/主题/自定义目录恢复、目录默认与规范化及非法路径拒绝、加密错误密码/缺失密码、错误备份入口、WebDAV密码迁移、时间文件名及不同命名空间PROPFIND解析；旧全量备份与PBKDF2/AES-GCM回归通过。真实WebDAV账号与Android原生文件写入必须由用户验收。
 - 自绘选择器验证：`tests/localDateTimePicker.spec.ts` 4用例验证本地datetime-local往返无UTC偏差、空值fallback、中文摘要、周一首6周月历/相邻月/今天标记及环绕步进；类型检查/132用例/生产构建通过。备忘录详情时间修改与现有原生提醒联动需用户真机验收。
 - 闹钟次数/状态验证：迁移v13 nullable `ring_count`；新增测试验证全局three下新卡NULL跟随、单卡设一次后显式普通reschedule/reconfigure仍保持；`listCards`包含待提醒、triggered已提醒、cancelled已关闭、到点待确认scheduled并排除completed/deleted，已关闭卡修改次数只更新偏好不重新激活。界面将到点未回传显示待确认，不误标已过期；原生回传后自动转已提醒。类型检查/132用例通过，真机交互由用户验收。

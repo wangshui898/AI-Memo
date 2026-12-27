@@ -3,14 +3,14 @@ import type { Category } from '@/types/models';
 
 export type CategoryFilter = 'all' | 'uncategorized' | string;
 
-const FILTER_STORAGE_KEY = 'aimemo.memo.categoryFilter';
+export const CATEGORY_FILTER_STORAGE_KEY = 'aimemo.memo.categoryFilter';
 
 function readPersistedFilter(): CategoryFilter {
   if (typeof localStorage === 'undefined') {
     return 'all';
   }
   try {
-    return localStorage.getItem(FILTER_STORAGE_KEY) || 'all';
+    return localStorage.getItem(CATEGORY_FILTER_STORAGE_KEY) || 'all';
   } catch {
     return 'all';
   }
@@ -33,7 +33,7 @@ export const useAppStore = defineStore('app', {
       this.categoryFilter = filter || 'all';
       if (typeof localStorage !== 'undefined') {
         try {
-          localStorage.setItem(FILTER_STORAGE_KEY, this.categoryFilter);
+          localStorage.setItem(CATEGORY_FILTER_STORAGE_KEY, this.categoryFilter);
         } catch {
           // 选中状态持久化失败不影响当前会话使用。
         }

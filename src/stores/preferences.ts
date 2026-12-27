@@ -30,10 +30,35 @@ const DEFAULTS: PersistedPreferences = {
   cardHeight: 'standard', glassRadius: 'medium', glassBlur: 'standard', glassOpacity: 'standard',
 };
 
+function defaultPreferences(): PersistedPreferences {
+  return {
+    ...DEFAULTS,
+    navOrder: [...DEFAULTS.navOrder],
+    hiddenNav: [...DEFAULTS.hiddenNav],
+    categoryOrder: [...DEFAULTS.categoryOrder],
+    hiddenCategories: [...DEFAULTS.hiddenCategories],
+  };
+}
+
 function read(): PersistedPreferences {
-  if (typeof localStorage === 'undefined') return { ...DEFAULTS };
-  try { return { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) || '{}') as Partial<PersistedPreferences>) }; }
-  catch { return { ...DEFAULTS }; }
+  if (typeof localStorage === 'undefined') return defaultPreferences();
+  try { return { ...defaultPreferences(), ...(JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) || '{}') as Partial<PersistedPreferences>) }; }
+  catch { return defaultPreferences(); }
+}
+
+/** 配置初始化时写回默认偏好；首次启动引导不属于用户配置，默认保留当前完成状态。 */
+export function resetStoredPreferences(preserveOnboarding = true): void {
+  if (typeof localStorage === 'undefined') return;
+  let onboardingDone = false;
+  if (preserveOnboarding) {
+    try { onboardingDone = Boolean((JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) || '{}') as Partial<PersistedPreferences>).onboardingDone); }
+    catch { onboardingDone = false; }
+  }
+  try {
+    localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({ ...defaultPreferences(), onboardingDone }));
+  } catch {
+    try { localStorage.removeItem(PREFERENCES_STORAGE_KEY); } catch { /* 当前会话 reload 时会直接使用默认值 */ }
+  }
 }
 
 const CARD_PADDING: Record<CardHeightMode, number> = { compact: 10, standard: 15, comfortable: 19 };

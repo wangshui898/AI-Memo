@@ -5,6 +5,8 @@ import { getSecret, removeSecret, setSecret } from '@/security';
 import { createId } from '@/utils/id';
 import { PROVIDER_PRESETS, SPEECH_PROVIDER_PRESETS, type ProviderPreset } from '@/constants/modelPresets';
 
+export const MODEL_API_KEY_SECRET_PREFIX = 'model_api_key:';
+
 export interface ModelInput {
   name: string;
   purpose?: ModelPurpose;
@@ -275,7 +277,7 @@ export class DefaultModelService {
   }
 
   private apiKeyName(id: string): string {
-    return `model_api_key:${id}`;
+    return `${MODEL_API_KEY_SECRET_PREFIX}${id}`;
   }
 
   private findPreset(baseUrl: string, presets: ProviderPreset[]): ProviderPreset | undefined {

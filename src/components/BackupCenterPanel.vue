@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import BackupPanel from '@/components/BackupPanel.vue';
+import InitializationPanel from '@/components/InitializationPanel.vue';
 import WebdavConfigPanel from '@/components/WebdavConfigPanel.vue';
 import { getServiceRegistry } from '@/services/runtime';
 import { localBackupDirectoryHint } from '@/native/localBackupBridge';
 import { DEFAULT_LOCAL_BACKUP_DIRECTORY, normalizeLocalBackupDirectory } from '@/services';
 import type { BackupScope } from '@/utils/backupNaming';
+import { useAppStore } from '@/stores/app';
+import { useAssistantStore } from '@/stores/assistant';
+import { useMemoStore } from '@/stores/memo';
+import { usePreferencesStore } from '@/stores/preferences';
 
 const props = withDefaults(defineProps<{ initialKind?: BackupScope }>(), { initialKind: 'config' });
 const activeKind = ref<BackupScope>(props.initialKind);
@@ -19,6 +24,7 @@ const webdavMessage = ref('正在检测连接…');
 let webdavCheckToken = 0;
 
 const directoryHint = computed(() => localBackupDirectoryHint(localDirectory.value));
+const preferences = usePreferencesStore();
 const webdavLabel = computed(() => webdavState.value === 'connected' ? '已连接' : webdavState.value === 'checking' ? '检测中' : webdavState.value === 'failed' ? '未连通' : '未配置');
 
 async function loadWebdavState() {
@@ -85,6 +91,24 @@ async function afterConfigRestore(scope: BackupScope | 'legacy') {
   await Promise.all([loadLocalDirectory(), loadWebdavState(), getServiceRegistry().backupAutomation.reloadFromStorage()]);
 }
 
+async function afterInitialization(scope: BackupScope) {
+  const appStore = useAppStore();
+  const assistant = useAssistantStore();
+  appStore.setCategoryFilter('all');
+  if (scope === 'config') {
+    preferences.reloadFromStorage();
+    await Promise.all([
+      assistant.initialize(),
+      loadLocalDirectory(),
+      loadWebdavState(),
+      getServiceRegistry().backupAutomation.reloadFromStorage(),
+    ]);
+    return;
+  }
+  assistant.$reset();
+  await useMemoStore().refreshAll();
+}
+
 onMounted(() => { void Promise.all([loadLocalDirectory(), loadWebdavState()]); });
 </script>
 
@@ -117,6 +141,7 @@ onMounted(() => { void Promise.all([loadLocalDirectory(), loadWebdavState()]); }
       <button type="button" role="tab" :aria-selected="activeKind === 'data'" :class="{ active: activeKind === 'data' }" @click="activeKind = 'data'"><span>💾</span><strong>数据备份与恢复</strong><small>备忘录、便签与提醒</small></button>
     </div>
     <BackupPanel :key="activeKind" :kind="activeKind" :webdav-ready="webdavReady" :webdav-state="webdavState" :webdav-message="webdavMessage" :local-directory="localDirectory" @restored="afterConfigRestore" />
+    <InitializationPanel @initialized="afterInitialization" />
   </section>
 </template>
 

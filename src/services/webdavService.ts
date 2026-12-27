@@ -34,7 +34,7 @@ export interface WebdavBackupFile {
 
 const native = registerPlugin<NativeWebDavPlugin>('WebDav');
 const CONFIG_KEY = 'webdav.config';
-const PASSWORD_SECRET_KEY = 'webdav.password';
+export const WEBDAV_PASSWORD_SECRET_KEY = 'webdav.password';
 
 function decodeXmlEntities(value: string): string {
   return value
@@ -92,14 +92,14 @@ export class DefaultWebdavService {
   async getConfig(): Promise<WebdavConfig> {
     const defaults: WebdavConfig = { baseUrl: '', username: '', password: '', remoteDir: 'ai-memo', autoBackupEnabled: false };
     const raw = await this.settings.get(CONFIG_KEY);
-    if (!raw) return { ...defaults, password: (await getSecret(PASSWORD_SECRET_KEY)) ?? '' };
+    if (!raw) return { ...defaults, password: (await getSecret(WEBDAV_PASSWORD_SECRET_KEY)) ?? '' };
     try {
       const parsed = JSON.parse(raw) as Partial<WebdavConfig>;
-      let password = (await getSecret(PASSWORD_SECRET_KEY)) ?? '';
+      let password = (await getSecret(WEBDAV_PASSWORD_SECRET_KEY)) ?? '';
       // 旧版把密码明文写在 app_settings；读取时静默迁移到安全存储并覆写脱敏配置。
       if (typeof parsed.password === 'string' && parsed.password) {
         if (!password) password = parsed.password;
-        await setSecret(PASSWORD_SECRET_KEY, password);
+        await setSecret(WEBDAV_PASSWORD_SECRET_KEY, password);
         const metadata = {
           baseUrl: parsed.baseUrl ?? '', username: parsed.username ?? '',
           remoteDir: parsed.remoteDir ?? 'ai-memo', autoBackupEnabled: Boolean(parsed.autoBackupEnabled),
@@ -108,7 +108,7 @@ export class DefaultWebdavService {
       }
       return { ...defaults, ...parsed, password };
     } catch {
-      return { ...defaults, password: (await getSecret(PASSWORD_SECRET_KEY)) ?? '' };
+      return { ...defaults, password: (await getSecret(WEBDAV_PASSWORD_SECRET_KEY)) ?? '' };
     }
   }
 
@@ -120,12 +120,12 @@ export class DefaultWebdavService {
       autoBackupEnabled: Boolean(config.autoBackupEnabled),
     };
     await this.settings.set(CONFIG_KEY, JSON.stringify(metadata));
-    if (config.password) await setSecret(PASSWORD_SECRET_KEY, config.password);
-    else await removeSecret(PASSWORD_SECRET_KEY);
+    if (config.password) await setSecret(WEBDAV_PASSWORD_SECRET_KEY, config.password);
+    else await removeSecret(WEBDAV_PASSWORD_SECRET_KEY);
   }
 
   async clearPassword(): Promise<void> {
-    await removeSecret(PASSWORD_SECRET_KEY);
+    await removeSecret(WEBDAV_PASSWORD_SECRET_KEY);
   }
 
   async testConnection(override?: WebdavConfig): Promise<{ ok: boolean; message: string }> {

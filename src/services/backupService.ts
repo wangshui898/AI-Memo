@@ -60,7 +60,7 @@ export interface ScopedBackupImport {
 }
 
 const TABLE_ORDER = ['category', 'ai_models', 'memo', 'reminder', 'reminder_fires', 'category_suggestions', 'ai_agents', 'ai_prompts', 'ai_prompt_versions', 'ai_conversations', 'ai_messages', 'operation_logs', 'app_settings', 'quick_notes', 'usage_events', 'assistant_operations'];
-const DATA_TABLES = ['category', 'memo', 'reminder', 'reminder_fires', 'category_suggestions', 'ai_conversations', 'ai_messages', 'operation_logs', 'quick_notes', 'usage_events', 'assistant_operations'];
+export const DATA_TABLES = ['category', 'memo', 'reminder', 'reminder_fires', 'category_suggestions', 'ai_conversations', 'ai_messages', 'operation_logs', 'quick_notes', 'usage_events', 'assistant_operations'];
 export const CONFIG_SETTING_KEYS = [
   'backup.local_directory',
   'backup.automation.v1',
