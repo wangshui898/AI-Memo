@@ -4,6 +4,18 @@
 
 ## [未发布] - 2026-12-26
 
+### 便签分类、左上角记录、重启与恢复
+
+- 迁移 v14 给 `quick_notes` 增加可空 `category_id` 外键（`REFERENCES category(id) ON DELETE SET NULL`）及索引；旧便签保持未分类。`DefaultQuickNoteService` 的新建/更新支持可选分类，编辑可清除或换分类；`DefaultCategoryService.remove` 在转移分类时同步迁移便签，转为未分类时同步置空。数据备份导出的 `db_version` 更新为 14，旧备份缺少该列时恢复为未分类。
+- 便签页左上角入口改为便签图标，点击打开“便签记录”浮层：按“已完成”“已删除”分组，条目使用紧凑细长行；顶部提供“全部 / 各分类 / 未分类”横向分类筛选，并继续响应搜索词。点击已完成条目可进入详情，也可点**重启**回到普通便签或删除；已删除条目提供**恢复**，清除 `deleted_at` 并保留原 `archived_at`，所以普通便签回普通列表、已完成便签回已完成。面板右下角“清空已完成”会把全部已完成便签软删除到“已删除”，仍可逐条恢复。
+- 新建便签弹层和便签详情编辑新增统一 `GlassOptionPicker` 分类选择；普通卡片正文行显示分类 Emoji/名称，详情徽章显示归属分类。删除确认文案改为说明可从左上角便签图标的“已删除”中恢复。
+
+### 便签记录验证
+
+- `npm run typecheck` 通过；Vitest 5 共 21 个测试文件、123 个用例全部通过；Vite 8.4.6 生产构建通过；Capacitor 9.2.1 `cap sync android` 成功。
+- `tests/database.spec.ts` 新增 v14 nullable `quick_notes.category_id` 及删除分类自动置空验证；`tests/historyCleanup.spec.ts` 新增用例验证便签归类、改分类、分类转移/删除同步便签、软删除列表、普通便签恢复、已完成便签恢复及不可重复恢复；`tests/backupScopes.spec.ts` 扩展数据备份断言便签分类随 `category_id` 导出并恢复。
+- 左上角图标、分类条横滑、已完成“重启”、已删除“恢复”、新建/编辑分类选择器和真机触控观感由用户验收；未在本地运行 Gradle/Android 构建。
+
 ### 闹钟卡片响铃次数下拉、状态与左上角综合记录
 
 - 迁移 v13 给 `reminder` 增加可空 `ring_count`（CHECK NULL/1/3）。NULL 表示继续跟随全局 `ringMode`；用户从卡片前置小箭头的“一次/三次”下拉选择后写显式1/3并立即按同一触发时间重排原生闹钟；到点待确认/已关闭/已提醒卡片只保存偏好不重新激活。`reconcile`、普通重新排程、`reconfigureScheduled`、重启与备份恢复均优先保持单卡显式值。

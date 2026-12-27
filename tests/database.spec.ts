@@ -169,6 +169,21 @@ describe('database migrations', () => {
     expect(ringCount).toBeTruthy();
     expect(ringCount?.dflt_value).toBeNull();
   });
+
+  it('adds nullable quick-note categories in migration v14 and clears them when a category is deleted', async () => {
+    const columns = await driver.query<{ name: string; dflt_value: string | null }>('PRAGMA table_info(quick_notes)');
+    const categoryId = columns.find((column) => column.name === 'category_id');
+    expect(categoryId?.dflt_value).toBeNull();
+    const now = Date.now();
+    await driver.execute("INSERT INTO category (id, name, created_at) VALUES ('note-category-v14', '工作', ?)", [now]);
+    await driver.execute(
+      'INSERT INTO quick_notes (id, title, content, created_at, updated_at, category_id) VALUES (?, ?, ?, ?, ?, ?)',
+      ['note-category-check', '便签归类', '', now, now, 'note-category-v14'],
+    );
+    await driver.execute("DELETE FROM category WHERE id = 'note-category-v14'");
+    const rows = await driver.query<{ category_id: string | null }>("SELECT category_id FROM quick_notes WHERE id = 'note-category-check'");
+    expect(rows[0]?.category_id).toBeNull();
+  });
 });
 
 describe('memo service', () => {

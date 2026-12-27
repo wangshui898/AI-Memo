@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import GlassOptionPicker from '@/components/GlassOptionPicker.vue';
 import { getServiceRegistry } from '@/services/runtime';
 import { useUiStore } from '@/stores/ui';
 import { formatDateTime } from '@/utils/format';
 import type { QuickNote } from '@/services';
+import type { Category } from '@/types/models';
 
 const route = useRoute();
 const router = useRouter();
@@ -15,14 +17,26 @@ const busy = ref(false);
 const editing = ref(false);
 const editTitle = ref('');
 const editContent = ref('');
+const editCategoryId = ref('');
+const categories = ref<Category[]>([]);
 const error = ref('');
 const noteId = computed(() => (typeof route.params.id === 'string' ? route.params.id : ''));
+const noteCategory = computed(() => note.value?.categoryId ? categories.value.find((category) => category.id === note.value?.categoryId) ?? null : null);
+const categoryPickerOptions = computed(() => {
+  const options = categories.value.filter((category) => category.enabled === 1 || category.id === note.value?.categoryId).map((category) => ({
+    value: category.id, label: category.name, icon: category.icon || '📁', description: category.enabled === 1 ? category.description || '便签分类' : '该分类已停用',
+  }));
+  return [{ value: '', label: '未分类', icon: '📁', description: '不归入任何分类' }, ...options];
+});
 
 async function loadNote() {
   loading.value = true;
   error.value = '';
   try {
-    note.value = await getServiceRegistry().quickNotes.findById(noteId.value);
+    [note.value, categories.value] = await Promise.all([
+      getServiceRegistry().quickNotes.findById(noteId.value),
+      getServiceRegistry().category.listAll(),
+    ]);
     if (!note.value || note.value.deletedAt !== null) {
       note.value = null;
       error.value = '便签不存在或已被删除。';
@@ -38,6 +52,7 @@ function startEdit() {
   if (!note.value) return;
   editTitle.value = note.value.title;
   editContent.value = note.value.content;
+  editCategoryId.value = note.value.categoryId ?? '';
   error.value = '';
   editing.value = true;
 }
@@ -47,7 +62,7 @@ async function saveEdit() {
   busy.value = true;
   error.value = '';
   try {
-    const updated = await getServiceRegistry().quickNotes.update(note.value.id, editTitle.value, editContent.value);
+    const updated = await getServiceRegistry().quickNotes.update(note.value.id, editTitle.value, editContent.value, editCategoryId.value || null);
     if (!updated) throw new Error('便签不存在或已被删除。');
     note.value = updated;
     editing.value = false;
@@ -75,7 +90,7 @@ async function toggleArchive() {
 
 async function removeNote() {
   if (!note.value || busy.value) return;
-  if (!(await ui.confirm({ title: '删除便签', message: `确定删除便签“${note.value.title}”吗？删除后无法恢复。`, confirmText: '删除', danger: true }))) return;
+  if (!(await ui.confirm({ title: '删除便签', message: `确定删除便签“${note.value.title}”吗？删除后可在便签页左上角图标的“已删除”中恢复。`, confirmText: '删除', danger: true }))) return;
   busy.value = true;
   error.value = '';
   try {
@@ -105,6 +120,7 @@ onMounted(loadNote);
         <div class="title-row">
           <h2>{{ note.title }}</h2>
           <div class="badges">
+            <span v-if="noteCategory" class="status-badge category">{{ noteCategory.icon }} {{ noteCategory.name }}</span>
             <span v-if="note.pinnedAt !== null" class="status-badge pinned">已置顶</span>
             <span class="status-badge" :class="{ done: note.archivedAt !== null }">{{ note.archivedAt !== null ? '已完成' : '进行中' }}</span>
           </div>
@@ -120,6 +136,7 @@ onMounted(loadNote);
       <article v-else class="detail-card note-card glass-surface edit-card">
         <label><span>主题</span><input v-model="editTitle" type="text" maxlength="60" /></label>
         <label><span>内容</span><textarea v-model="editContent" rows="9"></textarea></label>
+        <div class="edit-field"><span>分类</span><GlassOptionPicker v-model="editCategoryId" :options="categoryPickerOptions" title="选择便签分类" placeholder="未分类" /></div>
       </article>
 
       <div v-if="editing" class="action-grid two-actions">
@@ -150,13 +167,14 @@ onMounted(loadNote);
 .status-badge { padding: 3px 9px; border-radius: 999px; background: rgba(79, 140, 255, .13); color: var(--accent); font-size: 11px; font-weight: 650; }
 .status-badge.pinned { background: rgba(168, 85, 247, .13); color: #8b5cf6; }
 .status-badge.done { background: rgba(16, 155, 128, .14); color: #0f9b82; }
+.status-badge.category { background: rgba(79, 110, 247, .12); color: var(--accent); }
 .content { min-height: 78px; margin: 18px 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--color-ink); font-size: 15px; line-height: 1.8; }
 .detail-list { margin: 10px 0 0; }
 .detail-item { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 0; border-top: 1px solid var(--separator); }
 .detail-item dt { color: var(--color-muted); font-size: 12px; }
 .detail-item dd { margin: 0; color: var(--color-ink); font-size: 12.5px; text-align: right; }
 .edit-card { display: flex; flex-direction: column; gap: 13px; }
-.edit-card label { display: flex; flex-direction: column; gap: 6px; color: var(--color-ink); font-size: 12.5px; font-weight: 650; }
+.edit-card label, .edit-field { display: flex; flex-direction: column; gap: 6px; color: var(--color-ink); font-size: 12.5px; font-weight: 650; }
 .edit-card input, .edit-card textarea { width: 100%; border: 1px solid var(--glass-border); border-radius: 14px; outline: 0; background: var(--field-bg); padding: 11px 12px; color: var(--color-ink); font: inherit; font-weight: 400; }
 .edit-card textarea { resize: vertical; line-height: 1.65; }
 .edit-card input:focus, .edit-card textarea:focus { border-color: rgba(79, 140, 255, .58); box-shadow: 0 0 0 3px rgba(79, 140, 255, .12); }

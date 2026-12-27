@@ -2,6 +2,8 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import HistoryClearButton from '@/components/HistoryClearButton.vue';
+import HistoryDeleteButton from '@/components/HistoryDeleteButton.vue';
+import GlassOptionPicker from '@/components/GlassOptionPicker.vue';
 import TopBar from '@/components/TopBar.vue';
 import { useLongPressReorder } from '@/composables/useLongPressReorder';
 import { getServiceRegistry } from '@/services/runtime';
@@ -10,20 +12,26 @@ import { useUiStore } from '@/stores/ui';
 import { formatCreatedAt } from '@/utils/format';
 import { copyTextToClipboard } from '@/utils/clipboard';
 import type { QuickNote } from '@/services';
+import type { Category } from '@/types/models';
 
 const ui = useUiStore();
 const router = useRouter();
 const notes = ref<QuickNote[]>([]);
 const completedNotes = ref<QuickNote[]>([]);
+const deletedNotes = ref<QuickNote[]>([]);
+const categories = ref<Category[]>([]);
 const search = ref('');
 const loading = ref(true);
-const completedOpen = ref(false);
+const recordsOpen = ref(false);
+const recordCategoryFilter = ref('all');
 const showForm = ref(false);
 const title = ref('');
 const content = ref('');
+const formCategoryId = ref('');
 const error = ref('');
 const completedClearing = ref(false);
-const completedError = ref('');
+const recordsError = ref('');
+const recordBusyId = ref<string | null>(null);
 const copyNotice = ref('');
 const copyCandidate = ref<QuickNote | null>(null);
 let copyNoticeTimer: number | null = null;
@@ -34,34 +42,62 @@ const visibleNotes = computed(() => {
   if (!keyword) return notes.value;
   return notes.value.filter((note) => `${note.title} ${note.content}`.toLowerCase().includes(keyword));
 });
-const visibleCompleted = computed(() => {
+const categoryMap = computed(() => new Map(categories.value.map((category) => [category.id, category])));
+const categoryPickerOptions = computed(() => [
+  { value: '', label: '未分类', icon: '📁', description: '不归入任何分类' },
+  ...categories.value.filter((category) => category.enabled === 1).map((category) => ({
+    value: category.id, label: category.name, icon: category.icon || '📁', description: category.description || '便签分类',
+  })),
+]);
+function matchesRecordFilter(note: QuickNote): boolean {
+  const categoryMatches = recordCategoryFilter.value === 'all'
+    || (recordCategoryFilter.value === 'uncategorized' ? note.categoryId === null : note.categoryId === recordCategoryFilter.value);
+  if (!categoryMatches) return false;
   const keyword = search.value.trim().toLowerCase();
-  if (!keyword) return completedNotes.value;
-  return completedNotes.value.filter((note) => `${note.title} ${note.content}`.toLowerCase().includes(keyword));
-});
+  return !keyword || `${note.title} ${note.content}`.toLowerCase().includes(keyword);
+}
+const visibleCompleted = computed(() => completedNotes.value.filter(matchesRecordFilter));
+const visibleDeleted = computed(() => deletedNotes.value.filter(matchesRecordFilter));
+const recordCount = computed(() => visibleCompleted.value.length + visibleDeleted.value.length);
+
+function categoryFor(note: QuickNote): Category | null {
+  return note.categoryId ? categoryMap.value.get(note.categoryId) ?? null : null;
+}
+
+function recordDetail(note: QuickNote, kind: 'completed' | 'deleted'): string {
+  const timestamp = kind === 'completed' ? note.archivedAt ?? note.updatedAt : note.deletedAt ?? note.updatedAt;
+  const status = kind === 'deleted' && note.archivedAt !== null ? '原已完成 · ' : '';
+  return `${status}${formatCreatedAt(timestamp)} · ${note.content.trim() || '没有正文内容'}`;
+}
 
 async function load() {
   loading.value = true;
   try {
-    [notes.value, completedNotes.value] = await Promise.all([
+    [notes.value, completedNotes.value, deletedNotes.value, categories.value] = await Promise.all([
       getServiceRegistry().quickNotes.list(false),
       getServiceRegistry().quickNotes.list(true),
+      getServiceRegistry().quickNotes.listDeleted(),
+      getServiceRegistry().category.listAll(),
     ]);
+    if (recordCategoryFilter.value !== 'all' && recordCategoryFilter.value !== 'uncategorized'
+      && !categories.value.some((category) => category.id === recordCategoryFilter.value)) {
+      recordCategoryFilter.value = 'all';
+    }
   }
   finally { loading.value = false; }
 }
 
-async function toggleCompletedView() {
-  completedOpen.value = !completedOpen.value;
-  completedError.value = '';
-  if (completedOpen.value) await load();
+async function toggleRecordsView() {
+  recordsOpen.value = !recordsOpen.value;
+  recordsError.value = '';
+  if (recordsOpen.value) await load();
 }
 
 async function addNote() {
   error.value = '';
   try {
-    await getServiceRegistry().quickNotes.create(title.value, content.value);
-    title.value = ''; content.value = ''; showForm.value = false;
+    await getServiceRegistry().quickNotes.create(title.value, content.value, null, formCategoryId.value || null);
+    title.value = ''; content.value = ''; formCategoryId.value = ''; showForm.value = false;
     await load();
   } catch (cause) { error.value = cause instanceof Error ? cause.message : '添加便签失败。'; }
 }
@@ -134,17 +170,51 @@ async function archiveCard(note: QuickNote) {
 }
 
 async function deleteCard(note: QuickNote) {
-  if (!(await ui.confirm({ title: '删除便签', message: `确定删除便签“${note.title}”吗？删除后无法恢复。`, confirmText: '删除', danger: true }))) return;
-  await getServiceRegistry().quickNotes.remove(note.id);
-  await load();
+  if (recordBusyId.value) return;
+  if (!(await ui.confirm({ title: '删除便签', message: `确定删除便签“${note.title}”吗？删除后可在左上角便签图标的“已删除”中恢复。`, confirmText: '删除', danger: true }))) return;
+  recordBusyId.value = note.id;
+  recordsError.value = '';
+  error.value = '';
+  try {
+    await getServiceRegistry().quickNotes.remove(note.id);
+    await load();
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : '删除便签失败。';
+    if (recordsOpen.value) recordsError.value = message; else error.value = message;
+  } finally { recordBusyId.value = null; }
+}
+
+async function restartCompletedNote(note: QuickNote) {
+  if (recordBusyId.value) return;
+  recordBusyId.value = note.id;
+  recordsError.value = '';
+  try {
+    await getServiceRegistry().quickNotes.archive(note.id, false);
+    await load();
+  } catch (cause) {
+    recordsError.value = cause instanceof Error ? cause.message : '重启便签失败。';
+  } finally { recordBusyId.value = null; }
+}
+
+async function restoreDeletedNote(note: QuickNote) {
+  if (recordBusyId.value) return;
+  recordBusyId.value = note.id;
+  recordsError.value = '';
+  try {
+    const restored = await getServiceRegistry().quickNotes.restore(note.id);
+    if (!restored) throw new Error('便签不存在或已经恢复。');
+    await load();
+  } catch (cause) {
+    recordsError.value = cause instanceof Error ? cause.message : '恢复便签失败。';
+  } finally { recordBusyId.value = null; }
 }
 
 async function clearCompletedNotes() {
   if (completedClearing.value || loading.value || completedNotes.value.length === 0) return;
-  completedError.value = '';
+  recordsError.value = '';
   if (!(await ui.confirm({
     title: '清空已完成便签',
-    message: `确定清空全部 ${completedNotes.value.length} 条已完成便签吗？清空后无法恢复，普通便签不受影响。`,
+    message: `确定将全部 ${completedNotes.value.length} 条已完成便签移入已删除吗？之后可在已删除中恢复，普通便签不受影响。`,
     confirmText: '清空记录',
     danger: true,
   }))) return;
@@ -153,7 +223,7 @@ async function clearCompletedNotes() {
     await getServiceRegistry().quickNotes.removeArchived();
     await load();
   } catch (cause) {
-    completedError.value = cause instanceof Error ? cause.message : '清空已完成便签失败。';
+    recordsError.value = cause instanceof Error ? cause.message : '清空已完成便签失败。';
   } finally {
     completedClearing.value = false;
   }
@@ -164,7 +234,7 @@ onMounted(() => {
   disposeBack = setBackHandler(() => {
     if (copyCandidate.value) { copyCandidate.value = null; return true; }
     if (showForm.value) { showForm.value = false; return true; }
-    if (completedOpen.value) { completedOpen.value = false; return true; }
+    if (recordsOpen.value) { recordsOpen.value = false; return true; }
     return false;
   });
   void load();
@@ -179,8 +249,8 @@ onBeforeUnmount(() => {
   <section class="page notes-page">
     <TopBar v-model="search" compact placeholder="搜索便签">
       <template #leading>
-        <button type="button" class="completed-toggle" :class="{ active: completedOpen }" :aria-expanded="completedOpen" aria-label="查看已完成便签" @click="toggleCompletedView">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2" /><path d="m8.2 12.2 2.5 2.5 5.1-5.4" /></svg>
+        <button type="button" class="records-toggle" :class="{ active: recordsOpen }" :aria-expanded="recordsOpen" aria-label="查看便签记录" @click="toggleRecordsView">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.8h8.8L19 7.8v12.4H6z" /><path d="M14.8 3.8v4h4.2M9 11.2h7M9 14.6h5" /></svg>
         </button>
       </template>
     </TopBar>
@@ -204,7 +274,7 @@ onBeforeUnmount(() => {
         <span class="reorder-handle" data-reorder-handle draggable="false" aria-hidden="true" title="按住四点立即拖动" @dragstart.prevent @contextmenu.prevent>
           <svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="2" /><circle cx="15" cy="9" r="2" /><circle cx="9" cy="15" r="2" /><circle cx="15" cy="15" r="2" /></svg>
         </span>
-        <div class="note-main"><div class="note-head"><h2>{{ note.title }}</h2><time class="note-time" :datetime="new Date(note.updatedAt).toISOString()">{{ formatCreatedAt(note.updatedAt) }}</time></div><p>{{ note.content || '没有正文内容' }}</p></div>
+        <div class="note-main"><div class="note-head"><h2>{{ note.title }}</h2><time class="note-time" :datetime="new Date(note.updatedAt).toISOString()">{{ formatCreatedAt(note.updatedAt) }}</time></div><p><span v-if="categoryFor(note)" class="note-category">{{ categoryFor(note)?.icon }} {{ categoryFor(note)?.name }}</span><span class="note-preview">{{ note.content || '没有正文内容' }}</span></p></div>
         <div class="note-actions">
           <button type="button" class="note-text-action pin" :class="{ active: note.pinnedAt !== null }" :aria-label="note.pinnedAt !== null ? '取消置顶便签' : '置顶便签'" @pointerdown.stop @click.stop="togglePin(note)">{{ note.pinnedAt !== null ? '已置顶' : '置顶' }}</button>
           <button type="button" class="note-text-action complete" aria-label="完成便签" @pointerdown.stop @click.stop="archiveCard(note)">完成</button>
@@ -226,30 +296,48 @@ onBeforeUnmount(() => {
       </div>
     </Transition>
 
-    <div v-if="completedOpen" class="completed-dismiss" @pointerdown.stop="completedOpen = false"></div>
-    <Transition name="completed-pop">
-      <aside v-if="completedOpen" class="completed-drawer" aria-label="已完成便签">
-        <div class="completed-head">
-          <div><strong>已完成</strong><span>{{ completedNotes.length }}</span></div>
-          <button type="button" aria-label="关闭已完成便签" @click="completedOpen = false">×</button>
+    <div v-if="recordsOpen" class="records-dismiss" @pointerdown.stop="recordsOpen = false"></div>
+    <Transition name="records-pop">
+      <aside v-if="recordsOpen" class="records-drawer" aria-label="便签记录">
+        <div class="records-head">
+          <div><strong>便签记录</strong><span>{{ recordCount }}</span></div>
+          <button type="button" aria-label="关闭便签记录" @click="recordsOpen = false">×</button>
         </div>
-        <div v-if="completedError" class="completed-error">{{ completedError }}</div>
-        <div class="completed-list">
-          <div v-if="loading" class="completed-empty">正在加载…</div>
-          <div v-else-if="visibleCompleted.length === 0" class="completed-empty">还没有已完成的便签</div>
+        <div class="record-categories" role="tablist" aria-label="按分类筛选便签记录">
+          <button type="button" class="record-category-pill" :class="{ active: recordCategoryFilter === 'all' }" @click="recordCategoryFilter = 'all'">全部</button>
+          <button v-for="category in categories" :key="category.id" type="button" class="record-category-pill" :class="{ active: recordCategoryFilter === category.id }" @click="recordCategoryFilter = category.id"><span>{{ category.icon }}</span>{{ category.name }}</button>
+          <button type="button" class="record-category-pill" :class="{ active: recordCategoryFilter === 'uncategorized' }" @click="recordCategoryFilter = 'uncategorized'">未分类</button>
+        </div>
+        <div v-if="recordsError" class="records-error">{{ recordsError }}</div>
+        <div class="records-list">
+          <div v-if="loading" class="records-empty">正在加载…</div>
+          <div v-else-if="recordCount === 0" class="records-empty">{{ completedNotes.length + deletedNotes.length === 0 ? '还没有已完成或已删除的便签' : '当前筛选下没有匹配的便签记录' }}</div>
           <template v-else>
-            <article v-for="note in visibleCompleted" :key="note.id" class="completed-row glass-surface" role="button" tabindex="0" @click="openDetail(note)" @keydown.enter="openDetail(note)">
-              <div class="note-main"><div class="note-head"><h2>{{ note.title }}</h2><time class="note-time" :datetime="new Date(note.updatedAt).toISOString()">{{ formatCreatedAt(note.updatedAt) }}</time></div><p>{{ note.content || '没有正文内容' }}</p></div>
-              <div class="note-actions">
-                <button type="button" class="note-text-action restart" aria-label="重启便签并返回普通列表" @pointerdown.stop @click.stop="archiveCard(note)">重启</button>
-                <button type="button" class="note-action delete" aria-label="删除便签" @pointerdown.stop @click.stop="deleteCard(note)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 10.5v6M14 10.5v6" /></svg></button>
+            <section v-if="visibleCompleted.length" class="record-group">
+              <header class="record-group-head completed"><span aria-hidden="true"></span><strong>已完成</strong><small>{{ visibleCompleted.length }}</small></header>
+              <div v-for="note in visibleCompleted" :key="note.id" class="history-note" role="button" tabindex="0" @click="openDetail(note)" @keydown.enter.self="openDetail(note)">
+                <span class="history-note-icon completed" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3.8h8.8L19 7.8v12.4H6z" /><path d="M14.8 3.8v4h4.2M9 11.2h7M9 14.6h5" /></svg></span>
+                <span class="history-copy"><strong>{{ note.title }}</strong><small>{{ recordDetail(note, 'completed') }}</small></span>
+                <span class="history-note-actions">
+                  <button type="button" class="record-action restart" :disabled="recordBusyId !== null" @click.stop="restartCompletedNote(note)">{{ recordBusyId === note.id ? '处理中' : '重启' }}</button>
+                  <HistoryDeleteButton :label="`删除便签：${note.title}`" :disabled="recordBusyId !== null" @delete="deleteCard(note)" />
+                </span>
               </div>
-            </article>
+            </section>
+            <section v-if="visibleDeleted.length" class="record-group">
+              <header class="record-group-head deleted"><span aria-hidden="true"></span><strong>已删除</strong><small>{{ visibleDeleted.length }}</small></header>
+              <div v-for="note in visibleDeleted" :key="note.id" class="history-note deleted">
+                <span class="history-note-icon deleted" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 10.5v6M14 10.5v6" /></svg></span>
+                <span class="history-copy"><strong>{{ note.title }}</strong><small>{{ recordDetail(note, 'deleted') }}</small></span>
+                <button type="button" class="record-action restore" :disabled="recordBusyId !== null" @click="restoreDeletedNote(note)">{{ recordBusyId === note.id ? '处理中' : '恢复' }}</button>
+              </div>
+            </section>
           </template>
         </div>
         <HistoryClearButton
           :busy="completedClearing"
-          :disabled="loading || completedClearing || completedNotes.length === 0"
+          :disabled="loading || completedClearing || recordBusyId !== null || completedNotes.length === 0"
+          label="清空已完成"
           @clear="clearCompletedNotes"
         />
       </aside>
@@ -266,6 +354,7 @@ onBeforeUnmount(() => {
         <div class="note-modal-fields">
           <label><span>主题 <em>*</em></span><input v-model="title" type="text" maxlength="60" placeholder="例如：周末采购清单" autofocus /></label>
           <label><span>内容</span><textarea v-model="content" rows="5" placeholder="写下你想记住的内容…"></textarea></label>
+          <div class="note-field"><span>分类</span><GlassOptionPicker v-model="formCategoryId" :options="categoryPickerOptions" title="选择便签分类" placeholder="未分类" /></div>
         </div>
         <div class="modal-actions"><button type="button" class="modal-button" @click="showForm = false">取消</button><button type="submit" class="modal-button primary">保存便签</button></div>
       </form>
@@ -279,9 +368,10 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .notes-page { padding-top: calc(var(--safe-top) + 14px); padding-bottom: calc(var(--nav-clearance) + 24px); }
-.completed-toggle { display: grid; place-items: center; flex: none; width: 38px; height: 38px; padding: 0; border: 1px solid var(--glass-border); border-radius: 14px; background: var(--glass-bg); box-shadow: var(--glass-shadow); color: var(--color-muted); cursor: pointer; backdrop-filter: blur(var(--glass-blur)) saturate(140%); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%); }
-.completed-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.completed-toggle.active { border-color: rgba(16, 155, 128, .28); background: rgba(16, 155, 128, .13) !important; color: #0f9b82; }
+.records-toggle { display: grid; place-items: center; flex: none; width: 38px; height: 38px; padding: 0; border: 1px solid var(--glass-border); border-radius: 14px; background: var(--glass-bg); box-shadow: var(--glass-shadow); color: var(--color-muted); cursor: pointer; backdrop-filter: blur(var(--glass-blur)) saturate(140%); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%); transition: transform .16s ease, color .16s ease, background .16s ease; }
+.records-toggle:active { transform: scale(.94); }
+.records-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.records-toggle.active { border-color: rgba(79, 110, 247, .28); background: rgba(79, 110, 247, .13) !important; color: var(--accent); }
 .glass-empty { padding: 26px 16px; border-radius: 20px; color: var(--color-muted); text-align: center; font-size: 13px; }
 .note-list { display: flex; flex-direction: column; gap: 8px; }
 .note-row { display: flex; align-items: flex-start; gap: 7px; padding: 10px 11px 10px 9px !important; border-radius: 18px !important; cursor: pointer; transition: transform .22s cubic-bezier(.2, .8, .2, 1), opacity .16s ease, border-color .22s ease, box-shadow .22s ease; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -294,8 +384,10 @@ onBeforeUnmount(() => {
 .note-main { flex: 1; min-width: 0; padding-top: 1px; }
 .note-head { display: flex; align-items: baseline; gap: 7px; min-width: 0; margin-bottom: 2px; }
 .note-main h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; color: var(--color-ink); font-size: 15px; font-weight: 700; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.note-category { flex: none; max-width: 78px; overflow: hidden; padding: 1px 5px; border-radius: 999px; background: rgba(79, 110, 247, .1); color: var(--accent); font-size: 8.5px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
 .note-time { flex: none; color: var(--color-muted); font-size: 9.5px; line-height: 1.2; opacity: .82; white-space: nowrap; }
-.note-main p { margin: 0; overflow: hidden; color: var(--color-muted); font-size: 12.5px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.note-main p { display: flex; align-items: center; gap: 4px; min-width: 0; margin: 0; color: var(--color-muted); font-size: 12.5px; line-height: 1.4; }
+.note-preview { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .note-actions { display: flex; align-items: center; gap: 3px; flex: 0 0 auto; }
 .note-action { display: grid; place-items: center; width: 27px; height: 27px; border: 0; border-radius: 9px; background: var(--control-bg); cursor: pointer; transition: transform .15s ease, background .15s ease; }
 .note-action:active { transform: scale(.92); }
@@ -304,9 +396,8 @@ onBeforeUnmount(() => {
 .note-text-action:active { transform: scale(.94); }
 .note-text-action.pin.active { background: rgba(79, 140, 255, .14); color: var(--accent); font-weight: 650; }
 .note-text-action.complete { border-color: rgba(16, 155, 128, .25); background: rgba(16, 155, 128, .14); color: #0f9b82; font-weight: 650; }
-.note-text-action.restart { border-color: rgba(16, 155, 128, .25); background: rgba(16, 155, 128, .14); color: #0f9b82; font-weight: 650; }
 .note-action.delete { color: var(--danger); background: var(--danger-surface); }
-[data-theme="dark"] .note-text-action.complete, [data-theme="dark"] .note-text-action.restart { color: #6fd8c4; }
+[data-theme="dark"] .note-text-action.complete { color: #6fd8c4; }
 .notes-fab { position: fixed; right: max(18px, calc((100vw - 760px) / 2 + 18px)); bottom: var(--fab-bottom); z-index: 20; display: grid; place-items: center; width: var(--fab-size); height: var(--fab-size); padding: 0; border: 1px solid var(--glass-border); border-radius: 50%; background: var(--glass-bg-strong); box-shadow: var(--glass-shadow-float), 0 10px 24px rgba(79, 110, 247, .16); color: var(--accent); cursor: pointer; backdrop-filter: blur(var(--glass-blur)) saturate(150%); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%); transition: transform .16s ease; }
 .notes-fab:active { transform: scale(.92); }
 .notes-fab svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
@@ -318,20 +409,48 @@ onBeforeUnmount(() => {
 .copy-toast { position: fixed; right: 16px; bottom: calc(var(--fab-bottom) + var(--fab-size) + 12px); left: 16px; z-index: 58; width: fit-content; max-width: calc(100vw - 32px); margin: 0 auto; padding: 9px 14px; border-radius: 999px; color: var(--color-ink); font-size: 12px; font-weight: 600; text-align: center; pointer-events: none; }
 .copy-toast-enter-active, .copy-toast-leave-active { transition: opacity .16s ease, transform .16s ease; }
 .copy-toast-enter-from, .copy-toast-leave-to { opacity: 0; transform: translateY(6px) scale(.96); }
-.completed-dismiss { position: fixed; inset: 0; z-index: 54; background: transparent; }
-.completed-drawer { position: fixed; top: calc(var(--safe-top) + 12px); bottom: var(--nav-clearance); left: max(16px, calc((100vw - 760px) / 2 + 16px)); z-index: 55; display: flex; flex-direction: column; width: min(80vw, 332px); overflow: hidden; border: 1px solid var(--glass-border); border-radius: 0 20px 20px 0; background: linear-gradient(145deg, rgba(238, 244, 255, .97), rgba(246, 242, 255, .97) 52%, rgba(234, 248, 247, .97)); box-shadow: 12px 0 34px rgba(38, 52, 96, .18); backdrop-filter: blur(26px) saturate(140%); -webkit-backdrop-filter: blur(26px) saturate(140%); }
-[data-theme="dark"] .completed-drawer { background: linear-gradient(145deg, rgba(15, 23, 42, .97), rgba(21, 28, 50, .97) 52%, rgba(17, 33, 36, .97)); box-shadow: 12px 0 34px rgba(0, 0, 0, .38); }
-.completed-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; min-height: 46px; padding: 7px 8px 6px 12px; border-bottom: 1px solid var(--separator); }
-.completed-head > div { display: flex; align-items: baseline; gap: 6px; }
-.completed-head strong { color: var(--color-ink); font-size: 13px; font-weight: 650; }
-.completed-head span { color: var(--color-muted); font-size: 12px; }
-.completed-head button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--color-muted); font-size: 20px; cursor: pointer; }
-.completed-list { display: flex; flex: 1; flex-direction: column; gap: 6px; min-height: 0; padding: 7px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
-.completed-error { flex: none; margin: 7px 7px 0; padding: 7px 9px; border-radius: 10px; background: var(--danger-surface); color: var(--danger); font-size: 11px; line-height: 1.45; }
-.completed-row { display: flex; flex: none; align-items: center; gap: 6px; padding: 9px 8px 9px 10px !important; border-radius: 15px !important; cursor: pointer; touch-action: pan-y; }
-.completed-empty { padding: 34px 10px; color: var(--color-muted); font-size: 12px; text-align: center; }
-.completed-pop-enter-active, .completed-pop-leave-active { transition: transform .2s cubic-bezier(.2, .8, .2, 1), opacity .16s ease; }
-.completed-pop-enter-from, .completed-pop-leave-to { opacity: 0; transform: translateX(-16px) scale(.985); }
+.records-dismiss { position: fixed; inset: 0; z-index: 54; background: transparent; }
+.records-drawer { position: fixed; top: calc(var(--safe-top) + 12px); bottom: var(--nav-clearance); left: max(16px, calc((100vw - 760px) / 2 + 16px)); z-index: 55; display: flex; flex-direction: column; width: min(86vw, 348px); overflow: hidden; border: 1px solid var(--glass-border); border-radius: 0 20px 20px 0; background: linear-gradient(145deg, rgba(238, 244, 255, .97), rgba(246, 242, 255, .97) 52%, rgba(234, 248, 247, .97)); box-shadow: 12px 0 34px rgba(38, 52, 96, .18); backdrop-filter: blur(26px) saturate(140%); -webkit-backdrop-filter: blur(26px) saturate(140%); }
+[data-theme="dark"] .records-drawer { background: linear-gradient(145deg, rgba(15, 23, 42, .97), rgba(21, 28, 50, .97) 52%, rgba(17, 33, 36, .97)); box-shadow: 12px 0 34px rgba(0, 0, 0, .38); }
+.records-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; min-height: 46px; padding: 7px 8px 6px 12px; border-bottom: 1px solid var(--separator); }
+.records-head > div { display: flex; align-items: baseline; gap: 6px; }
+.records-head strong { color: var(--color-ink); font-size: 13px; font-weight: 650; }
+.records-head span { color: var(--color-muted); font-size: 12px; }
+.records-head button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--color-muted); font-size: 20px; cursor: pointer; }
+.record-categories { display: flex; flex: none; gap: 5px; padding: 6px 8px; overflow-x: auto; border-bottom: 1px solid var(--separator); overscroll-behavior-x: contain; scrollbar-width: none; white-space: nowrap; }
+.record-categories::-webkit-scrollbar { display: none; }
+.record-category-pill { display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto; height: 25px; padding: 0 9px; border: 1px solid var(--glass-border); border-radius: 999px; background: var(--control-bg); color: var(--color-muted); font: inherit; font-size: 10.5px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: transform .15s ease, color .15s ease, background .15s ease; }
+.record-category-pill:active { transform: scale(.95); }
+.record-category-pill.active { border-color: rgba(79, 110, 247, .28); background: rgba(79, 110, 247, .15); color: var(--accent); }
+.records-error { flex: none; margin: 7px 7px 0; padding: 7px 9px; border-radius: 10px; background: var(--danger-surface); color: var(--danger); font-size: 11px; line-height: 1.45; }
+.records-list { display: flex; flex: 1; flex-direction: column; gap: 3px; min-height: 0; padding: 6px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.records-empty { padding: 34px 10px; color: var(--color-muted); font-size: 12px; text-align: center; }
+.record-group { display: flex; flex-direction: column; gap: 2px; margin-bottom: 4px; }
+.record-group-head { display: flex; align-items: center; gap: 6px; padding: 4px 7px 3px; color: var(--color-muted); }
+.record-group-head > span { width: 6px; height: 6px; border-radius: 50%; }
+.record-group-head.completed > span { background: #10a38a; }
+.record-group-head.deleted > span { background: var(--danger); }
+.record-group-head strong { font-size: 11px; font-weight: 700; }
+.record-group-head small { margin-left: auto; font-size: 9.5px; }
+.history-note { display: flex; flex: none; align-items: center; gap: 7px; min-height: 43px; padding: 6px 7px; border-radius: 11px; }
+.history-note[role="button"] { cursor: pointer; transition: background .15s ease; }
+.history-note[role="button"]:active { background: rgba(79, 140, 255, .08); }
+.history-note-icon { display: grid; place-items: center; flex: none; width: 25px; height: 25px; border-radius: 8px; }
+.history-note-icon.completed { background: rgba(16, 155, 128, .13); color: #0f9b82; }
+.history-note-icon.deleted { background: var(--danger-surface); color: var(--danger); }
+.history-note-icon svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.history-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 1px; }
+.history-copy strong { overflow: hidden; color: var(--color-ink); font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.history-copy small { overflow: hidden; color: var(--color-muted); font-size: 9.5px; text-overflow: ellipsis; white-space: nowrap; }
+.history-note-actions { display: inline-flex; flex: none; align-items: center; gap: 3px; }
+.record-action { display: inline-flex; align-items: center; justify-content: center; flex: none; height: 27px; padding: 0 8px; border: 1px solid transparent; border-radius: 999px; font: inherit; font-size: 10.5px; font-weight: 650; line-height: 1; white-space: nowrap; cursor: pointer; transition: transform .15s ease, opacity .15s ease; }
+.record-action:active:not(:disabled) { transform: scale(.93); }
+.record-action:disabled { opacity: .45; cursor: wait; }
+.record-action.restart { border-color: rgba(16, 155, 128, .25); background: rgba(16, 155, 128, .14); color: #0f9b82; }
+.record-action.restore { border-color: rgba(79, 110, 247, .24); background: rgba(79, 110, 247, .13); color: var(--accent); }
+.records-pop-enter-active, .records-pop-leave-active { transition: transform .2s cubic-bezier(.2, .8, .2, 1), opacity .16s ease; }
+.records-pop-enter-from, .records-pop-leave-to { opacity: 0; transform: translateX(-16px) scale(.985); }
+[data-theme="dark"] .history-note-icon.completed, [data-theme="dark"] .record-action.restart { color: #6fd8c4; }
 .modal-mask { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 18px; background: rgba(30, 41, 59, .32); backdrop-filter: blur(8px); }
 .note-modal { width: min(100%, 430px); max-height: 88vh; overflow-y: auto; padding: 17px; border: 1px solid var(--glass-border); }
 .note-modal-head { display: flex; align-items: center; gap: 10px; margin-bottom: 13px; }
@@ -341,7 +460,7 @@ onBeforeUnmount(() => {
 .note-modal-head p { margin: 2px 0 0; color: var(--color-muted); font-size: 10.5px; }
 .note-modal-close { display: grid; place-items: center; flex: none; width: 31px; height: 31px; border: 0; border-radius: 10px; background: var(--control-bg); color: var(--color-muted); font-size: 21px; line-height: 1; cursor: pointer; }
 .note-modal-fields { display: flex; flex-direction: column; gap: 11px; padding: 12px; border: 1px solid var(--glass-border); border-radius: 18px; background: var(--surface-tint); }
-.note-modal label { display: flex; flex-direction: column; gap: 5px; color: var(--color-ink); font-size: 12px; font-weight: 650; }
+.note-modal label, .note-field { display: flex; flex-direction: column; gap: 5px; color: var(--color-ink); font-size: 12px; font-weight: 650; }
 .note-modal label em { color: var(--danger-ink); font-style: normal; }
 .note-modal input, .note-modal textarea { width: 100%; border: 1px solid var(--glass-border); border-radius: 14px; outline: 0; background: var(--field-bg); padding: 10px 11px; color: var(--color-ink); font: inherit; font-size: 13px; font-weight: 400; line-height: 1.55; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16); }
 .note-modal input:focus, .note-modal textarea:focus { border-color: rgba(79, 140, 255, .56); box-shadow: 0 0 0 3px rgba(79, 140, 255, .11); }

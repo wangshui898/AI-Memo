@@ -197,7 +197,7 @@ export class DefaultBackupService {
   async exportDataJson(): Promise<string> {
     const tables: Record<string, Record<string, unknown>[]> = {};
     for (const table of DATA_TABLES) tables[table] = await this.driver.query<Record<string, unknown>>(`SELECT * FROM ${table}`);
-    const meta = { format: 'aimemo-data' as const, format_version: 1 as const, db_version: 12, exported_at: Date.now(), tables };
+    const meta = { format: 'aimemo-data' as const, format_version: 1 as const, db_version: 14, exported_at: Date.now(), tables };
     const document: DataBackupDocument = { ...meta, checksum: await sha256Hex(JSON.stringify(meta)) };
     return JSON.stringify(document, null, 2);
   }

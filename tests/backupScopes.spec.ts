@@ -80,7 +80,7 @@ describe('config and data backup scopes', () => {
   it('backs up and restores memos, notes, categories and reminders without overwriting configuration', async () => {
     const category = await services.category.create({ name: '备份工作', icon: '💼' });
     const memo = await services.memo.create({ title: '备份内的备忘录', categoryId: category.id, scheduledAt: Date.now() + 3_600_000 });
-    const note = await services.quickNotes.create('备份内的便签', '正文');
+    const note = await services.quickNotes.create('备份内的便签', '正文', null, category.id);
     await services.settings.set('alarm.settings.v1', '{"source":"before"}');
     const exported = await services.backup.exportScopedBackup('data');
     expect(parseBackupFileName(exported.fileName)).toMatchObject({ scope: 'data', encrypted: false });
@@ -88,6 +88,7 @@ describe('config and data backup scopes', () => {
     expect(document.format).toBe('aimemo-data');
     expect(document.tables.memo).toHaveLength(1);
     expect(document.tables.quick_notes).toHaveLength(1);
+    expect((document.tables.quick_notes as Array<{ category_id: string }> | undefined)?.[0]).toMatchObject({ category_id: category.id });
     expect(document.tables).not.toHaveProperty('app_settings');
     expect(exported.json).not.toContain('aimemo.preferences');
 
@@ -98,6 +99,7 @@ describe('config and data backup scopes', () => {
     expect(imported.scope).toBe('data');
     expect((await services.memo.list()).map((item) => item.id)).toEqual([memo.id]);
     expect((await services.quickNotes.list()).map((item) => item.id)).toEqual([note.id]);
+    expect((await services.quickNotes.findById(note.id))?.categoryId).toBe(category.id);
     expect((await services.category.listEnabled()).map((item) => item.name)).toContain('备份工作');
     expect(await services.settings.get('alarm.settings.v1')).toBe('{"source":"after"}');
   });

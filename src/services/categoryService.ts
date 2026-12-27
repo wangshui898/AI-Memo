@@ -140,8 +140,10 @@ export class DefaultCategoryService implements CategoryService {
     await this.driver.transaction(async (executor) => {
       if (transferTo) {
         await executor.execute('UPDATE memo SET category_id = ?, updated_at = ? WHERE category_id = ?', [transferTo, now, id]);
+        await executor.execute('UPDATE quick_notes SET category_id = ?, updated_at = ? WHERE category_id = ?', [transferTo, now, id]);
       } else {
         await executor.execute('UPDATE memo SET category_id = NULL, updated_at = ? WHERE category_id = ?', [now, id]);
+        await executor.execute('UPDATE quick_notes SET category_id = NULL, updated_at = ? WHERE category_id = ?', [now, id]);
       }
       await executor.execute('DELETE FROM category WHERE id = ?', [id]);
     });

@@ -104,4 +104,40 @@ describe('history cleanup', () => {
     expect((await services.quickNotes.findById(completedB.id))?.deletedAt).not.toBeNull();
     expect(await services.quickNotes.removeArchived()).toBe(0);
   });
+
+  it('assigns and filters quick notes by category, restores deleted notes to their previous state, and clears categories on deletion', async () => {
+    const work = await services.category.create({ name: '工作', icon: '💼' });
+    const life = await services.category.create({ name: '生活', icon: '🏠' });
+    const active = await services.quickNotes.create('工作想法', '保留分类', null, work.id);
+    const completed = await services.quickNotes.create('工作清单', '完成后删除', null, work.id);
+    await services.quickNotes.archive(completed.id, true);
+    const deletedActive = await services.quickNotes.create('普通便签', '删除后应回普通列表');
+    const deletedCompleted = await services.quickNotes.create('已完成便签', '删除后应回已完成', null, work.id);
+    await services.quickNotes.archive(deletedCompleted.id, true);
+    expect((await services.quickNotes.findById(active.id))?.categoryId).toBe(work.id);
+
+    expect(await services.quickNotes.remove(deletedActive.id)).toBe(true);
+    expect(await services.quickNotes.remove(deletedCompleted.id)).toBe(true);
+    expect(new Set((await services.quickNotes.listDeleted()).map((note) => note.id))).toEqual(new Set([deletedActive.id, deletedCompleted.id]));
+
+    const restoredActive = await services.quickNotes.restore(deletedActive.id);
+    expect(restoredActive).toMatchObject({ id: deletedActive.id, archivedAt: null, deletedAt: null, categoryId: null });
+    if (!restoredActive) throw new Error('恢复普通便签失败');
+    expect(await services.quickNotes.restore(deletedActive.id)).toBeNull();
+    const restoredCompleted = await services.quickNotes.restore(deletedCompleted.id);
+    expect(restoredCompleted?.archivedAt).not.toBeNull();
+    expect(restoredCompleted?.deletedAt).toBeNull();
+    if (!restoredCompleted) throw new Error('恢复已完成便签失败');
+    expect((await services.quickNotes.list(false)).map((note) => note.id)).toEqual(expect.arrayContaining([active.id, restoredActive.id]));
+    expect((await services.quickNotes.list(true)).map((note) => note.id)).toEqual(expect.arrayContaining([completed.id, restoredCompleted.id]));
+    expect(await services.quickNotes.listDeleted()).toEqual([]);
+
+    expect((await services.quickNotes.update(active.id, '工作想法更新', '保留分类', null))?.categoryId).toBeNull();
+    const reassigned = await services.quickNotes.update(active.id, '工作想法更新', '保留分类', work.id);
+    expect(reassigned?.categoryId).toBe(work.id);
+    await services.category.remove(work.id, { mode: 'transfer', transferToCategoryId: life.id });
+    expect((await services.quickNotes.findById(active.id))?.categoryId).toBe(life.id);
+    await services.category.remove(life.id, { mode: 'uncategorize' });
+    expect((await services.quickNotes.findById(active.id))?.categoryId).toBeNull();
+  });
 });

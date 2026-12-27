@@ -10,6 +10,7 @@ export interface QuickNote {
   archivedAt: number | null;
   pinnedAt: number | null;
   deletedAt: number | null;
+  categoryId: string | null;
   assistantOperationId: string | null;
 }
 
@@ -23,6 +24,7 @@ interface QuickNoteRow {
   pinned_at: number | null;
   sort_order: number | null;
   deleted_at: number | null;
+  category_id: string | null;
   assistant_operation_id: string | null;
 }
 
@@ -30,7 +32,7 @@ function mapRow(row: QuickNoteRow): QuickNote {
   return {
     id: row.id, title: row.title, content: row.content, createdAt: Number(row.created_at), updatedAt: Number(row.updated_at),
     archivedAt: row.archived_at ? Number(row.archived_at) : null, pinnedAt: row.pinned_at ? Number(row.pinned_at) : null,
-    deletedAt: row.deleted_at ? Number(row.deleted_at) : null, assistantOperationId: row.assistant_operation_id ?? null,
+    deletedAt: row.deleted_at ? Number(row.deleted_at) : null, categoryId: row.category_id ?? null, assistantOperationId: row.assistant_operation_id ?? null,
   };
 }
 
@@ -53,26 +55,39 @@ export class DefaultQuickNoteService {
     return rows[0] ? mapRow(rows[0]) : null;
   }
 
-  async create(title: string, content: string, assistantOperationId: string | null = null): Promise<QuickNote> {
+  /** 已删除便签记录；保留原归档状态，恢复时回到删除前所在的普通或已完成列表。 */
+  async listDeleted(): Promise<QuickNote[]> {
+    const rows = await this.driver.query<QuickNoteRow>(
+      'SELECT * FROM quick_notes WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC, created_at DESC',
+    );
+    return rows.map(mapRow);
+  }
+
+  async create(title: string, content: string, assistantOperationId: string | null = null, categoryId: string | null = null): Promise<QuickNote> {
     const trimmed = title.trim();
     if (!trimmed) throw new Error('便签主题不能为空。');
+    if (categoryId) await this.assertCategoryAssignable(categoryId);
     const now = Date.now();
     const minRows = await this.driver.query<{ min_order: number | null }>('SELECT MIN(sort_order) AS min_order FROM quick_notes WHERE deleted_at IS NULL AND archived_at IS NULL');
     const sortOrder = Number(minRows[0]?.min_order ?? 0) - 1;
-    const note: QuickNote = { id: createId(), title: trimmed, content: content.trim(), createdAt: now, updatedAt: now, archivedAt: null, pinnedAt: null, deletedAt: null, assistantOperationId };
+    const note: QuickNote = { id: createId(), title: trimmed, content: content.trim(), createdAt: now, updatedAt: now, archivedAt: null, pinnedAt: null, deletedAt: null, categoryId, assistantOperationId };
     await this.driver.execute(
-      'INSERT INTO quick_notes (id, title, content, created_at, updated_at, archived_at, pinned_at, sort_order, deleted_at, assistant_operation_id) VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, NULL, ?)',
-      [note.id, note.title, note.content, now, now, sortOrder, assistantOperationId],
+      'INSERT INTO quick_notes (id, title, content, created_at, updated_at, archived_at, pinned_at, sort_order, deleted_at, category_id, assistant_operation_id) VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, NULL, ?, ?)',
+      [note.id, note.title, note.content, now, now, sortOrder, categoryId, assistantOperationId],
     );
     return note;
   }
 
-  async update(id: string, title: string, content: string): Promise<QuickNote | null> {
+  async update(id: string, title: string, content: string, categoryId?: string | null): Promise<QuickNote | null> {
     const trimmed = title.trim();
     if (!trimmed) throw new Error('便签主题不能为空。');
     const current = await this.findById(id);
     if (!current) return null;
-    await this.driver.execute('UPDATE quick_notes SET title = ?, content = ?, updated_at = ? WHERE id = ?', [trimmed, content.trim(), Date.now(), id]);
+    if (categoryId !== undefined && categoryId !== null && categoryId !== current.categoryId) {
+      await this.assertCategoryAssignable(categoryId);
+    }
+    const nextCategoryId = categoryId !== undefined ? categoryId : current.categoryId;
+    await this.driver.execute('UPDATE quick_notes SET title = ?, content = ?, category_id = ?, updated_at = ? WHERE id = ?', [trimmed, content.trim(), nextCategoryId, Date.now(), id]);
     return this.findById(id);
   }
 
@@ -124,6 +139,12 @@ export class DefaultQuickNoteService {
     return (result.changes ?? 0) > 0;
   }
 
+  /** 从已删除记录恢复；不改变 archived_at，因此已完成便签会回到已完成列表。 */
+  async restore(id: string, now = Date.now()): Promise<QuickNote | null> {
+    const result = await this.driver.execute('UPDATE quick_notes SET deleted_at = NULL, updated_at = ? WHERE id = ? AND deleted_at IS NOT NULL', [now, id]);
+    return (result.changes ?? 0) > 0 ? this.findById(id) : null;
+  }
+
   /** 清空全部已完成便签；与单条删除一致走软删除，普通便签不受影响。 */
   async removeArchived(now = Date.now()): Promise<number> {
     const result = await this.driver.execute(
@@ -131,5 +152,11 @@ export class DefaultQuickNoteService {
       [now, now],
     );
     return result.changes ?? 0;
+  }
+
+  private async assertCategoryAssignable(categoryId: string): Promise<void> {
+    const rows = await this.driver.query<{ enabled: number }>('SELECT enabled FROM category WHERE id = ? LIMIT 1', [categoryId]);
+    if (!rows[0]) throw new Error('所选分类不存在。');
+    if (Number(rows[0].enabled) !== 1) throw new Error('所选分类已停用。');
   }
 }

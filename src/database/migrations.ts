@@ -315,4 +315,12 @@ export const migrations: DatabaseMigration[] = [
       `ALTER TABLE reminder ADD COLUMN ring_count INTEGER CHECK (ring_count IS NULL OR ring_count IN (1, 3))`,
     ],
   },
+  {
+    version: 14,
+    statements: [
+      // 便签可选归类；删除分类时自动回到未分类，不影响便签本体与归档/删除状态。
+      `ALTER TABLE quick_notes ADD COLUMN category_id TEXT REFERENCES category(id) ON DELETE SET NULL`,
+      `CREATE INDEX IF NOT EXISTS idx_quick_notes_category ON quick_notes (category_id)`,
+    ],
+  },
 ];
