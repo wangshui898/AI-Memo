@@ -27,6 +27,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AudioRecorderPlugin.class);
         registerPlugin(DynamicIconPlugin.class);
         registerPlugin(SystemUiPlugin.class);
+        registerPlugin(WebDavPlugin.class);
+        registerPlugin(LocalBackupPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         reserveStatusBarArea();

@@ -7,12 +7,12 @@ interface DynamicIconNative {
 
 export type IconStyle = 'default' | 'brain' | 'glow';
 const native = registerPlugin<DynamicIconNative>('DynamicIcon');
-const STYLE_STORAGE_KEY = 'aimemo.appIcon.style';
+export const APP_ICON_STORAGE_KEY = 'aimemo.appIcon.style';
 
 function readStyle(): IconStyle {
   if (typeof localStorage === 'undefined') return DEFAULT_APP_ICON_STYLE;
   try {
-    const saved = localStorage.getItem(STYLE_STORAGE_KEY);
+    const saved = localStorage.getItem(APP_ICON_STORAGE_KEY);
     return saved === 'default' || saved === 'brain' || saved === 'glow' ? saved : DEFAULT_APP_ICON_STYLE;
   } catch {
     return DEFAULT_APP_ICON_STYLE;
@@ -21,7 +21,7 @@ function readStyle(): IconStyle {
 
 function writeStyle(style: IconStyle) {
   if (typeof localStorage === 'undefined') return;
-  try { localStorage.setItem(STYLE_STORAGE_KEY, style); } catch { /* 仅影响预览，不影响系统图标切换 */ }
+  try { localStorage.setItem(APP_ICON_STORAGE_KEY, style); } catch { /* 仅影响预览，不影响系统图标切换 */ }
 }
 
 export const iconBridge = {

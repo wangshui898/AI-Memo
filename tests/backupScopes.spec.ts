@@ -1,0 +1,147 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DatabaseManager } from '@/database';
+import { createServices, parseWebDavFileNames, type ServiceRegistry } from '@/services';
+import { iconBridge } from '@/native/iconBridge';
+import { getSecret } from '@/security';
+import { PREFERENCES_STORAGE_KEY } from '@/stores/preferences';
+import { backupFileNameFormat, createBackupFileName, parseBackupFileName } from '@/utils/backupNaming';
+import { createTestDatabase, type SqlJsDriver } from './helpers/sqlJsTestDb';
+
+class MemoryStorage implements Storage {
+  private values = new Map<string, string>();
+  get length() { return this.values.size; }
+  clear() { this.values.clear(); }
+  getItem(key: string) { return this.values.get(key) ?? null; }
+  key(index: number) { return [...this.values.keys()][index] ?? null; }
+  removeItem(key: string) { this.values.delete(key); }
+  setItem(key: string, value: string) { this.values.set(key, value); }
+}
+
+describe('config and data backup scopes', () => {
+  let manager: DatabaseManager;
+  let driver: SqlJsDriver;
+  let services: ServiceRegistry;
+  let storage: MemoryStorage;
+
+  beforeEach(async () => {
+    const setup = await createTestDatabase();
+    manager = setup.manager;
+    driver = setup.driver;
+    services = createServices(driver);
+    storage = new MemoryStorage();
+    vi.stubGlobal('localStorage', storage);
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    await manager.close();
+  });
+
+  it('backs up and restores appearance, avatar, icon and non-secret settings without touching business data', async () => {
+    const originalPreferences = {
+      theme: 'dark', accent: '#123456', avatar: 'data:image/png;base64,avatar-demo',
+      navOrder: ['notes', 'memo', 'alarm', 'assistant'], hiddenNav: ['assistant'], onboardingDone: true,
+    };
+    storage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify(originalPreferences));
+    await iconBridge.setIcon('glow');
+    await services.settings.set('alarm.settings.v1', JSON.stringify({ defaultEnabled: true, notificationMode: 'sound_vibrate', ringMode: 'three', followUpMinutes: 5 }));
+    await services.settings.set('category.custom_icons.v1', JSON.stringify(['🧠', '🍀']));
+    await services.webdav.setConfig({ baseUrl: 'https://dav.example.test/dav', username: 'tester', password: 'dav-secret-password', remoteDir: 'ai-memo', autoBackupEnabled: false });
+    const memo = await services.memo.create({ title: '配置恢复不能覆盖的业务备忘录' });
+    const exported = await services.backup.exportScopedBackup('config');
+
+    expect(exported.fileName).toMatch(/^ai-memo-config-\d{8}-\d{6}\.json$/);
+    expect(parseBackupFileName(exported.fileName)).toMatchObject({ scope: 'config', encrypted: false });
+    expect(exported.json).toContain('avatar-demo');
+    expect(exported.json).not.toContain('dav-secret-password');
+    expect(exported.json).not.toContain('配置恢复不能覆盖的业务备忘录');
+    const parsed = JSON.parse(exported.json) as { config: { appSettings: Record<string, string> } };
+    expect(parsed.config.appSettings['webdav.config']).not.toContain('password');
+
+    storage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({ theme: 'light', avatar: 'preset:default' }));
+    await iconBridge.setIcon('brain');
+    await services.settings.set('alarm.settings.v1', '{"changed":true}');
+    await services.settings.set('category.custom_icons.v1', '[]');
+    await services.memo.create({ title: '配置恢复前新增的备忘录' });
+    const imported = await services.backup.importBackup(exported.json, '', 'config');
+    expect(imported.scope).toBe('config');
+    expect(JSON.parse(storage.getItem(PREFERENCES_STORAGE_KEY) || '{}')).toMatchObject(originalPreferences);
+    expect(iconBridge.getStyle()).toBe('glow');
+    expect(await services.settings.get('alarm.settings.v1')).toContain('"ringMode":"three"');
+    expect(await services.settings.get('category.custom_icons.v1')).toContain('🍀');
+    expect((await services.memo.list()).map((item) => item.title)).toEqual(['配置恢复不能覆盖的业务备忘录', '配置恢复前新增的备忘录']);
+    expect((await services.memo.findById(memo.id))?.deletedAt).toBeNull();
+  });
+
+  it('backs up and restores memos, notes, categories and reminders without overwriting configuration', async () => {
+    const category = await services.category.create({ name: '备份工作', icon: '💼' });
+    const memo = await services.memo.create({ title: '备份内的备忘录', categoryId: category.id, scheduledAt: Date.now() + 3_600_000 });
+    const note = await services.quickNotes.create('备份内的便签', '正文');
+    await services.settings.set('alarm.settings.v1', '{"source":"before"}');
+    const exported = await services.backup.exportScopedBackup('data');
+    expect(parseBackupFileName(exported.fileName)).toMatchObject({ scope: 'data', encrypted: false });
+    const document = JSON.parse(exported.json) as { format: string; tables: Record<string, unknown[]> };
+    expect(document.format).toBe('aimemo-data');
+    expect(document.tables.memo).toHaveLength(1);
+    expect(document.tables.quick_notes).toHaveLength(1);
+    expect(document.tables).not.toHaveProperty('app_settings');
+    expect(exported.json).not.toContain('aimemo.preferences');
+
+    await services.memo.create({ title: '恢复时需要被覆盖的新备忘录' });
+    await services.quickNotes.create('恢复时需要被覆盖的新便签', '新正文');
+    await services.settings.set('alarm.settings.v1', '{"source":"after"}');
+    const imported = await services.backup.importBackup(exported.json, '', 'data');
+    expect(imported.scope).toBe('data');
+    expect((await services.memo.list()).map((item) => item.id)).toEqual([memo.id]);
+    expect((await services.quickNotes.list()).map((item) => item.id)).toEqual([note.id]);
+    expect((await services.category.listEnabled()).map((item) => item.name)).toContain('备份工作');
+    expect(await services.settings.get('alarm.settings.v1')).toBe('{"source":"after"}');
+  });
+
+  it('rejects wrong scopes and wrong passwords for encrypted scoped backups', async () => {
+    await services.memo.create({ title: '加密配置不应包含我' });
+    const exported = await services.backup.exportScopedBackup('config', 'secret123');
+    expect(exported.encrypted).toBe(true);
+    expect(exported.fileName).toContain('-encrypted.json');
+    expect(exported.json).not.toContain('aimemo-config');
+    await expect(services.backup.importBackup(exported.json, 'wrong-password', 'config')).rejects.toThrow('解密失败');
+    await expect(services.backup.importBackup(exported.json, '', 'config')).rejects.toThrow('请输入');
+    expect((await services.backup.importBackup(exported.json, 'secret123', 'config')).scope).toBe('config');
+    const plainConfig = await services.backup.exportScopedBackup('config');
+    await expect(services.backup.importBackup(plainConfig.json, '', 'data')).rejects.toThrow('配置备份');
+    const plainData = await services.backup.exportScopedBackup('data');
+    await expect(services.backup.importBackup(plainData.json, '', 'config')).rejects.toThrow('数据备份');
+  });
+
+  it('migrates a legacy plaintext WebDAV password into secure storage', async () => {
+    await services.settings.set('webdav.config', JSON.stringify({ baseUrl: 'https://dav.example.test', username: 'legacy', password: 'legacy-secret', remoteDir: 'ai-memo', autoBackupEnabled: false }));
+    const config = await services.webdav.getConfig();
+    expect(config).toMatchObject({ username: 'legacy', password: 'legacy-secret' });
+    expect(await getSecret('webdav.password')).toBe('legacy-secret');
+    expect(await services.settings.get('webdav.config')).not.toContain('legacy-secret');
+    await services.webdav.setConfig({ ...config, password: 'new-secret' });
+    expect(await services.settings.get('webdav.config')).not.toContain('new-secret');
+    expect((await services.webdav.getConfig()).password).toBe('new-secret');
+  });
+});
+
+describe('backup naming and WebDAV response parsing', () => {
+  it('uses clear config/data timestamped names and detects encryption', () => {
+    const date = new Date(2026, 11, 26, 20, 45, 9);
+    expect(createBackupFileName('config', false, date)).toBe('ai-memo-config-20261226-204509.json');
+    expect(createBackupFileName('data', true, date)).toBe('ai-memo-data-20261226-204509-encrypted.json');
+    expect(backupFileNameFormat('data', true)).toBe('ai-memo-data-YYYYMMDD-HHmmss-encrypted.json');
+    expect(parseBackupFileName('ai-memo-data-20261226-204509-encrypted.json')).toMatchObject({ scope: 'data', encrypted: true, timestamp: date.getTime() });
+    expect(parseBackupFileName('other.json')).toBeNull();
+  });
+
+  it('parses different WebDAV namespace prefixes, absolute URLs and URL-encoded filenames', () => {
+    const xml = `<?xml version="1.0"?><D:multistatus xmlns:D="DAV:"><D:response><D:href>/dav/ai-memo/</D:href></D:response><D:response><D:href>/dav/ai-memo/ai-memo-data-20261226-204509.json</D:href></D:response><d:response><d:href>https://dav.example.test/dav/ai-memo/ai-memo-config-20261226-204510-encrypted.json</d:href></d:response><lp1:response><lp1:href>/dav/ai-memo/readme%20note.txt</lp1:href></lp1:response></D:multistatus>`;
+    expect(parseWebDavFileNames(xml)).toEqual([
+      'ai-memo-data-20261226-204509.json',
+      'ai-memo-config-20261226-204510-encrypted.json',
+      'readme note.txt',
+    ]);
+  });
+});

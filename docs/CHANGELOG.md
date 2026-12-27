@@ -4,6 +4,21 @@
 
 ## [未发布] - 2026-12-26
 
+### 配置/数据分区备份、本地导出与 WebDAV 原生重构
+
+- 参考 NaviX 修正 WebDAV 根因：此前 WebView `fetch` 易受 CORS、Basic Auth 编码、目录未创建及私有 XML 命名空间影响，且 `webdav.config` 把密码明文写在普通 app_settings。新增 `WebDavPlugin`（OkHttp 4.12），支持 UTF-8 Basic Auth、PROPFIND Depth0/1、404 时 MKCOL、PUT/GET/DELETE/MOVE 与最后修改时间属性；`parseWebDavFileNames` 兼容 `D:/d:/lp1:` 任意前缀、绝对/相对 href、实体和 URL 编码。
+- WebDAV 密码读取旧配置时静默迁移到 `SecureStorage('webdav.password')` 并覆写脱敏元数据；`setConfig` 只保存地址/用户名/目录/自动开关，空密码会移除旧密钥。旧全量导出也会剥离明文密码。浏览器环境保留 fetch 回退，Android 真机使用原生网络客户端。
+- 备份拆为两个独立设置入口：**配置备份与恢复**导出 `aimemo.preferences.v2`（主题、主题色、玻璃参数、导航排序/隐藏、头像、分类排序/隐藏）、APP 图标及白名单 app_settings（闹钟、自定义 Emoji、语音、分类权重、手动排序、远程提示词开关、脱敏 WebDAV 元数据）；**数据备份与恢复**仅导出分类、备忘录、提醒/真实历史、便签、AI 对话/消息、操作账本等业务表。恢复严格隔离，不互相覆盖，也不导出 API Key/WebDAV 密码。
+- 新格式 `aimemo-config`/`aimemo-data` v1 均带 SHA-256；可选至少6位密码用 PBKDF2-AES-256-GCM 加密，自动识别加密包装并阻止在错误备份入口导入。旧 `format_version=1` 全量备份仍可在数据备份本地导入中兼容恢复。数据恢复在单事务替换业务表，恢复后取消旧原生闹钟、重排恢复的有效提醒；配置恢复后实时重载偏好和原生桌面图标。
+- 文件名为 `ai-memo-config-YYYYMMDD-HHmmss.json` / `ai-memo-data-YYYYMMDD-HHmmss.json`，加密追加 `-encrypted`。界面常驻轻量显示文件名格式；本地导出成功显示实际文件名和路径。Android10+ `LocalBackupPlugin` 通过 MediaStore 写入公共 `Download/AI-Memo/`，旧系统写应用 Documents，浏览器回退标准下载；本地导入选择 JSON 后自动识别 scope 与加密。
+- 备份面板重新设计为毛玻璃卡片：配置/数据各自拥有本地导出导入和 WebDAV 区域；WebDAV 备份成功显示文件名与远程位置；WebDAV 恢复先拉取同 scope 的备份列表，从底部弹出可选择列表，点选具体文件后才确认下载/校验/恢复，加密文件要求输入密码。WebDAV 地址配置改为独立玻璃表单，保留测试连接并可在测试/首次上传时创建远程目录。
+
+### 备份/WebDAV 验证
+
+- `npm run typecheck` 通过；Vitest 5 共 20 个测试文件、113 个用例全部通过；Vite 8.4.6 生产构建通过；Capacitor 9.2.1 `cap sync android` 成功。
+- 新增 `tests/backupScopes.spec.ts` 6 个用例：配置恢复保留业务备忘录并还原头像/主题/图标/设置且备份不含 WebDAV 密码；数据恢复还原备忘录/便签/分类且不覆盖当前 alarm 设置；加密 scope 的错误密码/缺失密码与跨入口导入拒绝；旧明文 WebDAV 密码迁移；文件名时间戳/加密后缀解析；多命名空间 PROPFIND XML 解析。原旧全量备份与加密回归保持通过。
+- 当前环境没有 JDK/Android SDK；新增 OkHttp 依赖、`WebDavPlugin`、`LocalBackupPlugin`、公开下载 MediaStore 路径只做静态检查，由 GitHub Actions 编译。真实 WebDAV 账号的连接、MKCOL、上传、列表、选择恢复及真机本地文件路径由用户验收。
+
 ### 视觉、便签详情、拖拽、统计联动与原生闹钟重构
 
 - 手动新增/编辑备忘录改为多张毛玻璃分区卡：标题与三行内容一张卡，分类和优先级为带图标、分隔线、自定义箭头的玻璃选择行，计划时间与原生提醒独立一张卡；取消原生白色输入底色，统一圆角、内阴影、焦点边框、深色主题与底部玻璃胶囊按钮。

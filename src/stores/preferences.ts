@@ -7,7 +7,7 @@ export type GlassRadiusMode = 'small' | 'medium' | 'large';
 export type GlassBlurMode = 'light' | 'standard' | 'strong';
 export type GlassOpacityMode = 'clear' | 'standard' | 'solid';
 
-const STORAGE_KEY = 'aimemo.preferences.v2';
+export const PREFERENCES_STORAGE_KEY = 'aimemo.preferences.v2';
 
 interface PersistedPreferences {
   theme: ThemeMode;
@@ -32,7 +32,7 @@ const DEFAULTS: PersistedPreferences = {
 
 function read(): PersistedPreferences {
   if (typeof localStorage === 'undefined') return { ...DEFAULTS };
-  try { return { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') as Partial<PersistedPreferences>) }; }
+  try { return { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) || '{}') as Partial<PersistedPreferences>) }; }
   catch { return { ...DEFAULTS }; }
 }
 
@@ -47,7 +47,7 @@ export const usePreferencesStore = defineStore('preferences', {
   actions: {
     persist() {
       if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({
           theme: this.theme, accent: this.accent, navOrder: this.navOrder, hiddenNav: this.hiddenNav, onboardingDone: this.onboardingDone,
           avatar: this.avatar, categoryOrder: this.categoryOrder, hiddenCategories: this.hiddenCategories,
           cardHeight: this.cardHeight, glassRadius: this.glassRadius, glassBlur: this.glassBlur, glassOpacity: this.glassOpacity,
@@ -70,6 +70,7 @@ export const usePreferencesStore = defineStore('preferences', {
     setGlassOpacity(value: GlassOpacityMode) { this.glassOpacity = value; this.persist(); },
     resetAppearance() { this.theme = DEFAULTS.theme; this.accent = DEFAULTS.accent; this.cardHeight = DEFAULTS.cardHeight; this.glassRadius = DEFAULTS.glassRadius; this.glassBlur = DEFAULTS.glassBlur; this.glassOpacity = DEFAULTS.glassOpacity; this.persist(); },
     markOnboardingDone() { this.onboardingDone = true; this.persist(); },
+    reloadFromStorage() { Object.assign(this, read()); this.apply(); },
     apply() {
       if (typeof document === 'undefined') return;
       const root = document.documentElement;

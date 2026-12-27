@@ -74,7 +74,15 @@ export function createServices(driver: SqliteDriver): ServiceRegistry {
 
 export { DefaultAgentService, type AgentInput } from './agentService';
 export { DefaultAlarmSettingsService, DEFAULT_ALARM_SETTINGS, type AlarmSettings, type AlarmNotificationMode, type AlarmRingMode, type AlarmFollowUpMinutes } from './alarmSettingsService';
-export { DefaultBackupService, type BackupDocument } from './backupService';
+export {
+  DefaultBackupService,
+  CONFIG_SETTING_KEYS,
+  type BackupDocument,
+  type ConfigBackupDocument,
+  type DataBackupDocument,
+  type ScopedBackupExport,
+  type ScopedBackupImport,
+} from './backupService';
 export { DefaultCategoryService } from './categoryService';
 export { DefaultClassificationService, type ClassificationInput } from './classificationService';
 export { DefaultConversationService, type NewConversationInput } from './conversationService';
@@ -109,7 +117,7 @@ export {
   type SpeechSettings,
 } from './speechInputService';
 export { DefaultStatisticsService, type StatisticsReport, type UsageCount } from './statisticsService';
-export { DefaultWebdavService, type WebdavConfig } from './webdavService';
+export { DefaultWebdavService, parseWebDavFileNames, type WebdavBackupFile, type WebdavConfig } from './webdavService';
 export { ChatService, type ChatReply, type SendMessageInput } from './chatService';
 export { AssistantOperationService, type AssistantOperation, type AssistantOperationResult, type OperationCandidate } from './assistantOperationService';
 export type {
