@@ -52,6 +52,7 @@ export const usePreferencesStore = defineStore('preferences', {
           avatar: this.avatar, categoryOrder: this.categoryOrder, hiddenCategories: this.hiddenCategories,
           cardHeight: this.cardHeight, glassRadius: this.glassRadius, glassBlur: this.glassBlur, glassOpacity: this.glassOpacity,
         }));
+        if (typeof window !== 'undefined') window.dispatchEvent(new Event('aimemo:config-changed'));
       }
       this.apply();
     },

@@ -137,6 +137,87 @@ describe('config and data backup scopes', () => {
     await expect(services.backup.setLocalBackupDirectory('')).rejects.toThrow('不能为空');
     await expect(services.backup.setLocalBackupDirectory('../outside')).rejects.toThrow('格式不正确');
   });
+
+  it('runs config and data interval backups independently, increments to the next interval, and mirrors to configured WebDAV', async () => {
+    const now = new Date(2026, 11, 27, 8, 0, 0, 0).getTime();
+    const writes: Array<{ fileName: string; directory: string; path: string }> = [];
+    const uploads: string[] = [];
+    const tracked = createServices(driver, {
+      trackBackupChanges: true,
+      now: () => now,
+      saveLocalBackupFile: async (fileName, _json, directory) => {
+        const resolvedDirectory = directory ?? 'AI-Memo';
+        const path = `/Download/${resolvedDirectory}/${fileName}`;
+        writes.push({ fileName, directory: resolvedDirectory, path });
+        return { fileName, path, uri: null };
+      },
+    });
+    vi.spyOn(tracked.webdav, 'getConfig').mockResolvedValue({ baseUrl: 'https://dav.example.test', username: 'tester', password: 'secret', remoteDir: 'ai-memo', autoBackupEnabled: false });
+    vi.spyOn(tracked.webdav, 'uploadBackup').mockImplementation(async (fileName) => {
+      uploads.push(fileName);
+      return { fileName, remotePath: `https://dav.example.test/ai-memo/${fileName}` };
+    });
+    const automation = tracked.backupAutomation;
+    expect((await automation.getSnapshot()).plans).toEqual({
+      config: { mode: 'manual', interval: 'daily' }, data: { mode: 'manual', interval: 'daily' },
+    });
+
+    await automation.setPlan('config', { mode: 'interval', interval: 'hourly' });
+    await automation.tick(now + 3_599_999);
+    expect(writes).toHaveLength(0);
+    let snapshot = await automation.tick(now + 3_600_000);
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toMatchObject({ directory: 'AI-Memo', path: expect.stringContaining('/Download/AI-Memo/ai-memo-config-') });
+    expect(uploads).toEqual([writes[0]!.fileName]);
+    expect(snapshot.state.config).toMatchObject({ lastTrigger: 'interval', lastSuccessAt: now + 3_600_000, lastLocalFile: writes[0]!.fileName, lastRemoteFile: writes[0]!.fileName, lastError: null });
+    await automation.tick(now + 7_199_999);
+    expect(writes).toHaveLength(1);
+
+    await automation.setPlan('data', { mode: 'interval', interval: 'weekly' });
+    await automation.tick(now + 7 * 24 * 60 * 60 * 1000 - 1);
+    expect(writes).toHaveLength(2);
+    snapshot = await automation.tick(now + 7 * 24 * 60 * 60 * 1000);
+    expect(writes).toHaveLength(3);
+    expect(writes[2]).toMatchObject({ directory: 'AI-Memo', path: expect.stringContaining('/Download/AI-Memo/ai-memo-data-') });
+    expect(snapshot.plans.data).toEqual({ mode: 'interval', interval: 'weekly' });
+    expect(snapshot.state.data.lastTrigger).toBe('interval');
+  });
+
+  it('marks real config and data writes dirty only in change mode, runs both scopes after debounce semantics, and leaves manual mode untouched', async () => {
+    const now = new Date(2026, 11, 27, 9, 0, 0, 0).getTime();
+    const writes: string[] = [];
+    const tracked = createServices(driver, {
+      trackBackupChanges: true,
+      now: () => now,
+      saveLocalBackupFile: async (fileName) => {
+        writes.push(fileName);
+        return { fileName, path: `/Download/AI-Memo/${fileName}`, uri: null };
+      },
+    });
+    vi.spyOn(tracked.webdav, 'getConfig').mockResolvedValue({ baseUrl: '', username: '', password: '', remoteDir: 'ai-memo', autoBackupEnabled: false });
+    const automation = tracked.backupAutomation;
+    await automation.setPlan('config', { mode: 'on_change' });
+    await automation.setPlan('data', { mode: 'on_change' });
+    await tracked.settings.set('alarm.settings.v1', JSON.stringify({ defaultEnabled: false }));
+    await tracked.quickNotes.create('触发改动备份', '正文');
+    let snapshot = await automation.getSnapshot();
+    expect(snapshot.state.config.dirty).toBe(true);
+    expect(snapshot.state.data.dirty).toBe(true);
+    expect(writes).toHaveLength(0);
+
+    snapshot = await automation.tick(now);
+    expect(writes).toHaveLength(2);
+    expect(writes.some((name) => name.startsWith('ai-memo-config-'))).toBe(true);
+    expect(writes.some((name) => name.startsWith('ai-memo-data-'))).toBe(true);
+    expect(snapshot.state.config).toMatchObject({ dirty: false, lastTrigger: 'change', lastSuccessAt: now, lastRemoteFile: null });
+    expect(snapshot.state.data).toMatchObject({ dirty: false, lastTrigger: 'change', lastSuccessAt: now, lastRemoteFile: null });
+
+    await automation.setPlan('data', { mode: 'manual' });
+    await tracked.quickNotes.create('手动模式不自动备份', '正文');
+    snapshot = await automation.tick(now + 60_000);
+    expect(snapshot.state.data.dirty).toBe(false);
+    expect(writes).toHaveLength(2);
+  });
 });
 
 describe('backup naming and WebDAV response parsing', () => {

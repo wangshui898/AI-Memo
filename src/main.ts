@@ -53,15 +53,19 @@ async function bootstrap(): Promise<void> {
   try {
     const driver = await DatabaseManager.createDriver();
     const database = await DatabaseManager.open(driver);
-    const services = createServices(database.getDriver());
+    const services = createServices(database.getDriver(), { trackBackupChanges: true });
     await services.agents.ensureBuiltinAgents();
     setServiceRegistry(services);
     appStore.setDatabaseReady(true);
     // 远程提示词在后台静默同步；失败只记录状态，始终保留本地/上次成功版本兜底。
     void services.promptRemote.syncOnOpen();
+    void services.backupAutomation.start().catch((error) => console.warn('自动备份调度启动失败', error));
     if (Capacitor.isNativePlatform()) {
       void CapacitorApp.addListener('appStateChange', ({ isActive }) => {
-        if (isActive) void services.promptRemote.syncOnOpen();
+        if (isActive) {
+          void services.promptRemote.syncOnOpen();
+          void services.backupAutomation.handleResume().catch((error) => console.warn('自动备份补做失败', error));
+        }
       });
     }
   } catch (error) {

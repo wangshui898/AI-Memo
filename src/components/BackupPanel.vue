@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { getServiceRegistry } from '@/services/runtime';
 import { useMemoStore } from '@/stores/memo';
 import { usePreferencesStore } from '@/stores/preferences';
 import { useUiStore } from '@/stores/ui';
 import { localBackupDirectoryHint, saveLocalBackupFile } from '@/native/localBackupBridge';
 import { backupFileNameFormat, type BackupScope } from '@/utils/backupNaming';
-import type { WebdavBackupFile } from '@/services';
+import type {
+  BackupAutomationSnapshot, BackupInterval, BackupMode, WebdavBackupFile,
+} from '@/services';
 
 const props = defineProps<{ kind: BackupScope; webdavReady: boolean; localDirectory: string }>();
 const emit = defineEmits<{ (event: 'restored', scope: BackupScope | 'legacy'): void }>();
@@ -19,11 +21,96 @@ const pickerOpen = ref(false);
 const remoteFiles = ref<WebdavBackupFile[]>([]);
 const selectedFile = ref<string | null>(null);
 const feedback = ref<{ tone: 'ok' | 'error' | 'info'; title: string; details: string[] } | null>(null);
+const automationSnapshot = ref<BackupAutomationSnapshot | null>(null);
+const automationBusy = ref(false);
+const automationError = ref('');
+let unsubscribeAutomation: (() => void) | null = null;
 
 const isConfig = computed(() => props.kind === 'config');
 const label = computed(() => isConfig.value ? '配置备份' : '数据备份');
 const fileFormat = computed(() => backupFileNameFormat(props.kind, password.value.length > 0));
 const selectedFileInfo = computed(() => remoteFiles.value.find((file) => file.name === selectedFile.value) ?? null);
+const automationPlan = computed(() => automationSnapshot.value?.plans[props.kind] ?? { mode: 'manual' as BackupMode, interval: 'daily' as BackupInterval });
+const automationRuntime = computed(() => automationSnapshot.value?.state[props.kind] ?? null);
+const automationRunning = computed(() => Boolean(automationSnapshot.value?.running[props.kind]));
+const modeOptions: Array<{ mode: BackupMode; icon: string; title: string; desc: string }> = [
+  { mode: 'manual', icon: '✋', title: '手动备份', desc: '只点击按钮时执行' },
+  { mode: 'interval', icon: '⏱️', title: '间隔备份', desc: '按固定时间自动执行' },
+  { mode: 'on_change', icon: '⚡', title: '改动触发', desc: '有改动后自动执行' },
+];
+const intervalOptions: Array<{ value: BackupInterval; label: string }> = [
+  { value: 'hourly', label: '每小时' },
+  { value: 'daily', label: '每日' },
+  { value: 'weekly', label: '每周' },
+];
+
+function intervalLabel(value: BackupInterval): string {
+  return intervalOptions.find((item) => item.value === value)?.label ?? '每日';
+}
+
+function formatAutomationTime(timestamp: number | null): string {
+  if (!timestamp) return '尚未执行';
+  return new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(timestamp)).replace(/\//g, '-');
+}
+
+const nextIntervalTime = computed(() => {
+  const runtime = automationRuntime.value;
+  if (automationPlan.value.mode !== 'interval' || !runtime?.lastAttemptAt) return null;
+  const delays: Record<BackupInterval, number> = { hourly: 60 * 60_000, daily: 24 * 60 * 60_000, weekly: 7 * 24 * 60 * 60_000 };
+  return runtime.lastAttemptAt + delays[automationPlan.value.interval];
+});
+
+const automationStateText = computed(() => {
+  const plan = automationPlan.value;
+  if (plan.mode === 'manual') return '手动模式不会自动创建备份。需要时使用下方本地或 WebDAV 按钮。';
+  if (plan.mode === 'interval') {
+    const next = nextIntervalTime.value;
+    return `每${intervalLabel(plan.interval)}自动备份${next ? `，下次约 ${formatAutomationTime(next)}` : ''}。应用未运行时将在下次启动或回到前台补做。`;
+  }
+  return automationRuntime.value?.dirty
+    ? '检测到新的改动，约 2.5 秒后自动备份；应用关闭期间的改动会在下次启动时补做。'
+    : '正在等待下一次配置/数据改动；改动后约 2.5 秒自动备份，应用关闭期间会先记为待处理。';
+});
+
+function applyAutomationSnapshot(snapshot: BackupAutomationSnapshot) {
+  automationSnapshot.value = snapshot;
+}
+
+async function refreshAutomation(): Promise<void> {
+  applyAutomationSnapshot(await getServiceRegistry().backupAutomation.getSnapshot());
+}
+
+async function chooseMode(mode: BackupMode): Promise<void> {
+  if (automationBusy.value || automationPlan.value.mode === mode) return;
+  automationBusy.value = true;
+  automationError.value = '';
+  try {
+    applyAutomationSnapshot(await getServiceRegistry().backupAutomation.setPlan(props.kind, { mode }));
+  } catch (cause) {
+    automationError.value = errorMessage(cause, '保存备份模式失败。');
+  } finally { automationBusy.value = false; }
+}
+
+async function chooseInterval(interval: BackupInterval): Promise<void> {
+  if (automationBusy.value || (automationPlan.value.mode === 'interval' && automationPlan.value.interval === interval)) return;
+  automationBusy.value = true;
+  automationError.value = '';
+  try {
+    applyAutomationSnapshot(await getServiceRegistry().backupAutomation.setPlan(props.kind, { mode: 'interval', interval }));
+  } catch (cause) {
+    automationError.value = errorMessage(cause, '保存备份间隔失败。');
+  } finally { automationBusy.value = false; }
+}
+
+onMounted(async () => {
+  try {
+    await refreshAutomation();
+    unsubscribeAutomation = getServiceRegistry().backupAutomation.subscribe(applyAutomationSnapshot);
+  } catch (cause) {
+    automationError.value = errorMessage(cause, '读取自动备份设置失败。');
+  }
+});
+onBeforeUnmount(() => { unsubscribeAutomation?.(); unsubscribeAutomation = null; });
 
 function show(tone: 'ok' | 'error' | 'info', title: string, ...details: string[]) {
   feedback.value = { tone, title, details: details.filter(Boolean) };
@@ -136,6 +223,30 @@ async function restoreSelected() {
       <span v-for="line in feedback.details" :key="line">{{ line }}</span>
     </div>
 
+    <section class="backup-card glass-surface automation-card">
+      <div class="card-heading"><span class="card-icon mode">🔁</span><div><h3>{{ label }}模式</h3><p>配置备份和数据备份分别保存自己的自动备份模式。</p></div></div>
+      <div class="mode-grid" role="radiogroup" :aria-label="`${label}模式`">
+        <button v-for="option in modeOptions" :key="option.mode" type="button" role="radio" :aria-checked="automationPlan.mode === option.mode" class="mode-option" :class="{ active: automationPlan.mode === option.mode }" :disabled="automationBusy" @click="chooseMode(option.mode)">
+          <span>{{ option.icon }}</span><strong>{{ option.title }}</strong><small>{{ option.desc }}</small>
+        </button>
+      </div>
+      <div v-if="automationPlan.mode === 'interval'" class="interval-picker">
+        <span>定时间隔</span>
+        <div role="radiogroup" aria-label="定时备份间隔">
+          <button v-for="option in intervalOptions" :key="option.value" type="button" role="radio" :aria-checked="automationPlan.interval === option.value" class="interval-option" :class="{ active: automationPlan.interval === option.value }" :disabled="automationBusy" @click="chooseInterval(option.value)">{{ option.label }}</button>
+        </div>
+      </div>
+      <p v-if="automationError" class="automation-error">{{ automationError }}</p>
+      <p class="automation-state" :class="{ pending: automationRunning || (automationPlan.mode === 'on_change' && automationRuntime?.dirty) }">{{ automationRunning ? '正在自动备份，请稍候…' : automationStateText }}</p>
+      <div v-if="automationRuntime?.lastAttemptAt" class="automation-result" :class="{ error: Boolean(automationRuntime.lastError) && !automationRuntime.lastSuccessAt }">
+        <strong>{{ automationRuntime.lastSuccessAt ? `${automationRuntime.lastTrigger === 'interval' ? '定时' : '改动触发'}备份成功` : '最近一次自动备份失败' }} · {{ formatAutomationTime(automationRuntime.lastSuccessAt ?? automationRuntime.lastAttemptAt) }}</strong>
+        <small v-if="automationRuntime.lastLocalFile">本地文件：{{ automationRuntime.lastLocalFile }}</small>
+        <small v-if="automationRuntime.lastRemoteFile">WebDAV：{{ automationRuntime.lastRemoteFile }}</small>
+        <small v-if="automationRuntime.lastError" class="automation-error-line">{{ automationRuntime.lastError }}</small>
+      </div>
+      <p class="security-note">自动备份始终写入本地目录；WebDAV 已配置时同时上传，未配置则仅保留本地。自动文件是未加密 JSON，本身不包含模型 API Key 或 WebDAV 密码；应用未运行时将在下次启动或回到前台补做。</p>
+    </section>
+
     <section class="backup-card glass-surface">
       <div class="card-heading"><span class="card-icon">📱</span><div><h3>本地导出与导入</h3><p>文件保存在本机，可自行复制或迁移。</p></div></div>
       <label class="glass-field"><span>加密密码（可选，至少 6 位）</span><input v-model="password" type="password" autocomplete="new-password" placeholder="留空则导出明文备份" /></label>
@@ -187,6 +298,7 @@ async function restoreSelected() {
 .card-heading { display: flex; align-items: center; gap: 10px; }
 .card-icon { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 12px; background: rgba(79, 140, 255, .12); font-size: 17px; }
 .card-icon.cloud { background: rgba(14, 165, 233, .12); }
+.card-icon.mode { background: rgba(16, 155, 128, .13); }
 .card-heading h3 { margin: 0; color: var(--color-ink); font-size: 14px; }
 .card-heading p { margin: 2px 0 0; color: var(--color-muted); font-size: 10.5px; line-height: 1.4; }
 .glass-field { display: flex; flex-direction: column; gap: 5px; color: var(--color-ink); font-size: 11.5px; font-weight: 600; }
@@ -199,6 +311,31 @@ async function restoreSelected() {
 .backup-button.primary { border-color: transparent; background: var(--accent); color: #fff; box-shadow: 0 7px 18px rgba(79, 110, 247, .22); }
 .backup-button:disabled, .backup-button.disabled { opacity: .48; cursor: default; }
 .security-note { margin: 0; color: var(--color-muted); font-size: 10px; line-height: 1.55; }
+.automation-card { gap: 10px; }
+.mode-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.mode-option { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; min-height: 78px; padding: 8px 4px; border: 1px solid var(--glass-border); border-radius: 14px; background: var(--control-bg); color: var(--color-muted); font: inherit; text-align: center; cursor: pointer; transition: transform .15s ease, border-color .15s ease, background .15s ease; }
+.mode-option > span { font-size: 17px; line-height: 1.2; }
+.mode-option strong { color: var(--color-ink); font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.mode-option small { overflow: hidden; max-width: 100%; font-size: 8.8px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.mode-option:active:not(:disabled) { transform: scale(.96); }
+.mode-option.active { border-color: rgba(79, 140, 255, .34); background: rgba(79, 140, 255, .13); color: var(--accent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2); }
+.mode-option:disabled { opacity: .55; cursor: wait; }
+.interval-picker { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 9px; border: 1px solid var(--glass-border); border-radius: 13px; background: var(--surface-tint); }
+.interval-picker > span { flex: none; color: var(--color-muted); font-size: 10.5px; font-weight: 650; }
+.interval-picker > div { display: flex; gap: 4px; min-width: 0; }
+.interval-option { min-height: 28px; padding: 0 10px; border: 1px solid var(--glass-border); border-radius: 999px; background: var(--control-bg); color: var(--color-muted); font: inherit; font-size: 10.5px; font-weight: 650; cursor: pointer; }
+.interval-option.active { border-color: rgba(79, 140, 255, .3); background: rgba(79, 140, 255, .14); color: var(--accent); }
+.interval-option:disabled { opacity: .5; cursor: wait; }
+.automation-state { margin: 0; padding: 7px 9px; border-radius: 10px; background: var(--surface-tint); color: var(--color-muted); font-size: 10.5px; line-height: 1.5; }
+.automation-state.pending { background: rgba(245, 158, 11, .11); color: #9a5b08; }
+.automation-error { margin: 0; padding: 7px 9px; border-radius: 10px; background: var(--danger-surface); color: var(--danger-ink); font-size: 10.5px; line-height: 1.45; }
+.automation-result { display: flex; flex-direction: column; gap: 2px; padding: 8px 9px; border: 1px solid rgba(16, 155, 128, .2); border-radius: 11px; background: rgba(16, 155, 128, .08); font-size: 10px; line-height: 1.45; }
+.automation-result strong { color: #0f8b74; font-size: 10.5px; }
+.automation-result small { color: var(--color-muted); overflow-wrap: anywhere; }
+.automation-result.error { border-color: rgba(224, 98, 107, .24); background: var(--danger-surface); }
+.automation-result.error strong, .automation-result .automation-error-line { color: var(--danger-ink); }
+[data-theme="dark"] .automation-result strong { color: #6fd8c4; }
+[data-theme="dark"] .automation-state.pending { color: #f5cc7a; }
 .backup-picker-layer { position: fixed; inset: 0; z-index: 70; display: flex; align-items: flex-end; justify-content: center; padding: 18px 14px calc(var(--safe-bottom) + 14px); background: rgba(15, 23, 42, .28); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); }
 .backup-picker { display: flex; flex-direction: column; width: min(100%, 520px); max-height: min(68vh, 560px); overflow: hidden; border-radius: 24px; background: linear-gradient(145deg, #eef4ff 0%, #f6f2ff 52%, #eaf8f7 100%) !important; }
 [data-theme="dark"] .backup-picker { background: linear-gradient(145deg, #0f172a 0%, #151c32 52%, #112124 100%) !important; }

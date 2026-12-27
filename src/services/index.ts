@@ -2,6 +2,11 @@ import type { SqliteDriver } from '@/database';
 import { DefaultAgentService } from './agentService';
 import { DefaultAlarmSettingsService } from './alarmSettingsService';
 import { DefaultBackupService } from './backupService';
+import {
+  BackupChangeDriver,
+  DefaultBackupAutomationService,
+  type BackupAutomationOptions,
+} from './backupAutomationService';
 import { DefaultCategoryService } from './categoryService';
 import { DefaultClassificationService } from './classificationService';
 import { DefaultConversationService } from './conversationService';
@@ -29,6 +34,7 @@ export interface ServiceRegistry {
   operations: DefaultOperationService;
   classification: DefaultClassificationService;
   backup: DefaultBackupService;
+  backupAutomation: DefaultBackupAutomationService;
   webdav: DefaultWebdavService;
   statistics: DefaultStatisticsService;
   models: DefaultModelService;
@@ -42,34 +48,47 @@ export interface ServiceRegistry {
   assistantOperations: AssistantOperationService;
 }
 
-export function createServices(driver: SqliteDriver): ServiceRegistry {
-  const operations = new DefaultOperationService(driver);
-  const memo = new DefaultMemoService(driver, operations);
-  const quickNotes = new DefaultQuickNoteService(driver);
-  const alarmSettings = new DefaultAlarmSettingsService(driver);
-  const reminder = new DefaultReminderService(driver, alarmSettings);
-  const classification = new DefaultClassificationService(driver);
-  return {
+export interface CreateServicesOptions extends BackupAutomationOptions {
+  /** 正式运行时启用 SQLite 写入到自动备份的改动通知；测试默认关闭以免后台调度干扰。 */
+  trackBackupChanges?: boolean;
+}
+
+export function createServices(driver: SqliteDriver, options: CreateServicesOptions = {}): ServiceRegistry {
+  const changeDriver = options.trackBackupChanges ? new BackupChangeDriver(driver) : null;
+  const serviceDriver = changeDriver ?? driver;
+  const operations = new DefaultOperationService(serviceDriver);
+  const memo = new DefaultMemoService(serviceDriver, operations);
+  const quickNotes = new DefaultQuickNoteService(serviceDriver);
+  const alarmSettings = new DefaultAlarmSettingsService(serviceDriver);
+  const reminder = new DefaultReminderService(serviceDriver, alarmSettings);
+  const classification = new DefaultClassificationService(serviceDriver);
+  const backup = new DefaultBackupService(serviceDriver);
+  const webdav = new DefaultWebdavService(serviceDriver);
+  const backupAutomation = new DefaultBackupAutomationService(serviceDriver, backup, webdav, options);
+  const registry: ServiceRegistry = {
     memo,
-    category: new DefaultCategoryService(driver),
+    category: new DefaultCategoryService(serviceDriver),
     reminder,
-    settings: new DefaultSettingsService(driver),
+    settings: new DefaultSettingsService(serviceDriver),
     alarmSettings,
     operations,
     classification,
-    backup: new DefaultBackupService(driver),
-    webdav: new DefaultWebdavService(driver),
-    statistics: new DefaultStatisticsService(driver),
-    models: new DefaultModelService(driver),
-    agents: new DefaultAgentService(driver),
-    prompts: new DefaultPromptService(driver),
-    promptRemote: new DefaultPromptRemoteService(driver),
-    conversations: new DefaultConversationService(driver),
+    backup,
+    backupAutomation,
+    webdav,
+    statistics: new DefaultStatisticsService(serviceDriver),
+    models: new DefaultModelService(serviceDriver),
+    agents: new DefaultAgentService(serviceDriver),
+    prompts: new DefaultPromptService(serviceDriver),
+    promptRemote: new DefaultPromptRemoteService(serviceDriver),
+    conversations: new DefaultConversationService(serviceDriver),
     quickNotes,
-    memoVoice: new MemoVoiceExtractionService(driver),
-    speechInput: new SpeechInputService(driver),
-    assistantOperations: new AssistantOperationService(driver, memo, quickNotes, reminder, classification, alarmSettings),
+    memoVoice: new MemoVoiceExtractionService(serviceDriver),
+    speechInput: new SpeechInputService(serviceDriver),
+    assistantOperations: new AssistantOperationService(serviceDriver, memo, quickNotes, reminder, classification, alarmSettings),
   };
+  changeDriver?.onScopeChanged((scope) => backupAutomation.notifyChange(scope));
+  return registry;
 }
 
 export { DefaultAgentService, type AgentInput } from './agentService';
@@ -85,6 +104,25 @@ export {
   type ScopedBackupExport,
   type ScopedBackupImport,
 } from './backupService';
+export {
+  DefaultBackupAutomationService,
+  BackupChangeDriver,
+  BACKUP_AUTOMATION_CONFIG_KEY,
+  BACKUP_AUTOMATION_STATE_KEY,
+  BACKUP_INTERVAL_DELAYS,
+  normalizeBackupPlan,
+  backupIntervalMs,
+  isBackupDue,
+  type BackupPlan,
+  type BackupPlans,
+  type BackupMode,
+  type BackupInterval,
+  type BackupAutoTrigger,
+  type BackupScopeRuntime,
+  type BackupAutomationState,
+  type BackupAutomationSnapshot,
+  type BackupAutomationOptions,
+} from './backupAutomationService';
 export { DefaultCategoryService } from './categoryService';
 export { DefaultClassificationService, type ClassificationInput } from './classificationService';
 export { DefaultConversationService, type NewConversationInput } from './conversationService';

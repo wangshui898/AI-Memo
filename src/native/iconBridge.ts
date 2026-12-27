@@ -21,7 +21,11 @@ function readStyle(): IconStyle {
 
 function writeStyle(style: IconStyle) {
   if (typeof localStorage === 'undefined') return;
-  try { localStorage.setItem(APP_ICON_STORAGE_KEY, style); } catch { /* 仅影响预览，不影响系统图标切换 */ }
+  try {
+    const previous = localStorage.getItem(APP_ICON_STORAGE_KEY);
+    localStorage.setItem(APP_ICON_STORAGE_KEY, style);
+    if (previous !== style && typeof window !== 'undefined') window.dispatchEvent(new Event('aimemo:config-changed'));
+  } catch { /* 仅影响预览，不影响系统图标切换 */ }
 }
 
 export const iconBridge = {

@@ -63,6 +63,7 @@ const TABLE_ORDER = ['category', 'ai_models', 'memo', 'reminder', 'reminder_fire
 const DATA_TABLES = ['category', 'memo', 'reminder', 'reminder_fires', 'category_suggestions', 'ai_conversations', 'ai_messages', 'operation_logs', 'quick_notes', 'usage_events', 'assistant_operations'];
 export const CONFIG_SETTING_KEYS = [
   'backup.local_directory',
+  'backup.automation.v1',
   'alarm.settings.v1',
   'category.custom_icons.v1',
   'speech.input.settings.v1',
@@ -255,6 +256,7 @@ export class DefaultBackupService {
       }
     }
     await iconBridge.setIcon(validIconStyle(parsed.config?.appIcon));
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('aimemo:config-changed'));
   }
 
   private async importData(parsed: DataBackupDocument): Promise<void> {

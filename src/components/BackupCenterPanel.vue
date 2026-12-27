@@ -57,7 +57,7 @@ async function resetDirectory() {
 
 async function afterConfigRestore(scope: BackupScope | 'legacy') {
   if (scope === 'data') return;
-  await Promise.all([loadLocalDirectory(), loadWebdavState()]);
+  await Promise.all([loadLocalDirectory(), loadWebdavState(), getServiceRegistry().backupAutomation.reloadFromStorage()]);
 }
 
 onMounted(() => { void Promise.all([loadLocalDirectory(), loadWebdavState()]); });
@@ -65,23 +65,29 @@ onMounted(() => { void Promise.all([loadLocalDirectory(), loadWebdavState()]); }
 
 <template>
   <section class="backup-center">
-    <div class="stage-heading"><span>1</span><div><strong>配置备份位置</strong><small>先设置本地目录与 WebDAV，再到下方执行备份或恢复。</small></div></div>
-
-    <section class="directory-card glass-surface">
-      <div class="card-heading"><span class="card-icon">📁</span><div><h3>本地备份目录</h3><p>相对于设备 Downloads 目录，默认 {{ DEFAULT_LOCAL_BACKUP_DIRECTORY }}。</p></div></div>
-      <label class="directory-field"><span>目录名称（可包含多级子目录）</span><input v-model="directoryInput" type="text" maxlength="80" placeholder="AI-Memo" @keydown.enter.prevent="saveDirectory" /></label>
-      <div class="directory-hint"><span>实际位置</span><code>{{ directoryHint }}</code></div>
-      <div class="directory-actions">
-        <button type="button" class="small-button primary" :disabled="directoryBusy" @click="saveDirectory">{{ directoryBusy ? '保存中…' : '保存目录' }}</button>
-        <button type="button" class="small-button" :disabled="directoryBusy || localDirectory === DEFAULT_LOCAL_BACKUP_DIRECTORY" @click="resetDirectory">恢复默认</button>
+    <details class="config-fold glass-surface">
+      <summary>
+        <span class="config-fold-icon">⚙️</span>
+        <span class="config-fold-copy"><strong>备份位置配置</strong><small>本地：{{ localDirectory }} · WebDAV：{{ webdavReady ? '已配置' : '未配置' }} · 点开修改</small></span>
+        <svg class="config-fold-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
+      </summary>
+      <div class="config-fold-body">
+        <section class="directory-card glass-surface">
+          <div class="card-heading"><span class="card-icon">📁</span><div><h3>本地备份目录</h3><p>相对于设备 Downloads 目录，默认 {{ DEFAULT_LOCAL_BACKUP_DIRECTORY }}。</p></div></div>
+          <label class="directory-field"><span>目录名称（可包含多级子目录）</span><input v-model="directoryInput" type="text" maxlength="80" placeholder="AI-Memo" @keydown.enter.prevent="saveDirectory" /></label>
+          <div class="directory-hint"><span>实际位置</span><code>{{ directoryHint }}</code></div>
+          <div class="directory-actions">
+            <button type="button" class="small-button primary" :disabled="directoryBusy" @click="saveDirectory">{{ directoryBusy ? '保存中…' : '保存目录' }}</button>
+            <button type="button" class="small-button" :disabled="directoryBusy || localDirectory === DEFAULT_LOCAL_BACKUP_DIRECTORY" @click="resetDirectory">恢复默认</button>
+          </div>
+          <p v-if="directoryFeedback" class="directory-feedback" :class="{ error: !directoryFeedback.ok }">{{ directoryFeedback.message }}</p>
+        </section>
+        <div class="subsection-label">WebDAV 配置</div>
+        <WebdavConfigPanel @changed="loadWebdavState" />
       </div>
-      <p v-if="directoryFeedback" class="directory-feedback" :class="{ error: !directoryFeedback.ok }">{{ directoryFeedback.message }}</p>
-    </section>
+    </details>
 
-    <div class="subsection-label">WebDAV 配置</div>
-    <WebdavConfigPanel @changed="loadWebdavState" />
-
-    <div class="stage-heading second"><span>2</span><div><strong>选择备份恢复类型</strong><small>配置与数据完全分开，恢复时不会互相覆盖。</small></div></div>
+    <div class="stage-heading"><span>1</span><div><strong>选择备份恢复类型</strong><small>配置与数据完全分开，恢复时不会互相覆盖。</small></div></div>
     <div class="backup-type-tabs glass-surface" role="tablist" aria-label="备份恢复类型">
       <button type="button" role="tab" :aria-selected="activeKind === 'config'" :class="{ active: activeKind === 'config' }" @click="activeKind = 'config'"><span>🧩</span><strong>配置备份与恢复</strong><small>头像、主题、图标与设置</small></button>
       <button type="button" role="tab" :aria-selected="activeKind === 'data'" :class="{ active: activeKind === 'data' }" @click="activeKind = 'data'"><span>💾</span><strong>数据备份与恢复</strong><small>备忘录、便签与提醒</small></button>
@@ -93,6 +99,16 @@ onMounted(() => { void Promise.all([loadLocalDirectory(), loadWebdavState()]); }
 
 <style scoped>
 .backup-center { display: flex; flex-direction: column; gap: 12px; }
+.config-fold { overflow: hidden; border-radius: 20px; }
+.config-fold > summary { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 10px 12px; color: var(--color-ink); list-style: none; cursor: pointer; user-select: none; }
+.config-fold > summary::-webkit-details-marker { display: none; }
+.config-fold-icon { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 12px; background: rgba(100, 116, 139, .12); font-size: 17px; }
+.config-fold-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
+.config-fold-copy strong { font-size: 13px; font-weight: 700; }
+.config-fold-copy small { overflow: hidden; color: var(--color-muted); font-size: 10px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.config-fold-chevron { flex: none; width: 17px; height: 17px; fill: none; stroke: var(--color-muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .18s ease; }
+.config-fold[open] .config-fold-chevron { transform: rotate(180deg); }
+.config-fold-body { display: flex; flex-direction: column; gap: 12px; padding: 12px; border-top: 1px solid var(--separator); }
 .stage-heading { display: flex; align-items: center; gap: 10px; margin: 3px 2px 0; }
 .stage-heading > span { display: grid; place-items: center; flex: none; width: 27px; height: 27px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 750; box-shadow: 0 5px 13px rgba(79, 110, 247, .24); }
 .stage-heading > div { display: flex; flex-direction: column; gap: 1px; }

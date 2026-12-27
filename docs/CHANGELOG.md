@@ -4,6 +4,15 @@
 
 ## [未发布] - 2026-12-26
 
+### 备份位置折叠与配置/数据三种自动备份模式
+
+- `BackupCenterPanel` 将原先优先展开的“本地备份目录 + WebDAV 配置”合并进默认收起的原生 `<details>` 毛玻璃折叠卡，摘要直接显示当前本地目录和 WebDAV 已配置/未配置状态；展开后才显示本地目录输入、保存/恢复默认及 WebDAV 表单。进入备份恢复页面首先看到配置备份/数据备份两个类型及当前模式与手动/自动操作。
+- 新增 `DefaultBackupAutomationService`，`backup.automation.v1` 分别保存 `config` 与 `data` 的 `{mode, interval}`，默认均为 `manual`/`daily`；`backup.automation.state.v1` 保存两个范围各自的上次尝试/成功时间、触发方式、本地/远程文件名、失败原因与待处理改动，不进入普通配置备份内容。三种模式：手动不自动执行；间隔可选 `hourly/daily/weekly`（固定1小时/24小时/7天），设置或切换间隔时以当前时间作为新周期起点；改动触发监听实际提交并 2.5 秒去抖。
+- `BackupChangeDriver` 包装正式运行的 SQLite 驱动，按 `INSERT/UPDATE/DELETE` 的实际 `changes > 0` 跟踪业务数据表形成 `data` 改动信号，对写入 `CONFIG_SETTING_KEYS` 的 `app_settings`（本地目录、闹钟、模型/提示词/语音/分类权重等）形成 `config` 信号；自动备份自身计划与状态键、SELECT、备份导出不会触发循环。偏好设置 `persist()` 与 APP 图标实际变化派发 `aimemo:config-changed`，覆盖 localStorage 外观/头像/图标配置。配置恢复后重新读取自动化计划。
+- 应用 bootstrap 以 `{trackBackupChanges:true}` 创建 Services 并启动自动备份服务：30 秒轮询补做定时到期，输入框/配置改动事件去抖 2.5 秒，`appStateChange` 回前台和 `visibilitychange` 可见时立即补做。JS 调度只在 APP 进程运行或回到前台时执行，不宣称后台常驻；关闭期间的待处理改动与错过间隔会在下次启动/回前台处理。自动导出固定为未加密分域 JSON，始终写本地目录；WebDAV 地址、用户名、密码完整时同步上传，远程失败保留本地成功结果并记录部分失败原因。
+- `BackupPanel` 每个范围顶部新增模式卡：手动/间隔/改动触发三选一，间隔模式下出现每小时/每日/每周胶囊；显示当前状态、下次预计时间、待处理/执行中、上次成功时间及本地/WebDAV 文件名或失败原因。原有手动本地导出/加密、导入及 WebDAV 上传/列表选择恢复保留，可在任何模式下继续使用。
+- `tests/backupScopes.spec.ts` 新增两个集成用例：验证 config/data 间隔互不影响、每小时/每日/每周到期边界、自动本地写入、WebDAV已配置时同步上传、重复 tick 不重复执行；验证真实配置/便签写入只在改动触发模式标脏并执行、manual 不自动执行。`npm run typecheck`、Vitest 5 共 23 个测试文件、132 个用例、生产构建与 Capacitor 同步通过；真实 Android 后台/回前台补做、Downloads 文件写入与 WebDAV 账号上传由用户真机验收。
+
 ### 便签卡片复制按钮、左滑删除与移除 2 秒复制手势
 
 - 便签卡片操作区最右侧由红色删除图标改为蓝色复制图标，点击调用现有 `copyNote`：复制正文（空正文回退标题）、震动并显示“已复制便签内容”轻提示，不会打开详情。原先按住 2 秒弹出的复制按钮层、`copyCandidate`、相关模板/CSS 及 `useLongPressReorder` 的 `copyDelay/onLongPressCopy` 分支全部移除；长按手势仅保留 0.6 秒进入拖动排序与四点手柄即时拖动。
