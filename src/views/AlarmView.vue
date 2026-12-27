@@ -20,11 +20,14 @@ const historyBusy = ref(false);
 const historyClearing = ref(false);
 const defaultRingMode = ref<'once' | 'three'>('once');
 const openRingMenuId = ref<string | null>(null);
+const ringMenuOpensUp = ref(false);
 const updatingRingId = ref<string | null>(null);
 const ringOptions = [1, 3] as const;
 const alarmNow = ref(Date.now());
 let statusTimer: number | null = null;
 const search = ref('');
+const RING_MENU_GAP = 8;
+const RING_MENU_ESTIMATED_HEIGHT = 84;
 const visibleReminders = computed(() => {
   const keyword = search.value.trim().toLowerCase();
   if (!keyword) return reminders.value;
@@ -94,12 +97,34 @@ function repeatLabel(rule: string | null): string {
   return '重复';
 }
 
-function toggleRingMenu(id: string) {
-  openRingMenuId.value = openRingMenuId.value === id ? null : id;
+function closeRingMenu() {
+  if (openRingMenuId.value === null) return;
+  openRingMenuId.value = null;
+  ringMenuOpensUp.value = false;
+}
+
+function toggleRingMenu(id: string, event: MouseEvent) {
+  if (openRingMenuId.value === id) {
+    closeRingMenu();
+    return;
+  }
+  const trigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  if (trigger) {
+    const triggerRect = trigger.getBoundingClientRect();
+    const navRect = document.querySelector<HTMLElement>('.bottom-nav')?.getBoundingClientRect();
+    const lowerBoundary = Math.min(window.innerHeight, navRect && navRect.height > 0 ? navRect.top : window.innerHeight);
+    const spaceBelow = lowerBoundary - triggerRect.bottom - RING_MENU_GAP;
+    const spaceAbove = triggerRect.top - RING_MENU_GAP;
+    // 靠近底部导航时改为向上展开，否则保持习惯的向下展开。
+    ringMenuOpensUp.value = spaceBelow < RING_MENU_ESTIMATED_HEIGHT && spaceAbove > spaceBelow;
+  } else {
+    ringMenuOpensUp.value = false;
+  }
+  openRingMenuId.value = id;
 }
 
 async function chooseRingCount(item: ReminderListItem, value: 1 | 3) {
-  openRingMenuId.value = null;
+  closeRingMenu();
   // 即使所选次数刚好等于全局默认，也写入显式值以锁定这张卡片。
   if (updatingRingId.value || item.ringCount === value) return;
   updatingRingId.value = item.id;
@@ -214,11 +239,15 @@ function onVisibilityChange() {
 
 onMounted(() => {
   document.addEventListener('visibilitychange', onVisibilityChange);
+  window.addEventListener('resize', closeRingMenu, { passive: true });
+  window.addEventListener('scroll', closeRingMenu, true);
   void load();
   statusTimer = window.setInterval(() => { void refreshStatuses(); }, 2500);
 });
 onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVisibilityChange);
+  window.removeEventListener('resize', closeRingMenu);
+  window.removeEventListener('scroll', closeRingMenu, true);
   if (statusTimer !== null) window.clearInterval(statusTimer);
 });
 </script>
@@ -300,13 +329,13 @@ onBeforeUnmount(() => {
         </div>
         <div class="alarm-controls">
           <div class="alarm-ring-control">
-            <button type="button" class="alarm-count-select" :class="{ open: openRingMenuId === item.id, locked: item.ringCount !== null }" :disabled="updatingRingId === item.id" :aria-expanded="openRingMenuId === item.id" aria-haspopup="listbox" :aria-label="`响铃次数：${ringLabel(ringCount(item))}${item.ringCount !== null ? '，已锁定单卡设置' : '，跟随全局默认'}`" :title="item.ringCount !== null ? '已单独设置并锁定，不跟随全局默认' : '跟随全局默认，点选后锁定为这张卡片单独设置'" @click.stop="toggleRingMenu(item.id)">
+            <button type="button" class="alarm-count-select" :class="{ open: openRingMenuId === item.id, locked: item.ringCount !== null }" :disabled="updatingRingId === item.id" :aria-expanded="openRingMenuId === item.id" aria-haspopup="listbox" :aria-label="`响铃次数：${ringLabel(ringCount(item))}${item.ringCount !== null ? '，已锁定单卡设置' : '，跟随全局默认'}`" :title="item.ringCount !== null ? '已单独设置并锁定，不跟随全局默认' : '跟随全局默认，点选后锁定为这张卡片单独设置'" @click.stop="toggleRingMenu(item.id, $event)">
               <svg class="count-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
               <span>{{ updatingRingId === item.id ? '保存中' : ringLabel(ringCount(item)) }}</span>
             </button>
             <template v-if="openRingMenuId === item.id">
-              <div class="alarm-ring-dismiss" @click.stop="openRingMenuId = null"></div>
-              <div class="alarm-ring-menu" role="listbox" aria-label="选择响铃次数">
+              <div class="alarm-ring-dismiss" @click.stop="closeRingMenu"></div>
+              <div class="alarm-ring-menu" :class="{ 'drop-up': ringMenuOpensUp }" role="listbox" aria-label="选择响铃次数">
                 <button v-for="value in ringOptions" :key="value" type="button" class="alarm-ring-option" :class="{ active: ringCount(item) === value }" role="option" :aria-selected="ringCount(item) === value" @click.stop="chooseRingCount(item, value)">
                   <span>{{ ringLabel(value) }}</span>
                   <svg v-if="ringCount(item) === value" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10" /></svg>
@@ -376,13 +405,13 @@ onBeforeUnmount(() => {
 .alarm-empty p { margin: 0; font-size: 13px; line-height: 1.65; }
 .alarm-list { display: flex; flex-direction: column; gap: 11px; }
 .alarm-row { position: relative; display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 22px; }
-.alarm-row.menu-open { z-index: 46; }
+.alarm-row.menu-open { z-index: 29; }
 .alarm-icon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px; background: rgba(79,140,255,.14); font-size: 21px; }
 .alarm-main { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 3px; }
 .alarm-main strong { overflow: hidden; color: var(--color-ink); font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
 .alarm-main span { color: var(--color-muted); font-size: 12px; }
 .alarm-controls { display: flex; flex: none; align-items: center; gap: 5px; }
-.alarm-ring-control { position: relative; z-index: 42; }
+.alarm-ring-control { position: relative; }
 .alarm-count-select, .alarm-status { display: inline-flex; align-items: center; justify-content: center; height: 25px; padding: 0 8px; border: 1px solid transparent; border-radius: 999px; font-size: 11px; font-weight: 650; line-height: 1; white-space: nowrap; }
 .alarm-count-select { gap: 1px; padding-left: 5px; border-color: var(--glass-border); background: var(--control-bg); color: var(--color-ink); cursor: pointer; transition: background .18s ease, color .18s ease, border-color .18s ease, transform .15s ease; }
 .alarm-count-select:disabled { opacity: .56; cursor: wait; }
@@ -392,6 +421,7 @@ onBeforeUnmount(() => {
 .alarm-count-select.open .count-chevron { transform: rotate(180deg); }
 .alarm-ring-dismiss { position: fixed; inset: 0; z-index: 40; background: transparent; }
 .alarm-ring-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 43; display: flex; flex-direction: column; gap: 2px; width: 102px; padding: 5px; border: 1px solid rgba(17, 24, 39, .12); border-radius: 13px; background: #fff; box-shadow: 0 12px 30px rgba(30, 45, 82, .24); }
+.alarm-ring-menu.drop-up { top: auto; bottom: calc(100% + 6px); }
 [data-theme="dark"] .alarm-ring-menu { background: #fff; border-color: rgba(17, 24, 39, .12); box-shadow: 0 12px 30px rgba(0, 0, 0, .46); }
 .alarm-ring-option { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 32px; padding: 0 8px; border: 1px solid transparent; border-radius: 9px; background: #fff; color: #111827; font-size: 11.5px; font-weight: 600; cursor: pointer; }
 .alarm-ring-option.active { border-color: rgba(17, 24, 39, .18); background: #fff; color: #111827; font-weight: 700; }
