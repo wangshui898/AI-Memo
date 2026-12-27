@@ -70,5 +70,6 @@
 | 已删除便签支持批量操作 | 批量态行显示选择框、隐藏恢复按钮，整行/空格/回车勾选；全选只覆盖当前分类与搜索可见的已删除便签；`purgeDeleted(ids)` 仅永久删除 `deleted_at IS NOT NULL` 的选中记录，完成/返回退出批量态 | `tests/historyCleanup.spec.ts` 验证仅选中软删除项被永久删除，普通、未选中与不存在 ID 不受影响；22 个文件 128 用例通过；真机触控由用户确认 |
 | 闹钟次数下拉单卡锁定样式 | `AlarmView.vue` 默认白底+下拉箭头跟随全局；点选一次/三次写显式并切换为与“待提醒”同色的蓝色锁定胶囊，`ringCount=NULL` 与显式值视觉可区分；选到与全局默认相同的数值也持久化固定 | `tests/reminder.spec.ts` 验证全局三次时 NULL 卡片主动选三次写为显式3并重排；类型检查、128用例、构建通过；真机蓝底反馈由用户确认 |
 | AI 助手文字发送一次点按并收起输入法 | `AssistantView.vue` 发送按钮可发送时 `pointerdown` 阻止默认焦点转移并直接 `send()`，方法主动 blur 输入框及当前焦点；草稿清空使后续 click 幂等，回车发送也收键盘；streaming 时按钮仍为停止 | 类型检查、22文件128用例、生产构建与 Capacitor 同步通过；不改消息/模型数据；Android WebView 真机首次点按、收键盘和停止触控由用户确认 |
+| AI 助手输入法弹出时最新内容保持在键盘上方 | `assistantViewportHeight` 按 `visualViewport.height` 绑定助手页高度并监听 resize；输入框 focus 立即及键盘动画多个时点调用 `restoreLatestPosition`，resize 后下一帧在聚焦/键盘可见时贴底；blur/卸载清理任务，键盘稳定后仍可手动上滑历史 | 类型检查、22文件128用例、生产构建与 Capacitor 同步通过；不改数据/模型；Android 各厂商输入法覆盖与滚动落点由用户真机确认 |
 
 上述验收由用户执行，不因文档更新而视为已通过。

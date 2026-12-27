@@ -131,3 +131,4 @@
 - 原生提醒、语音、动态图标和升级安装必须以真机结果为准；仅通过 TypeScript 单测不视为原生验收完成。
 - [x] 闹钟次数单卡锁定反馈：`AlarmView` 次数下拉默认白底跟随全局；显式 `ringCount` 为 1/3 时加 `.locked` 蓝色胶囊，背景与“待提醒”状态相同。`chooseRingCount` 仅在已有显式值等于所选值时跳过，NULL 卡片选到与全局默认相同也写显式值并重排；失败回读真实状态。`tests/reminder.spec.ts` 补充全局三次时主动选三次固定为显式3的断言，无需数据库迁移。
 - [x] AI 助手发送一次点按：`AssistantView` 输入框增加 `composerInputRef`，发送按钮可发送时在 `pointerdown` 阻止默认焦点转移并直接调用 `send()`；`send()` 主动 blur 当前输入框和焦点后清草稿、保存用户消息并走模型；合成 click 因草稿已清空幂等。回车复用同一发送逻辑，streaming 时按钮仍由 click 调用 `store.stop()`，空草稿/语音态/停止不被 pointerdown 拦截；无数据库迁移，构建与用户真机点按确认。
+- [x] AI 助手键盘弹出贴底：`assistantViewportHeight` 绑定 `visualViewport.height` 并在 visualViewport/window resize 同步，`assistant-page` 内联高度使聊天区与输入条位于键盘上沿；输入框 focus 立即及 90/220/360ms 调度 `restoreLatestPosition`，每次 resize 后下一帧再次滚到最新消息，blur/卸载清理监听、RAF 与定时器。键盘稳定后允许用户手动上滑历史；发送/消息追加/流式/会话切换保持原跟随，无数据库或模型改动，需真机确认各厂商 IME。

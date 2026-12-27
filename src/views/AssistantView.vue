@@ -20,6 +20,10 @@ const ui = useUiStore();
 const router = useRouter();
 const draft = ref('');
 const composerInputRef = ref<HTMLInputElement | null>(null);
+const assistantViewportHeight = ref(typeof window === 'undefined' ? 0 : Math.max(1, Math.round(window.visualViewport?.height ?? window.innerHeight)));
+const composerFocused = ref(false);
+let keyboardBottomFrame: number | null = null;
+let keyboardBottomTimers: number[] = [];
 const voicePhase = ref<'idle' | 'starting' | 'recording' | 'transcribing'>('idle');
 const speechError = ref('');
 let autoStopTimer: ReturnType<typeof setTimeout> | null = null;
@@ -340,6 +344,52 @@ function scrollToLatest(behavior: ScrollBehavior) {
   if (container) container.scrollTo({ top: container.scrollHeight, behavior });
 }
 
+function syncAssistantViewportHeight() {
+  const height = window.visualViewport?.height ?? window.innerHeight;
+  if (Number.isFinite(height) && height > 0) assistantViewportHeight.value = Math.round(height);
+}
+
+function clearKeyboardBottomTimers() {
+  for (const timer of keyboardBottomTimers) window.clearTimeout(timer);
+  keyboardBottomTimers = [];
+}
+
+function keepLatestMessageAboveKeyboard(delay = 0) {
+  const run = () => { void restoreLatestPosition(); };
+  if (delay > 0 && typeof window !== 'undefined') {
+    const timer = window.setTimeout(run, delay);
+    keyboardBottomTimers.push(timer);
+    return;
+  }
+  void restoreLatestPosition();
+}
+
+function onAssistantViewportChange() {
+  syncAssistantViewportHeight();
+  if (keyboardBottomFrame !== null) window.cancelAnimationFrame(keyboardBottomFrame);
+  keyboardBottomFrame = window.requestAnimationFrame(() => {
+    keyboardBottomFrame = null;
+    if (composerFocused.value || document.documentElement.classList.contains('keyboard-open')) keepLatestMessageAboveKeyboard();
+  });
+}
+
+function onComposerFocus() {
+  composerFocused.value = true;
+  syncAssistantViewportHeight();
+  clearKeyboardBottomTimers();
+  keepLatestMessageAboveKeyboard();
+  // Some Android WebViews update visualViewport in several steps while the IME animates in.
+  keepLatestMessageAboveKeyboard(90);
+  keepLatestMessageAboveKeyboard(220);
+  keepLatestMessageAboveKeyboard(360);
+}
+
+function onComposerBlur() {
+  composerFocused.value = false;
+  clearKeyboardBottomTimers();
+  syncAssistantViewportHeight();
+}
+
 async function restoreLatestPosition() {
   await nextTick();
   // Wait one frame so flex layout and restored history have their final scrollHeight.
@@ -355,17 +405,26 @@ watch(
   },
 );
 onMounted(async () => {
+  syncAssistantViewportHeight();
+  window.visualViewport?.addEventListener('resize', onAssistantViewportChange);
+  window.addEventListener('resize', onAssistantViewportChange);
   await store.initialize();
   storeReady.value = true;
   await restoreLatestPosition();
 });
 onActivated(async () => {
+  syncAssistantViewportHeight();
   await store.initialize();
   storeReady.value = true;
   await restoreLatestPosition();
 });
 onBeforeUnmount(() => {
   disposed = true;
+  window.visualViewport?.removeEventListener('resize', onAssistantViewportChange);
+  window.removeEventListener('resize', onAssistantViewportChange);
+  if (keyboardBottomFrame !== null) window.cancelAnimationFrame(keyboardBottomFrame);
+  keyboardBottomFrame = null;
+  clearKeyboardBottomTimers();
   clearAutoStopTimer();
   clearSpeechNotice();
   if (voicePhase.value === 'recording') {
@@ -376,7 +435,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="page assistant-page">
+  <section class="page assistant-page" :style="assistantViewportHeight > 0 ? { height: `${assistantViewportHeight}px` } : undefined">
     <div class="assistant-workspace">
       <div v-if="historyOpen" class="history-dismiss" @pointerdown.stop="historyOpen = false"></div>
       <Transition name="history-pop">
@@ -509,7 +568,7 @@ onBeforeUnmount(() => {
           <svg v-if="voicePhase === 'recording'" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" /></svg>
           <svg v-else viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7" /></svg>
         </button>
-        <input ref="composerInputRef" v-model="draft" class="composer-input" type="text" maxlength="2000" enterkeyhint="send" autocomplete="off" :disabled="voicePhase !== 'idle'" :placeholder="composerPlaceholder" @input="onDraftInput" @keydown="onKeydown" />
+        <input ref="composerInputRef" v-model="draft" class="composer-input" type="text" maxlength="2000" enterkeyhint="send" autocomplete="off" :disabled="voicePhase !== 'idle'" :placeholder="composerPlaceholder" @input="onDraftInput" @keydown="onKeydown" @focus="onComposerFocus" @blur="onComposerBlur" />
         <button type="button" class="send-button" :disabled="!store.streaming && !canSend" @pointerdown="onSendPointerDown" @click="onSendClick">
           {{ store.streaming ? '停止' : '发送' }}
         </button>

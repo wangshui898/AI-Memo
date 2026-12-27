@@ -4,6 +4,12 @@
 
 ## [未发布] - 2026-12-26
 
+### AI 助手输入法弹出时自动贴住最新聊天内容
+
+- `AssistantView.vue` 不再只依赖 `100dvh` 与隐藏底栏：新增 `assistantViewportHeight`，根节点内联高度绑定 `window.visualViewport.height`（无 visualViewport 时回退 `window.innerHeight`），监听 `visualViewport.resize` 与 `window.resize`。输入法弹出使可视高度缩小时，助手页、`chat-stream` 和底部输入条一起伸缩到键盘上沿，输入框落在输入法上方，聊天内容不再被覆盖。
+- 输入框 `focus` 时标记 `composerFocused`，立即以及 90/220/360ms 多个键盘动画时点重新执行 `nextTick → requestAnimationFrame → scrollToLatest('auto')`，确保 Android WebView 分步更新可视高度后仍停在聊天最底部；每个视口 resize 后在下一帧再贴底。输入框失焦清理延迟任务并同步恢复高度；页面卸载移除监听和 RAF，不遗留定时器。
+- 强制贴底仅发生在输入框聚焦/键盘弹出或键盘动画改变可视高度的阶段；键盘稳定后用户仍可手动上滑查看历史。发送仍会收起键盘，消息新增/流式内容/历史切换继续沿用原有自动底部跟随。无数据库或模型协议改动，无迁移；类型检查、22 个测试文件 128 个用例、生产构建与 Capacitor 同步通过，具体机型输入法动画与卡片/历史可见范围由用户真机验收。
+
 ### AI 助手发送文字一次点击提交
 
 - `AssistantView.vue` 的发送按钮补齐与备忘录自然语言输入相同的一次点按处理：输入框增加 `composerInputRef`；发送按钮在 `pointerdown` 且 `canSend` 为真时阻止默认焦点转移并立即调用 `send()`。`send()` 在清空草稿、保存用户消息及调用模型前主动 blur 输入框和当前焦点，因此同一次触摸即完成“发送消息 + 收起输入法”，后续合成 click 因草稿已清空而幂等。
