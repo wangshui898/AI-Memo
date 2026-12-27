@@ -128,7 +128,9 @@ const statusText = computed(() => {
             <span v-else class="category-name">未分类</span>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
           </button>
-          <div v-if="categoryMenuOpen" class="category-dismiss" @pointerdown.stop="categoryMenuOpen = false" @click.prevent.stop></div>
+          <Teleport to="body">
+            <div v-if="categoryMenuOpen" class="category-dismiss" aria-hidden="true" @pointerdown.stop @click.prevent.stop="categoryMenuOpen = false"></div>
+          </Teleport>
           <Transition name="category-pop">
             <div v-if="categoryMenuOpen" class="category-menu" role="listbox" aria-label="选择分类" @pointerdown.stop @click.stop>
               <strong>选择分类</strong>
@@ -269,7 +271,7 @@ const statusText = computed(() => {
 .category-trigger svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s ease; }
 .category-trigger .category-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .category-trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
-.category-dismiss { position: fixed; inset: 0; z-index: 1; background: transparent; }
+.category-dismiss { position: fixed; inset: 0; z-index: 44; background: transparent; touch-action: none; }
 .category-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 3; display: flex; flex-direction: column; gap: 2px; width: max-content; min-width: 148px; max-width: min(70vw, 240px); max-height: 188px; padding: 6px; overflow-y: auto; border: 1px solid var(--glass-border); border-radius: 14px; background: linear-gradient(145deg, #eef4ff 0%, #f6f2ff 52%, #eaf8f7 100%); box-shadow: 0 12px 28px rgba(38, 52, 96, .2); }
 [data-theme="dark"] .category-menu { background: linear-gradient(145deg, #0f172a 0%, #151c32 52%, #112124 100%); }
 .category-menu > strong { padding: 3px 6px 4px; color: var(--color-muted); font-size: 10px; font-weight: 600; }

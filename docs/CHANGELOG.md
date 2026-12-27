@@ -4,6 +4,13 @@
 
 ## [未发布] - 2026-12-26
 
+### 分类下拉外部关闭层移出卡片，第一次点旁白只收起菜单
+
+- 根因：`.category-dismiss` 虽然使用 `position:fixed; inset:0`，但它位于带毛玻璃 `backdrop-filter` 的 `.memo-card` 内部；该祖先会为 fixed 子元素建立包含块，使透明层只覆盖当前卡片范围。点到别的卡片时实际命中的是目标卡片，于是菜单还没来得及关闭，目标 `RouterLink` 已跳转详情。
+- `MemoCard.vue` 用 `<Teleport to="body">` 把分类关闭层挂到页面根层，设置透明固定覆盖全屏且 `z-index:44`：高于普通卡片/底栏，低于 `category-open` 当前卡片（`z-index:45`），所以当前菜单仍可操作，其余区域全部由关闭层接管。
+- 关闭层不再在 `pointerdown` 提前自删，而是在 `pointerdown.stop` 后由 `click.prevent.stop` 完整消费第一次点击并设置 `categoryMenuOpen=false`；目标卡片不会收到这次点击，第二次点击才进入其正常详情/按钮行为。关闭层同时设 `touch-action:none`，展开期间不会误滚列表。
+- `npm run typecheck`、Vitest 5 共 24 个测试文件、137 个用例、Vite 生产构建与 Capacitor 同步通过；点其他卡片/空白/顶栏/底栏第一下仅关闭、第二下正常操作、点当前分类按钮切换、菜单内选项与长列表滚动由用户真机验收。
+
 ### 备忘录切回不再闪现“同步中”，改为缓存先显与后台静默刷新
 
 - 原逻辑：`MemoHomeView` 离开页签即卸载，每次返回 `onMounted` 都调用 `MemoStore.initialize()`；store 已初始化时它无条件进入 `refreshAll()`，先把 `loading=true`，再串行读取分类、统计、备忘录与时间监听，所以标题旁每次都会短暂显示“同步中…”。`BottomNav` 在从别的页签点“备忘录”时还会先执行一次 `resetSmartFilter()` 重载，存在一次额外查询。
