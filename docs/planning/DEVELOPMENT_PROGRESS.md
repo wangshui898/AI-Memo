@@ -4,7 +4,7 @@
 > 产品需求以 V4.3 为权威；阶段编号沿用 Q-001 已确认的原始进度表口径。
 > 状态说明：`[ ]` 未完成、`[/]` 进行中、`[x]` 已完成、`[!]` 阻塞。实现项标记为 `[x]` 表示代码与文档已落地，不等同于真机、真实账号或云端构建已经验收。
 
-整体进度：P0/P1 功能与 P2 非真机项已完成实现；2026-12-26 完成 NaviX 风格优化、框架/Android/Actions 升级、单助手受控闭环、APP 内置标准时间输出与中文口语归一化协议、提前/延后/相对当前时间提醒、显式提前提醒原话兜底、备注移除、自然语言修改与意图还原、系统闹钟与原生铃声、毛玻璃表单、便签分类与已完成/已删除记录恢复、便签详情、动态拖动/四点即时拖动、便签复制按钮与左滑删除、分类联动统计、原生闹钟、配置/数据分区备份、本地下载目录导出和原生 WebDAV 列表选择恢复等能力。最新本地类型检查、23 个测试文件 132 个用例、Web 构建和 Capacitor 同步通过，等待本次提交推送后的 GitHub Actions Android 结果与用户真实模型/真机验收。
+整体进度：P0/P1 功能与 P2 非真机项已完成实现；2026-12-26 完成 NaviX 风格优化、框架/Android/Actions 升级、单助手受控闭环、APP 内置标准时间输出与中文口语归一化协议、提前/延后/相对当前时间提醒、显式提前提醒原话兜底、备注移除、自然语言修改与意图还原、系统闹钟与原生铃声、毛玻璃表单、便签分类与已完成/已删除记录恢复、便签详情、动态拖动/四点即时拖动、便签复制按钮与左滑删除、分类联动统计、原生闹钟、配置/数据分区备份、本地下载目录导出和原生 WebDAV 列表选择恢复等能力。最新本地类型检查、23 个测试文件 133 个用例、Web 构建和 Capacitor 同步通过，等待本次提交推送后的 GitHub Actions Android 结果与用户真实模型/真机验收。
 
 ## 阶段一：工程骨架、数据库地基与 CI/CD
 
@@ -127,7 +127,7 @@
 
 - 当前开发环境不安装系统级 JDK/Android 工具链；本次使用已有 Node 24.24.0 与 `.tools` 中的临时 npm 12.2.3 完成锁文件生成、类型检查、测试、Web 构建和 Capacitor 同步，临时工具不进入版本控制。
 - 本地未运行 Gradle/Android 构建；签名 APK 由 GitHub Runner 执行，若 Runner 报错则继续按日志修复。
-- 自动化基线：类型检查、23个测试文件132个用例、Vite 8.4.6生产构建、Capacitor 9.2.1同步通过。v13 nullable ring_count迁移测试、单卡1/3固定与全局跟随/重排保持测试、待提醒/已提醒/已关闭/到点待确认scheduled的listCards与排除completed/deleted测试通过；v14可空便签分类及删除分类置空、便签新建/编辑归类、分类转移/删除同步、软删除列表、普通/已完成便签恢复与重复恢复拒绝测试通过；v15 ai_messages.metadata迁移、新增/修改/删除/重复添加/自然语言撤回的卡片数据、确认与已撤回回写及普通聊天不变由tests/assistantCards.spec.ts验证通过。左上角便签图标浮层分类横滑、重启/恢复按钮和分类选择器观感、不设“已过期”后的闹钟界面状态切换与真实响铃回传仍需用户真机确认。Android OkHttp WebDavPlugin、LocalBackupPlugin、setAlarmClock/FGS铃声服务必须由GitHub Actions编译和用户真实WebDAV账号/真机验收。
+- 自动化基线：类型检查、23个测试文件133个用例、Vite 8.4.6生产构建、Capacitor 9.2.1同步通过。v13 nullable ring_count迁移测试、单卡1/3固定与全局跟随/重排保持测试、待提醒/已提醒/已关闭/到点待确认scheduled的listCards与排除completed/deleted测试通过；v14可空便签分类及删除分类置空、便签新建/编辑归类、分类转移/删除同步、软删除列表、普通/已完成便签恢复与重复恢复拒绝测试通过；v15 ai_messages.metadata迁移、新增/修改/删除/重复添加/自然语言撤回的卡片数据、确认与已撤回回写及普通聊天不变由tests/assistantCards.spec.ts验证通过。左上角便签图标浮层分类横滑、重启/恢复按钮和分类选择器观感、不设“已过期”后的闹钟界面状态切换与真实响铃回传仍需用户真机确认。Android OkHttp WebDavPlugin、LocalBackupPlugin、setAlarmClock/FGS铃声服务必须由GitHub Actions编译和用户真实WebDAV账号/真机验收。
 - 原生提醒、语音、动态图标和升级安装必须以真机结果为准；仅通过 TypeScript 单测不视为原生验收完成。
 - [x] 闹钟次数单卡锁定反馈：`AlarmView` 次数下拉未选择时白底跟随全局；展开时触发按钮与下拉选项都白底黑字；选择收起后显式 `ringCount` 为 1/3 的 `.locked` 为灰底黑字（`#e5e7eb/#111827`），再次展开恢复白底。`chooseRingCount` 仅在已有显式值等于所选值时跳过，NULL 卡片选到与全局默认相同也写显式值并重排；失败回读真实状态。`tests/reminder.spec.ts` 补充全局三次时主动选三次固定为显式3的断言，无需数据库迁移。
 - [x] AI 助手发送一次点按：`AssistantView` 输入框增加 `composerInputRef`，发送按钮可发送时在 `pointerdown` 阻止默认焦点转移并直接调用 `send()`；`send()` 主动 blur 当前输入框和焦点后清草稿、保存用户消息并走模型；合成 click 因草稿已清空幂等。回车复用同一发送逻辑，streaming 时按钮仍由 click 调用 `store.stop()`，空草稿/语音态/停止不被 pointerdown 拦截；无数据库迁移，构建与用户真机点按确认。
@@ -135,3 +135,4 @@
 - [x] App 构建自动递增版本：`package.json/package-lock` 基线统一 `1.0.0`，新增 `scripts/appVersion.mjs` 读取基础主/次版本和 GitHub `GITHUB_RUN_NUMBER/GITHUB_RUN_ATTEMPT`，输出 `versionName=主.次.<run>[.<attempt>]` 与单调递增 `versionCode=run*1000+attempt` 到 `GITHUB_ENV`/步骤摘要。工作流安装 Node 后执行脚本，`android/app/build.gradle` 注入 APP_VERSION_CODE/NAME（本地缺省1/1.0.0），Artifact 名称带显示/内部版本。`tests/appVersion.spec.ts` 覆盖首次/后续/重跑/下一次运行/非法参数；不调用 API、不回写仓库、无需新权限或 Secrets。
 - [x] 便签复制按钮与左滑删除：卡片右侧删除图标改为蓝色复制按钮，点击直接复制正文（空正文回退标题）并toast/震动；`useLongPressReorder` 移除 copyDelay/onLongPressCopy 与2秒复制层，长按只用于拖动。卡片包裹 `.note-swipe-shell`，左滑实时 `translate3d` 并露出红色删除按钮，`noteSwipeOffset/shouldOpenNoteSwipe` 负责 `[-82,0]` 夹紧与42%吸附；横向主方向才滑动，纵向滚动/600ms长按拖动取消；打开后可右滑、点卡片/外部/返回关闭；复制、置顶、完成、删除或列表移除会收起；shell只做横向裁剪，不裁纵向拖动。新建便签底部改为与备忘录新增页一致的 `.note-form-actions/.note-form-button` 尺寸、15px圆角与主色/描边风格，保存文案统一为“保存”。
 - [x] 备份设置折叠、紧凑模式与目标复选：`BackupCenterPanel` 默认收起本地目录/WebDAV配置，摘要显示路径与未配置/检测中/已连接/未连通，进入/保存/恢复后用真实testConnection校验，仅connected可选WebDAV。类型切换横向显示；`BackupPanel` 用39px扁平线框SVG按钮呈现手动/间隔/改动触发，模式下方为本地备份/WebDAV备份复选，WebDAV不可用时灰显且点击提示。每范围targets独立持久化，自动备份只写勾选目标，全未选不执行，一成一败保留部分错误。`DefaultBackupAutomationService`/`BackupChangeDriver` 继续提供30秒轮询、2.5秒去抖、回前台补做和真实写入跟踪；集成测试覆盖目标分发。
+- [x] 备份失败详细归因：`BackupScopeRuntime` 增加lastFailures(local/webdav/prepare+reason)、lastOutcome(success/partial/failed)、lastMode/lastInterval；自动执行快照计划，逐目标捕获原因。结果卡按模式显示“每小时定时备份部分完成/改动触发备份失败”，成功文件与失败明细分行、部分完成为琥珀、全失败红；手动导出/恢复反馈标明手动备份/恢复、目标、原因与排查方向，旧lastError兼容回退。集成测试覆盖WebDAV HTTP503部分失败与本地EACCES全失败/dirty重试。

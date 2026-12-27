@@ -8,6 +8,13 @@ import type { DefaultWebdavService } from './webdavService';
 export type BackupMode = 'manual' | 'interval' | 'on_change';
 export type BackupInterval = 'hourly' | 'daily' | 'weekly';
 export type BackupAutoTrigger = 'interval' | 'change';
+export type BackupRunOutcome = 'success' | 'partial' | 'failed';
+export type BackupFailureTarget = 'local' | 'webdav' | 'prepare';
+
+export interface BackupFailureDetail {
+  target: BackupFailureTarget;
+  reason: string;
+}
 
 export interface BackupPlan {
   mode: BackupMode;
@@ -30,6 +37,10 @@ export interface BackupScopeRuntime {
   lastLocalFile: string | null;
   lastRemoteFile: string | null;
   lastError: string | null;
+  lastFailures: BackupFailureDetail[];
+  lastOutcome: BackupRunOutcome | null;
+  lastMode: BackupMode | null;
+  lastInterval: BackupInterval | null;
   dirty: boolean;
 }
 
@@ -62,7 +73,10 @@ function defaultPlan(): BackupPlan {
 }
 
 function defaultRuntime(): BackupScopeRuntime {
-  return { lastAttemptAt: null, lastSuccessAt: null, lastTrigger: null, lastLocalFile: null, lastRemoteFile: null, lastError: null, dirty: false };
+  return {
+    lastAttemptAt: null, lastSuccessAt: null, lastTrigger: null, lastLocalFile: null, lastRemoteFile: null,
+    lastError: null, lastFailures: [], lastOutcome: null, lastMode: null, lastInterval: null, dirty: false,
+  };
 }
 
 function defaultState(): BackupAutomationState {
@@ -82,6 +96,12 @@ export function normalizeBackupPlan(input: Partial<BackupPlan> | null | undefine
 
 export function backupIntervalMs(interval: BackupInterval): number {
   return BACKUP_INTERVAL_DELAYS[interval];
+}
+
+export function backupFailureTargetLabel(target: BackupFailureTarget): string {
+  if (target === 'local') return '本地备份';
+  if (target === 'webdav') return 'WebDAV 备份';
+  return '准备备份';
 }
 
 export function isBackupDue(plan: BackupPlan, runtime: BackupScopeRuntime, now: number): boolean {
@@ -107,6 +127,12 @@ function parseState(raw: string | null): BackupAutomationState {
     for (const scope of ['config', 'data'] as const) {
       const source = parsed[scope];
       if (!source || typeof source !== 'object') continue;
+      const failures = Array.isArray(source.lastFailures)
+        ? source.lastFailures.filter((item): item is BackupFailureDetail => Boolean(item)
+          && (item.target === 'local' || item.target === 'webdav' || item.target === 'prepare')
+          && typeof item.reason === 'string' && item.reason.trim().length > 0)
+          .map((item) => ({ target: item.target, reason: item.reason.trim() }))
+        : [];
       normalized[scope] = {
         lastAttemptAt: typeof source.lastAttemptAt === 'number' ? source.lastAttemptAt : null,
         lastSuccessAt: typeof source.lastSuccessAt === 'number' ? source.lastSuccessAt : null,
@@ -114,6 +140,10 @@ function parseState(raw: string | null): BackupAutomationState {
         lastLocalFile: typeof source.lastLocalFile === 'string' ? source.lastLocalFile : null,
         lastRemoteFile: typeof source.lastRemoteFile === 'string' ? source.lastRemoteFile : null,
         lastError: typeof source.lastError === 'string' ? source.lastError : null,
+        lastFailures: failures,
+        lastOutcome: source.lastOutcome === 'success' || source.lastOutcome === 'partial' || source.lastOutcome === 'failed' ? source.lastOutcome : null,
+        lastMode: source.lastMode === 'manual' || source.lastMode === 'interval' || source.lastMode === 'on_change' ? source.lastMode : null,
+        lastInterval: source.lastInterval === 'hourly' || source.lastInterval === 'daily' || source.lastInterval === 'weekly' ? source.lastInterval : null,
         dirty: source.dirty === true,
       };
     }
@@ -336,6 +366,7 @@ export class DefaultBackupAutomationService {
 
   private async runAutomatic(scope: BackupScope, trigger: BackupAutoTrigger, now: number): Promise<void> {
     this.runningScopes.add(scope);
+    const plan = { ...this.plans[scope], targets: { ...this.plans[scope].targets } };
     if (trigger === 'change') {
       this.state = { ...this.state, [scope]: { ...this.state[scope], dirty: false } };
       await this.persistState();
@@ -343,40 +374,49 @@ export class DefaultBackupAutomationService {
     this.emit();
     try {
       const exported = await this.backup.exportScopedBackup(scope);
-      const targets = { ...this.plans[scope].targets };
+      const targets = plan.targets;
       let localFile: string | null = null;
       let remoteFile: string | null = null;
-      const errors: string[] = [];
+      const failures: BackupFailureDetail[] = [];
       if (targets.local) {
         try {
           const directory = await this.backup.getLocalBackupDirectory();
           localFile = (await this.saveLocal(exported.fileName, exported.json, directory)).fileName;
-        } catch (cause) { errors.push(`本地备份失败：${cause instanceof Error ? cause.message : '无法写入本地目录。'}`); }
+        } catch (cause) {
+          failures.push({ target: 'local', reason: cause instanceof Error ? cause.message : '无法写入本地目录，请检查存储权限与剩余空间。' });
+        }
       }
       if (targets.webdav) {
         try {
           const config = await this.webdav.getConfig();
-          if (!config.baseUrl.trim() || !config.username.trim() || !config.password) throw new Error('WebDAV 尚未配置完整。');
+          if (!config.baseUrl.trim() || !config.username.trim() || !config.password) throw new Error('WebDAV 尚未配置完整或未连通，请先在备份设置中完成配置并重新检测连接。');
           remoteFile = (await this.webdav.uploadBackup(exported.fileName, exported.json)).fileName;
-        } catch (cause) { errors.push(`WebDAV 备份失败：${cause instanceof Error ? cause.message : '上传失败。'}`); }
+        } catch (cause) {
+          failures.push({ target: 'webdav', reason: cause instanceof Error ? cause.message : '上传失败，请检查 WebDAV 连接、认证与远程目录权限。' });
+        }
       }
       const succeeded = Boolean(localFile || remoteFile);
+      const outcome: BackupRunOutcome = succeeded ? (failures.length ? 'partial' : 'success') : 'failed';
       this.state = {
         ...this.state,
         [scope]: {
           lastAttemptAt: now, lastSuccessAt: succeeded ? now : this.state[scope].lastSuccessAt, lastTrigger: trigger,
           lastLocalFile: localFile, lastRemoteFile: remoteFile,
-          lastError: errors.length ? errors.join('；') : null,
+          lastError: failures.length ? failures.map((item) => `${backupFailureTargetLabel(item.target)}失败：${item.reason}`).join('；') : null,
+          lastFailures: failures, lastOutcome: outcome, lastMode: plan.mode, lastInterval: plan.mode === 'interval' ? plan.interval : null,
           dirty: succeeded ? this.state[scope].dirty : trigger === 'change' ? true : this.state[scope].dirty,
         },
       };
     } catch (cause) {
+      const reason = cause instanceof Error ? cause.message : '生成备份内容失败。';
       this.state = {
         ...this.state,
         [scope]: {
           ...this.state[scope], lastAttemptAt: now, lastTrigger: trigger,
           lastLocalFile: null, lastRemoteFile: null,
-          lastError: cause instanceof Error ? cause.message : '自动备份失败。',
+          lastError: `准备备份失败：${reason}`,
+          lastFailures: [{ target: 'prepare', reason }], lastOutcome: 'failed',
+          lastMode: plan.mode, lastInterval: plan.mode === 'interval' ? plan.interval : null,
           dirty: trigger === 'change' ? true : this.state[scope].dirty,
         },
       };

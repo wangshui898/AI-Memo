@@ -5,6 +5,7 @@ import { useMemoStore } from '@/stores/memo';
 import { usePreferencesStore } from '@/stores/preferences';
 import { useUiStore } from '@/stores/ui';
 import { localBackupDirectoryHint, saveLocalBackupFile } from '@/native/localBackupBridge';
+import { backupFailureTargetLabel } from '@/services';
 import { backupFileNameFormat, type BackupScope } from '@/utils/backupNaming';
 import type {
   BackupAutomationSnapshot, BackupInterval, BackupMode, WebdavBackupFile,
@@ -88,6 +89,30 @@ const webdavTargetHint = computed(() => {
   if (props.webdavState === 'failed') return '尚未连通成功';
   return '尚未配置';
 });
+
+function automationModeLabel(): string {
+  const runtime = automationRuntime.value;
+  if (runtime?.lastMode === 'interval') return `定时备份${runtime.lastInterval ? `（${intervalLabel(runtime.lastInterval)}）` : ''}`;
+  if (runtime?.lastMode === 'on_change') return '改动触发备份';
+  if (runtime?.lastMode === 'manual') return '手动备份';
+  return runtime?.lastTrigger === 'interval' ? '定时备份' : runtime?.lastTrigger === 'change' ? '改动触发备份' : '自动备份';
+}
+
+function automationOutcome(): 'success' | 'partial' | 'failed' | null {
+  const runtime = automationRuntime.value;
+  if (!runtime?.lastAttemptAt) return null;
+  if (runtime.lastOutcome) return runtime.lastOutcome;
+  if (runtime.lastError) return runtime.lastSuccessAt === runtime.lastAttemptAt ? 'partial' : 'failed';
+  return runtime.lastSuccessAt ? 'success' : null;
+}
+
+function automationResultTitle(): string {
+  const mode = automationModeLabel();
+  const outcome = automationOutcome();
+  if (outcome === 'success') return `${mode}完成`;
+  if (outcome === 'partial') return `${mode}部分完成`;
+  return `${mode}失败`;
+}
 
 function applyAutomationSnapshot(snapshot: BackupAutomationSnapshot) {
   automationSnapshot.value = snapshot;
@@ -178,7 +203,9 @@ async function exportLocal() {
     const exported = await getServiceRegistry().backup.exportScopedBackup(props.kind, password.value);
     const saved = await saveLocalBackupFile(exported.fileName, exported.json, props.localDirectory);
     show('ok', `${label.value}导出完成`, `文件名：${saved.fileName}`, `保存路径：${saved.path}`);
-  } catch (cause) { show('error', '本地导出失败', errorMessage(cause, '导出失败，请重试。')); }
+  } catch (cause) {
+    show('error', '手动备份 · 本地备份失败', `原因：${errorMessage(cause, '导出失败，请重试。')}`, '请检查本地备份目录、存储写入权限和剩余空间。');
+  }
   finally { busy.value = ''; }
 }
 
@@ -192,26 +219,31 @@ async function importLocal(event: Event) {
     const result = await getServiceRegistry().backup.importBackup(await file.text(), password.value, props.kind);
     await refreshAfterRestore(result.scope);
     show('ok', `${label.value}恢复完成`, `来源文件：${file.name}`, result.scope === 'legacy' ? '已按旧版全量备份恢复。' : '');
-  } catch (cause) { show('error', '本地恢复失败', errorMessage(cause, '恢复失败，请检查文件和密码。')); }
+  } catch (cause) { show('error', '手动恢复 · 本地导入失败', `原因：${errorMessage(cause, '恢复失败，请检查文件和密码。')}`, '请确认选择的是对应类型的未损坏备份文件，加密文件需输入原密码。'); }
   finally { busy.value = ''; input.value = ''; }
 }
 
 async function backupToWebdav() {
   if (busy.value) return;
-  if (!props.webdavReady) { show('error', 'WebDAV 尚未配置', '请先在上方配置 WebDAV 地址、用户名和密码并保存。'); return; }
+  if (!props.webdavReady) {
+    show('error', '手动备份 · WebDAV 备份失败', `原因：${props.webdavState === 'checking' ? 'WebDAV 正在检测连接' : 'WebDAV 尚未配置或未连通'}`, '请展开上方“备份设置”检查地址、用户名和密码，并确认测试连接成功。');
+    return;
+  }
   busy.value = 'remote-backup';
   feedback.value = null;
   try {
     const exported = await getServiceRegistry().backup.exportScopedBackup(props.kind, password.value);
     const uploaded = await getServiceRegistry().webdav.uploadBackup(exported.fileName, exported.json);
     show('ok', 'WebDAV 备份完成', `文件名：${uploaded.fileName}`, `远程位置：${uploaded.remotePath}`);
-  } catch (cause) { show('error', 'WebDAV 备份失败', errorMessage(cause, '上传失败，请检查网络和 WebDAV 配置。')); }
+  } catch (cause) {
+    show('error', '手动备份 · WebDAV 备份失败', `原因：${errorMessage(cause, '上传失败，请检查网络和 WebDAV 配置。')}`, '请确认 WebDAV 已连通、账号认证有效且远程目录有写入权限。');
+  }
   finally { busy.value = ''; }
 }
 
 async function openRemoteRestore() {
   if (busy.value) return;
-  if (!props.webdavReady) { show('error', 'WebDAV 尚未配置', '请先在上方完成 WebDAV 配置。'); return; }
+  if (!props.webdavReady) { show('error', '手动恢复 · WebDAV 恢复失败', `原因：${props.webdavState === 'checking' ? 'WebDAV 正在检测连接' : 'WebDAV 尚未配置或未连通'}`, '请先确认 WebDAV 测试连接成功。'); return; }
   busy.value = 'remote-list';
   feedback.value = null;
   try {
@@ -222,7 +254,7 @@ async function openRemoteRestore() {
       return;
     }
     pickerOpen.value = true;
-  } catch (cause) { show('error', '读取远程备份列表失败', errorMessage(cause, '请检查网络、目录权限和 WebDAV 配置。')); }
+  } catch (cause) { show('error', '手动恢复 · 读取 WebDAV 备份列表失败', `原因：${errorMessage(cause, '请检查网络、目录权限和 WebDAV 配置。')}`); }
   finally { busy.value = ''; }
 }
 
@@ -247,7 +279,7 @@ async function restoreSelected() {
     await refreshAfterRestore(result.scope);
     pickerOpen.value = false;
     show('ok', `${label.value}恢复完成`, `来源文件：${selected}`);
-  } catch (cause) { show('error', 'WebDAV 恢复失败', errorMessage(cause, '恢复失败，文件未通过校验或密码错误。')); }
+  } catch (cause) { show('error', '手动恢复 · WebDAV 恢复失败', `原因：${errorMessage(cause, '恢复失败，文件未通过校验或密码错误。')}`, '请检查所选文件格式、备份密码和 WebDAV 网络连接。'); }
   finally { busy.value = ''; }
 }
 
@@ -283,11 +315,14 @@ async function restoreSelected() {
       <p v-if="destinationNotice" class="target-notice" role="status">{{ destinationNotice }}</p>
       <p v-if="automationError" class="automation-error">{{ automationError }}</p>
       <p class="automation-state" :class="{ pending: automationRunning || (automationPlan.mode === 'on_change' && automationRuntime?.dirty), warning: automationPlan.mode !== 'manual' && !hasAutomationTarget }">{{ automationRunning ? '正在自动备份，请稍候…' : automationStateText }}</p>
-      <div v-if="automationRuntime?.lastAttemptAt" class="automation-result" :class="{ error: Boolean(automationRuntime.lastError) && !automationRuntime.lastSuccessAt }">
-        <strong>{{ automationRuntime.lastSuccessAt ? `${automationRuntime.lastTrigger === 'interval' ? '定时' : '改动触发'}备份成功` : '最近一次自动备份失败' }} · {{ formatAutomationTime(automationRuntime.lastSuccessAt ?? automationRuntime.lastAttemptAt) }}</strong>
-        <small v-if="automationRuntime.lastLocalFile">本地文件：{{ automationRuntime.lastLocalFile }}</small>
-        <small v-if="automationRuntime.lastRemoteFile">WebDAV：{{ automationRuntime.lastRemoteFile }}</small>
-        <small v-if="automationRuntime.lastError" class="automation-error-line">{{ automationRuntime.lastError }}</small>
+      <div v-if="automationRuntime?.lastAttemptAt" class="automation-result" :class="{ error: automationOutcome() === 'failed', partial: automationOutcome() === 'partial' }">
+        <strong>{{ automationResultTitle() }} · {{ formatAutomationTime(automationRuntime.lastAttemptAt) }}</strong>
+        <small v-if="automationRuntime.lastLocalFile" class="automation-success-line">本地备份完成：{{ automationRuntime.lastLocalFile }}</small>
+        <small v-if="automationRuntime.lastRemoteFile" class="automation-success-line">WebDAV 备份完成：{{ automationRuntime.lastRemoteFile }}</small>
+        <template v-if="automationRuntime.lastFailures.length">
+          <small v-for="failure in automationRuntime.lastFailures" :key="`${failure.target}-${failure.reason}`" class="automation-error-line">{{ backupFailureTargetLabel(failure.target) }}失败：{{ failure.reason }}</small>
+        </template>
+        <small v-else-if="automationRuntime.lastError" class="automation-error-line">失败信息：{{ automationRuntime.lastError }}</small>
       </div>
       <p class="security-note">自动备份只写入上方勾选的位置；WebDAV 必须配置并连接成功后才能勾选。自动文件是未加密 JSON，本身不包含模型 API Key 或 WebDAV 密码；应用未运行时将在下次启动或回到前台补做。</p>
     </section>
@@ -407,9 +442,15 @@ async function restoreSelected() {
 .automation-result { display: flex; flex-direction: column; gap: 2px; padding: 8px 9px; border: 1px solid rgba(16, 155, 128, .2); border-radius: 11px; background: rgba(16, 155, 128, .08); font-size: 10px; line-height: 1.45; }
 .automation-result strong { color: #0f8b74; font-size: 10.5px; }
 .automation-result small { color: var(--color-muted); overflow-wrap: anywhere; }
+.automation-result .automation-success-line { color: #0f8b74; }
 .automation-result.error { border-color: rgba(224, 98, 107, .24); background: var(--danger-surface); }
 .automation-result.error strong, .automation-result .automation-error-line { color: var(--danger-ink); }
+.automation-result.partial { border-color: rgba(217, 145, 28, .3); background: rgba(245, 158, 11, .09); }
+.automation-result.partial strong { color: #9a5b08; }
+.automation-result.partial .automation-error-line { color: var(--danger-ink); }
 [data-theme="dark"] .automation-result strong { color: #6fd8c4; }
+[data-theme="dark"] .automation-result.partial strong { color: #f5cc7a; }
+[data-theme="dark"] .automation-result .automation-success-line { color: #6fd8c4; }
 [data-theme="dark"] .automation-state.pending { color: #f5cc7a; }
 [data-theme="dark"] .automation-state.warning, [data-theme="dark"] .target-notice, [data-theme="dark"] .mode-running { color: #f5cc7a; }
 .backup-picker-layer { position: fixed; inset: 0; z-index: 70; display: flex; align-items: flex-end; justify-content: center; padding: 18px 14px calc(var(--safe-bottom) + 14px); background: rgba(15, 23, 42, .28); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); }

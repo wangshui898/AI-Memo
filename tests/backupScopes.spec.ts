@@ -220,6 +220,41 @@ describe('config and data backup scopes', () => {
     expect(snapshot.state.data.dirty).toBe(false);
     expect(writes).toHaveLength(2);
   });
+
+  it('records structured failure mode, target and reason for partial WebDAV failure and full local permission failure', async () => {
+    const now = new Date(2026, 11, 27, 10, 0, 0, 0).getTime();
+    const tracked = createServices(driver, {
+      trackBackupChanges: true,
+      now: () => now,
+      saveLocalBackupFile: async (fileName) => {
+        if (fileName.startsWith('ai-memo-config-')) throw new Error('没有写入权限（EACCES）');
+        return { fileName, path: `/Download/AI-Memo/${fileName}`, uri: null };
+      },
+    });
+    vi.spyOn(tracked.webdav, 'getConfig').mockResolvedValue({ baseUrl: 'https://dav.example.test', username: 'tester', password: 'secret', remoteDir: 'ai-memo', autoBackupEnabled: false });
+    vi.spyOn(tracked.webdav, 'uploadBackup').mockRejectedValue(new Error('WebDAV 未连通：HTTP 503'));
+    const automation = tracked.backupAutomation;
+    await automation.setPlan('data', { mode: 'interval', interval: 'hourly', targets: { local: true, webdav: true } });
+    let snapshot = await automation.tick(now + 3_600_000);
+    expect(snapshot.state.data).toMatchObject({
+      lastOutcome: 'partial', lastMode: 'interval', lastInterval: 'hourly', lastTrigger: 'interval',
+      lastRemoteFile: null, lastFailures: [{ target: 'webdav', reason: 'WebDAV 未连通：HTTP 503' }],
+      lastError: 'WebDAV 备份失败：WebDAV 未连通：HTTP 503',
+    });
+    expect(snapshot.state.data.lastLocalFile).toMatch(/^ai-memo-data-/);
+    expect(snapshot.state.data.lastSuccessAt).toBe(now + 3_600_000);
+
+    await automation.setPlan('config', { mode: 'on_change', targets: { local: true, webdav: false } });
+    await tracked.settings.set('alarm.settings.v1', JSON.stringify({ defaultEnabled: false }));
+    snapshot = await automation.tick(now + 3_600_001);
+    expect(snapshot.state.config).toMatchObject({
+      lastOutcome: 'failed', lastMode: 'on_change', lastInterval: null, lastTrigger: 'change',
+      lastLocalFile: null, lastRemoteFile: null, dirty: true,
+      lastFailures: [{ target: 'local', reason: '没有写入权限（EACCES）' }],
+      lastError: '本地备份失败：没有写入权限（EACCES）',
+    });
+    expect(snapshot.state.config.lastSuccessAt).toBeNull();
+  });
 });
 
 describe('backup naming and WebDAV response parsing', () => {

@@ -4,6 +4,14 @@
 
 ## [未发布] - 2026-12-26
 
+### 备份失败提示补充模式、目标与具体原因
+
+- `BackupScopeRuntime` 新增结构化 `lastFailures[{target:'local'|'webdav'|'prepare',reason}]`、`lastOutcome:'success'|'partial'|'failed'`、`lastMode`、`lastInterval`，继续兼容保存旧版 `lastError`/状态数据；每次自动执行先保存本次计划快照，避免执行期间切换模式导致归因错误。
+- 自动备份不再把所有错误拼成一条笼统文案：本地写入异常记录为“本地备份失败：<系统原因/权限提示>”；WebDAV配置缺失记录“WebDAV 尚未配置完整或未连通”；上传异常记录“WebDAV 备份失败：<HTTP/网络/认证原因>”；生成备份内容阶段异常归为“准备备份失败”。部分目标成功时保留实际成功的本地/远程文件名，`lastOutcome=partial`并列出失败目标；全部失败为 `failed`，改动模式继续保持 dirty 供后续重试。
+- `BackupPanel` 自动结果标题改为按实际模式与结果生成，例如“每小时定时备份部分完成”“改动触发备份失败”“定时备份（每日）完成”；分别展示本地完成文件、WebDAV 完成文件和逐条失败：`本地备份失败：没有写入权限（EACCES）`、`WebDAV 备份失败：WebDAV 未连通：HTTP 503`。部分完成使用琥珀结果卡并同时保留绿色成功行与红色失败行，全部失败使用红色卡。旧状态没有结构化明细时继续显示 `lastError` 回退。
+- 手动操作反馈同步明确上下文：本地导出异常显示“手动备份 · 本地备份失败”+具体原因+检查目录/存储写入权限/剩余空间；WebDAV备份异常显示“手动备份 · WebDAV 备份失败”+网络或认证原因+连通性与目录写入权限提示；恢复失败也标明“手动恢复 · 本地导入失败 / 读取 WebDAV 备份列表失败 / WebDAV 恢复失败”。
+- `tests/backupScopes.spec.ts` 新增第10个备份用例：data选择本地+WebDAV定时每小时，令WebDAV返回HTTP503，断言 `partial`、mode=interval、interval=hourly、webdav失败明细保留、本地文件成功；config改动触发仅本地且保存抛出EACCES，断言 `failed`、mode=on_change、lastFailures本地权限原因、dirty继续为true。`npm run typecheck`、Vitest 5 共 23 个测试文件、133 个用例、生产构建与 Capacitor 同步通过；真实 Android 权限错误/网络错误文案与状态卡展示由用户真机确认。
+
 ### 备份中心紧凑布局、扁平模式按钮与备份位置复选
 
 - `BackupCenterPanel` 进一步按使用频率排序：进入后先是默认收起的“备份设置”（本地目录与 WebDAV），移除多余步骤标题和当前类型大标签，下面直接是横向的配置备份/数据备份类型切换。折叠摘要的 WebDAV 状态不再只看是否填过配置，而是显示“未配置 / 检测中 / 已连接 / 未连通”；进入页面、保存配置或恢复配置后调用真实 `testConnection`，只有连接成功才向模式区提供可选的 WebDAV 目标；旧检测结果用 token 丢弃，避免慢请求覆盖新状态。
