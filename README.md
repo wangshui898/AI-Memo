@@ -51,7 +51,7 @@ AI 备忘录是一款面向 Android 的本地优先应用。你可以像聊天�
 - 首次安装可能需要在系统页面允许 AI-Memo 安装未知应用，返回后点击 **继续安装**。
 - 系统安装器仍会要求用户确认更新；普通应用不能绕过这一步。使用相同签名覆盖安装后，本地数据库、设置和备份配置都会保留。
 
-“更新源与加速”中可配置 HTTPS 加速前缀。应用会优先尝试“前缀 + GitHub Release 官方地址”，失败或清单无效时自动回退官方源；清空后恢复官方源。官方清单地址为 `https://github.com/wangshui898/AI-Memo/releases/latest/download/update.json`。
+“加速器配置”中可配置自定义 HTTPS 加速前缀。不配置时默认优先使用公共加速器 `https://ghproxy.com/`；配置后使用自定义值。应用会把 GitHub Release 官方地址追加到加速前缀后，失败或清单无效时自动回退官方源；清空配置后恢复默认 `ghproxy.com`。官方清单地址为 `https://github.com/wangshui898/AI-Memo/releases/latest/download/update.json`。
 
 ## 首次配置
 
@@ -193,7 +193,7 @@ APP 根据模型返回的 `revert_previous` 布尔值判断是否恢复，不要
 - 分类、Emoji 图标及个人收藏
 - 模型、语音识别与备忘录智能体
 - APP 图标（默认思维清单，另有蓝色备忘、霓虹日程）
-- 关于 AI-Memo、检查更新与更新加速源
+- 关于 AI-Memo（设置最后一项）、检查更新与加速器配置
 - 闹钟、通知与权限
 - 配置备份、数据备份、本地导入导出与 WebDAV
 
@@ -215,7 +215,7 @@ npm run cap:sync
 
 普通推送到 `main` 只运行检查并上传 Actions Artifact。需要发布 APP 可检查到的正式版本时，在 Actions 手动运行 **Android Release 构建**：`publish_release` 默认开启，可填写本次 `release_notes`。成功后会创建 `v<versionName>` Release，并上传：
 
-- `AI-Memo_v<versionName>.apk`：从默认 `app-release.apk` 重命名并计算 SHA-256。
+- `AI-Memo_v<versionName>.apk`：构建后立即从默认 `app-release.apk` 复制重命名；Actions Artifact 压缩包内和 GitHub Release 资产都使用这个文件名，并计算 SHA-256。
 - `update.json`：包含 `versionCode`、`versionName`、APK 文件名、大小、SHA-256、发布时间和更新说明，供 APP 检查更新。
 
 App 基础版本为 `1.0.0`。每次 GitHub Actions 构建会自动计算新版本：显示版本采用 `1.0.<运行序号>`，Android 内部 `versionCode` 随运行序号递增；同一次构建重跑时内部版本继续增加，并在 `versionName` 追加 `.重跑次数`。构建日志、任务摘要和 APK Artifact 名称都会显示本次版本，不需要手动改版本号。

@@ -12,6 +12,7 @@ import { DefaultSettingsService } from './settingsService';
 export const UPDATE_ACCELERATOR_SETTING_KEY = 'update.accelerator_prefix';
 export const UPDATE_REPOSITORY = 'wangshui898/AI-Memo';
 export const UPDATE_OFFICIAL_MANIFEST_URL = `https://github.com/${UPDATE_REPOSITORY}/releases/latest/download/update.json`;
+export const DEFAULT_UPDATE_ACCELERATOR = 'https://ghproxy.com/';
 const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:\.\d+)?$/;
 const SHA256_PATTERN = /^[a-f0-9]{64}$/i;
 const MAX_UPDATE_NOTES_LENGTH = 10_000;
@@ -112,15 +113,19 @@ export class DefaultUpdateService {
     return normalized;
   }
 
+  async getEffectiveAccelerator(): Promise<string> {
+    return (await this.getAccelerator()) || DEFAULT_UPDATE_ACCELERATOR;
+  }
+
   async getInstalledInfo(): Promise<InstalledAppInfo> {
     return this.transport.getInstalledInfo();
   }
 
   async checkForUpdate(currentOverride?: InstalledAppInfo): Promise<UpdateCheckResult> {
     const current = currentOverride ?? await this.transport.getInstalledInfo();
-    const acceleratorPrefix = await this.getAccelerator();
+    const acceleratorPrefix = await this.getEffectiveAccelerator();
     const candidates: Array<{ source: 'accelerated' | 'official'; url: string }> = [];
-    if (acceleratorPrefix) candidates.push({ source: 'accelerated', url: acceleratedUpdateUrl(acceleratorPrefix, UPDATE_OFFICIAL_MANIFEST_URL) });
+    candidates.push({ source: 'accelerated', url: acceleratedUpdateUrl(acceleratorPrefix, UPDATE_OFFICIAL_MANIFEST_URL) });
     candidates.push({ source: 'official', url: UPDATE_OFFICIAL_MANIFEST_URL });
     const failures: string[] = [];
     for (const candidate of candidates) {

@@ -50,7 +50,7 @@ async function saveAccelerator(): Promise<void> {
     const normalized = await getServiceRegistry().updates.saveAccelerator(accelerator.value);
     savedAccelerator.value = normalized;
     accelerator.value = normalized;
-    acceleratorMessage.value = normalized ? '更新加速地址已保存，检查更新时会优先使用。' : '已恢复官方更新源。';
+    acceleratorMessage.value = normalized ? '自定义加速器已保存，检查更新时会优先使用。' : '已恢复默认公共加速器 ghproxy.com。';
     checkResult.value = null;
     phase.value = 'idle';
     error.value = '';
@@ -177,14 +177,14 @@ onMounted(async () => {
     </section>
 
     <details class="source-card glass-surface">
-      <summary><span>更新源与加速</span><small>{{ savedAccelerator ? '正在使用自定义加速前缀' : '当前使用 GitHub 官方源' }}</small></summary>
+      <summary><span>加速器配置</span><small>{{ savedAccelerator ? '正在使用自定义加速器' : '默认使用公共加速器 ghproxy.com' }}</small></summary>
       <div class="source-body">
-        <label for="update-accelerator">更新加速前缀（可选）</label>
-        <input id="update-accelerator" v-model="accelerator" type="url" maxlength="500" placeholder="https://你的加速服务/" autocomplete="off" />
-        <p>应用会把 GitHub Release 官方地址追加到该前缀后访问；加速源失败或清单无效时自动回退 GitHub 官方源。</p>
+        <label for="update-accelerator">自定义加速器前缀（可选）</label>
+        <input id="update-accelerator" v-model="accelerator" type="url" maxlength="500" placeholder="https://ghproxy.com/" autocomplete="off" />
+        <p>不配置时默认使用公共加速器 <code>https://ghproxy.com/</code>；配置后优先使用配置项。加速器失败或清单无效时自动回退 GitHub 官方源。</p>
         <div class="source-actions">
-          <button type="button" class="primary-action" :disabled="acceleratorBusy || busy" @click="saveAccelerator">{{ acceleratorBusy ? '保存中…' : '保存更新源' }}</button>
-          <button type="button" class="secondary-action" :disabled="acceleratorBusy || busy || !savedAccelerator" @click="resetAccelerator">恢复官方源</button>
+          <button type="button" class="primary-action" :disabled="acceleratorBusy || busy" @click="saveAccelerator">{{ acceleratorBusy ? '保存中…' : '保存配置' }}</button>
+          <button type="button" class="secondary-action" :disabled="acceleratorBusy || busy || !savedAccelerator" @click="resetAccelerator">恢复默认</button>
         </div>
         <p v-if="acceleratorMessage" class="source-message" :class="{ error: acceleratorError }">{{ acceleratorMessage }}</p>
       </div>
@@ -237,6 +237,7 @@ onMounted(async () => {
 .source-body input { width: 100%; min-height: 39px; border: 1px solid var(--glass-border); border-radius: 12px; outline: 0; background: var(--field-bg); padding: 0 11px; color: var(--color-ink); font: inherit; font-size: 12px; }
 .source-body input:focus { border-color: rgba(79, 140, 255, .5); box-shadow: 0 0 0 3px rgba(79, 140, 255, .1); }
 .source-body p { margin: 0; color: var(--color-muted); font-size: 10.5px; line-height: 1.5; }
+.source-body code { padding: 1px 4px; border-radius: 5px; background: var(--surface-tint); color: var(--color-ink); font-size: 10px; }
 .source-actions { display: grid; grid-template-columns: 1.1fr .9fr; gap: 8px; }
 .source-message { color: #0f8b74 !important; }
 .source-message.error { color: var(--danger-ink) !important; }

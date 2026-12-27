@@ -46,10 +46,10 @@ const rows: Array<{ id: Section; icon: string; title: string }> = [
   { id: 'backup', icon: '💾', title: '备份与恢复' },
   { id: 'models', icon: '🧠', title: '模型配置' },
   { id: 'assistant', icon: '🤖', title: '智能体设置' },
-  { id: 'about', icon: 'ℹ️', title: '关于 AI-Memo' },
   { id: 'icon', icon: '✨', title: 'APP 图标设置' },
   { id: 'statistics', icon: '📊', title: '统计功能' },
   { id: 'permissions', icon: '🛡️', title: '权限检查' },
+  { id: 'about', icon: 'ℹ️', title: '关于 AI-Memo' },
 ];
 
 function goBack() {

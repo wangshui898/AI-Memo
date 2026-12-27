@@ -100,10 +100,16 @@ jobs:
           chmod +x ./gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace
 
+      - name: 生成版本化 APK 产物
+        run: |
+          mkdir -p build-output
+          cp android/app/build/outputs/apk/release/app-release.apk "build-output/AI-Memo_v${APP_VERSION_NAME}.apk"
+
       - name: 生成版本化 APK 与更新清单
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release }}
         env:
           RELEASE_NOTES: ${{ inputs.release_notes }}
+          RELEASE_SOURCE_APK: build-output/AI-Memo_v${{ env.APP_VERSION_NAME }}.apk
         run: node scripts/releaseMetadata.mjs
 
       - name: 发布 GitHub Release
@@ -126,6 +132,6 @@ jobs:
         uses: actions/upload-artifact@v7.0.2
         with:
           name: ai-memo-v${{ env.APP_VERSION_NAME }}-build${{ env.APP_VERSION_CODE }}
-          path: android/app/build/outputs/apk/release/app-release.apk
+          path: build-output/AI-Memo_v${{ env.APP_VERSION_NAME }}.apk
           if-no-files-found: error
           retention-days: 90

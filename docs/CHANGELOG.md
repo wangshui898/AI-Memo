@@ -4,6 +4,13 @@
 
 ## [未发布] - 2026-12-26
 
+### 关于入口移至末尾、默认 ghproxy 加速器与 Actions 内部 APK 重命名
+
+- `SettingsView` 把“关于 AI-Memo”从 APP 图标前移到设置列表最后一项；`sectionIds`、模板与组件路由保持，当前顺序末尾为图标设置、统计功能、权限检查、关于 AI-Memo。
+- `DefaultUpdateService` 新增 `DEFAULT_UPDATE_ACCELERATOR='https://ghproxy.com/'` 与 `getEffectiveAccelerator()`：未保存自定义前缀时默认先走 ghproxy，保存配置后使用自定义项，加速失败/无效内容仍自动回退 GitHub 官方；保存空值清回默认 ghproxy。`AboutPanel` 折叠项改名“加速器配置”，输入框浅色占位示例为 `https://ghproxy.com/`，摘要显示默认公共或自定义状态，按钮改为“保存配置 / 恢复默认”。
+- `.github/workflows/android-build.yml` 在 Gradle `assembleRelease` 后无条件复制为 `build-output/AI-Memo_v${APP_VERSION_NAME}.apk`；普通 push 的 Actions Artifact 改为上传该文件，因此下载解压后 APK 不再是 `app-release.apk`。正式发布步骤的 `RELEASE_SOURCE_APK` 同样指向版本化产物，再生成 SHA/update.json 并上传到 Release。
+- `tests/updateService.spec.ts` 补充默认 ghproxy 优先检查断言；发布/更新专项 6 用例、26 个测试文件 143 个用例、类型检查、生产构建与 Capacitor 同步通过；Actions 实际 Artifact 内容和真机默认加速器下载由用户 Runner/真机验收。
+
 ### Actions 发布正式 Release 与 APP 内检查、下载、校验、安装更新
 
 - `.github/workflows/android-build.yml` 权限提升为 `contents: write` 并增加手动 `workflow_dispatch` 输入：普通 push 仍只构建 Artifact；手动运行默认 `publish_release=true`，可用 `release_notes` 填写更新说明。新增 `scripts/releaseMetadata.mjs` 把 `app-release.apk` 复制重命名为 `AI-Memo_v<versionName>.apk`，计算大小与 SHA-256，生成 `update.json`；发布步骤用 `gh release create` 创建 `v<versionName>` 正式 Release（`--latest`）并上传两个资产。

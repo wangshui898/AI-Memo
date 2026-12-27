@@ -9,6 +9,7 @@ import type {
 } from '@/native/appUpdaterBridge';
 import {
   DefaultUpdateService,
+  DEFAULT_UPDATE_ACCELERATOR,
   UPDATE_OFFICIAL_MANIFEST_URL,
   acceleratedUpdateUrl,
   normalizeUpdateAccelerator,
@@ -122,5 +123,7 @@ describe('app update manifest and transport', () => {
   it('reports no update when the installed versionCode is equal or newer', async () => {
     const result = await service.checkForUpdate({ versionName: GOOD_MANIFEST.versionName, versionCode: GOOD_MANIFEST.versionCode });
     expect(result.available).toBe(false);
+    expect(result.source).toBe('accelerated');
+    expect(transport.fetchCalls[0]).toBe(`${DEFAULT_UPDATE_ACCELERATOR}${UPDATE_OFFICIAL_MANIFEST_URL}`);
   });
 });
