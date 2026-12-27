@@ -1,20 +1,20 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { getServiceRegistry } from '@/services/runtime';
 import { useMemoStore } from '@/stores/memo';
 import { usePreferencesStore } from '@/stores/preferences';
 import { useUiStore } from '@/stores/ui';
-import { saveLocalBackupFile } from '@/native/localBackupBridge';
+import { localBackupDirectoryHint, saveLocalBackupFile } from '@/native/localBackupBridge';
 import { backupFileNameFormat, type BackupScope } from '@/utils/backupNaming';
 import type { WebdavBackupFile } from '@/services';
 
-const props = defineProps<{ kind: BackupScope }>();
+const props = defineProps<{ kind: BackupScope; webdavReady: boolean; localDirectory: string }>();
+const emit = defineEmits<{ (event: 'restored', scope: BackupScope | 'legacy'): void }>();
 const ui = useUiStore();
 const preferences = usePreferencesStore();
 const memoStore = useMemoStore();
 const password = ref('');
 const busy = ref<'' | 'local-export' | 'local-import' | 'remote-backup' | 'remote-list' | 'remote-restore'>('');
-const webdavReady = ref(false);
 const pickerOpen = ref(false);
 const remoteFiles = ref<WebdavBackupFile[]>([]);
 const selectedFile = ref<string | null>(null);
@@ -38,15 +38,10 @@ function formatFileTime(timestamp: number | null): string {
   return new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date(timestamp));
 }
 
-async function refreshWebdavState() {
-  const config = await getServiceRegistry().webdav.getConfig();
-  webdavReady.value = Boolean(config.baseUrl && config.username && config.password);
-}
-
 async function refreshAfterRestore(scope: BackupScope | 'legacy') {
   if (scope === 'config' || scope === 'legacy') preferences.reloadFromStorage();
-  if (scope === 'config' || scope === 'legacy') await refreshWebdavState();
   if (scope === 'data' || scope === 'legacy') await memoStore.refreshAll();
+  emit('restored', scope);
 }
 
 async function exportLocal() {
@@ -55,7 +50,7 @@ async function exportLocal() {
   feedback.value = null;
   try {
     const exported = await getServiceRegistry().backup.exportScopedBackup(props.kind, password.value);
-    const saved = await saveLocalBackupFile(exported.fileName, exported.json);
+    const saved = await saveLocalBackupFile(exported.fileName, exported.json, props.localDirectory);
     show('ok', `${label.value}导出完成`, `文件名：${saved.fileName}`, `保存路径：${saved.path}`);
   } catch (cause) { show('error', '本地导出失败', errorMessage(cause, '导出失败，请重试。')); }
   finally { busy.value = ''; }
@@ -77,7 +72,7 @@ async function importLocal(event: Event) {
 
 async function backupToWebdav() {
   if (busy.value) return;
-  if (!webdavReady.value) { show('error', 'WebDAV 尚未配置', '请先到“WebDAV 配置”填写地址、用户名和密码并测试连接。'); return; }
+  if (!props.webdavReady) { show('error', 'WebDAV 尚未配置', '请先在上方配置 WebDAV 地址、用户名和密码并保存。'); return; }
   busy.value = 'remote-backup';
   feedback.value = null;
   try {
@@ -90,7 +85,7 @@ async function backupToWebdav() {
 
 async function openRemoteRestore() {
   if (busy.value) return;
-  if (!webdavReady.value) { show('error', 'WebDAV 尚未配置', '请先完成 WebDAV 配置。'); return; }
+  if (!props.webdavReady) { show('error', 'WebDAV 尚未配置', '请先在上方完成 WebDAV 配置。'); return; }
   busy.value = 'remote-list';
   feedback.value = null;
   try {
@@ -130,7 +125,6 @@ async function restoreSelected() {
   finally { busy.value = ''; }
 }
 
-onMounted(() => { void refreshWebdavState(); });
 </script>
 
 <template>
@@ -150,14 +144,14 @@ onMounted(() => { void refreshWebdavState(); });
         <button type="button" class="backup-button primary" :disabled="Boolean(busy)" @click="exportLocal">{{ busy === 'local-export' ? '导出中…' : `导出${label}` }}</button>
         <label class="backup-button" :class="{ disabled: Boolean(busy) }">导入{{ label }}<input type="file" accept=".json,application/json" hidden :disabled="Boolean(busy)" @change="importLocal" /></label>
       </div>
-      <p class="security-note">Android 导出到“下载/AI-Memo”；导入时选择 JSON 文件。加密文件需要同一密码。</p>
+      <p class="security-note">导出位置：{{ localBackupDirectoryHint(localDirectory) }}；导入时选择 JSON 文件。加密文件需要同一密码。</p>
     </section>
 
     <section class="backup-card glass-surface">
-      <div class="card-heading"><span class="card-icon cloud">☁️</span><div><h3>WebDAV 云端备份与恢复</h3><p>{{ webdavReady ? '已配置 WebDAV，可直接上传或拉取备份列表。' : '尚未配置 WebDAV。' }}</p></div></div>
+      <div class="card-heading"><span class="card-icon cloud">☁️</span><div><h3>WebDAV 云端备份与恢复</h3><p>{{ props.webdavReady ? '已配置 WebDAV，可直接上传或拉取备份列表。' : '尚未配置 WebDAV。' }}</p></div></div>
       <div class="button-row">
-        <button type="button" class="backup-button primary" :disabled="Boolean(busy) || !webdavReady" @click="backupToWebdav">{{ busy === 'remote-backup' ? '上传中…' : 'WebDAV 备份' }}</button>
-        <button type="button" class="backup-button" :disabled="Boolean(busy) || !webdavReady" @click="openRemoteRestore">{{ busy === 'remote-list' ? '拉取列表…' : 'WebDAV 恢复' }}</button>
+        <button type="button" class="backup-button primary" :disabled="Boolean(busy) || !props.webdavReady" @click="backupToWebdav">{{ busy === 'remote-backup' ? '上传中…' : 'WebDAV 备份' }}</button>
+        <button type="button" class="backup-button" :disabled="Boolean(busy) || !props.webdavReady" @click="openRemoteRestore">{{ busy === 'remote-list' ? '拉取列表…' : 'WebDAV 恢复' }}</button>
       </div>
       <p class="security-note">备份成功后显示实际文件名；恢复会先拉取匹配的备份列表，不会直接恢复最新文件。</p>
     </section>

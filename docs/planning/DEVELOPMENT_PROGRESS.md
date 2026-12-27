@@ -4,7 +4,7 @@
 > 产品需求以 V4.3 为权威；阶段编号沿用 Q-001 已确认的原始进度表口径。
 > 状态说明：`[ ]` 未完成、`[/]` 进行中、`[x]` 已完成、`[!]` 阻塞。实现项标记为 `[x]` 表示代码与文档已落地，不等同于真机、真实账号或云端构建已经验收。
 
-整体进度：P0/P1 功能与 P2 非真机项已完成实现；2026-12-26 完成 NaviX 风格优化、框架/Android/Actions 升级、单助手受控闭环、APP 内置标准时间输出与中文口语归一化协议、提前/延后/相对当前时间提醒、显式提前提醒原话兜底、备注移除、自然语言修改与意图还原、系统闹钟与原生铃声、毛玻璃表单、便签详情、动态拖动/四点即时拖动/2秒复制、分类联动统计、原生闹钟、配置/数据分区备份、本地下载目录导出和原生 WebDAV 列表选择恢复等能力。最新本地类型检查、20 个测试文件 113 个用例、Web 构建和 Capacitor 同步通过，等待本次提交推送后的 GitHub Actions Android 结果与用户真实模型/真机验收。
+整体进度：P0/P1 功能与 P2 非真机项已完成实现；2026-12-26 完成 NaviX 风格优化、框架/Android/Actions 升级、单助手受控闭环、APP 内置标准时间输出与中文口语归一化协议、提前/延后/相对当前时间提醒、显式提前提醒原话兜底、备注移除、自然语言修改与意图还原、系统闹钟与原生铃声、毛玻璃表单、便签详情、动态拖动/四点即时拖动/2秒复制、分类联动统计、原生闹钟、配置/数据分区备份、本地下载目录导出和原生 WebDAV 列表选择恢复等能力。最新本地类型检查、20 个测试文件 114 个用例、Web 构建和 Capacitor 同步通过，等待本次提交推送后的 GitHub Actions Android 结果与用户真实模型/真机验收。
 
 ## 阶段一：工程骨架、数据库地基与 CI/CD
 
@@ -100,7 +100,7 @@
 ## 阶段七：数据备份、体验打磨与验收（P1 / P2）
 
 - [x] 分区备份：`aimemo-config` 仅含偏好存储/头像/玻璃/导航/APP图标/白名单设置，`aimemo-data` 仅含备忘录/便签/分类/提醒/历史等业务表；各自 SHA-256，支持可选 PBKDF2+AES-256-GCM、错误 scope 拦截、旧全量备份兼容；数据恢复取消旧原生闹钟并重排恢复项
-- [x] 本地导出导入：`LocalBackupPlugin` MediaStore 写入公共 `Download/AI-Memo/`（旧系统用应用Documents），导出结果展示路径、实际文件名；文件名 `ai-memo-config|data-YYYYMMDD-HHmmss[-encrypted].json`，UI常驻格式预览并支持文件选择导入
+- [x] 统一备份中心：设置列表合并为一个“备份与恢复”；第一阶段配置`backup.local_directory`（默认AI-Memo，1～6级Downloads普通子目录，规范化、拒绝越界/非法字符、恢复默认）和WebDAV，第二阶段用双页签选择配置/数据备份恢复。`LocalBackupPlugin`按配置目录写入公共`Download/<目录>/`（旧系统应用Documents），导出显示路径/文件名；WebDAV保存后即时更新可用状态，配置恢复同步刷新本地目录/WebDAV/偏好
 - [x] WebDAV 原生重构（参考NaviX）：OkHttp `WebDavPlugin` 支持UTF8 Basic Auth、PROPFIND Depth0/1、MKCOL、PUT/GET/DELETE/MOVE；多命名空间列表XML解析；旧明文密码迁入SecureStorage并脱敏元数据；配置/数据面板各自上传显示实际文件名，恢复先拉取同scope备份列表，从底部弹层选择具体文件后确认恢复
 - [x] 外观主题、导航与分类自定义、首次引导、头像、三套动态图标及统计权限面板；APP 图标入口位于设置倒数第三/统计前，列表行显示当前图标缩略图，图标页三张真实图标注“思维清单（默认）/ 蓝色备忘 / 霓虹日程”。默认 `brain` 统一到 Manifest 启用别名/Application、JS 默认/回退、原生 setIcon fallback/迁移；`iconBridge.syncNative` 启动同步，未选择过的旧用户迁移为思维清单，明确选过其他图标者保留
 - [x] 根 README 改为常规项目首页：项目图标/简介/功能表/下载安装/首次配置/使用示例/修改撤回/隐私/开发命令/文档入口；内部阶段细节保留 docs，README 本地链接检查通过
@@ -121,5 +121,5 @@
 
 - 当前开发环境不安装系统级 JDK/Android 工具链；本次使用已有 Node 24.24.0 与 `.tools` 中的临时 npm 12.2.3 完成锁文件生成、类型检查、测试、Web 构建和 Capacitor 同步，临时工具不进入版本控制。
 - 本地未运行 Gradle/Android 构建；签名 APK 由 GitHub Runner 执行，若 Runner 报错则继续按日志修复。
-- 自动化基线：类型检查、20个测试文件113个用例、Vite 8.4.6生产构建、Capacitor 9.2.1同步通过。`backupScopes.spec.ts` 6用例验证配置/数据隔离、加密与错误入口、WebDAV密码迁移、文件名/XML解析；旧全量备份与加密回归保持。毛玻璃/拖动/复制/键盘隐藏与系统闹钟仍需真机；Android OkHttp WebDavPlugin、LocalBackupPlugin、setAlarmClock/FGS铃声服务必须由GitHub Actions编译和用户真实WebDAV账号/真机验收。
+- 自动化基线：类型检查、20个测试文件114个用例、Vite 8.4.6生产构建、Capacitor 9.2.1同步通过。`backupScopes.spec.ts` 7用例验证配置/数据隔离、加密与错误入口、WebDAV密码迁移、本地备份目录默认/规范化/非法路径拒绝及配置还原、文件名/XML解析；旧全量备份与加密回归保持。毛玻璃/拖动/复制/键盘隐藏与系统闹钟仍需真机；Android OkHttp WebDavPlugin、LocalBackupPlugin、setAlarmClock/FGS铃声服务必须由GitHub Actions编译和用户真实WebDAV账号/真机验收。
 - 原生提醒、语音、动态图标和升级安装必须以真机结果为准；仅通过 TypeScript 单测不视为原生验收完成。

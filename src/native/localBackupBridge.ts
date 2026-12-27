@@ -1,7 +1,7 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
 interface LocalBackupNative {
-  saveFile(options: { fileName: string; dataBase64: string; mimeType?: string }): Promise<{ fileName: string; path: string; uri: string }>;
+  saveFile(options: { fileName: string; dataBase64: string; mimeType?: string; directory?: string }): Promise<{ fileName: string; path: string; uri: string }>;
 }
 
 interface LocalBackupSaved {
@@ -23,9 +23,9 @@ function utf8ToBase64(value: string): string {
 }
 
 /** Android 写入系统“下载/AI-Memo”；浏览器环境回退到普通下载。 */
-export async function saveLocalBackupFile(fileName: string, content: string): Promise<LocalBackupSaved> {
+export async function saveLocalBackupFile(fileName: string, content: string, directory = 'AI-Memo'): Promise<LocalBackupSaved> {
   if (Capacitor.isNativePlatform()) {
-    return native.saveFile({ fileName, dataBase64: utf8ToBase64(content), mimeType: 'application/json' });
+    return native.saveFile({ fileName, dataBase64: utf8ToBase64(content), mimeType: 'application/json', directory });
   }
   const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
   const anchor = document.createElement('a');
@@ -36,5 +36,11 @@ export async function saveLocalBackupFile(fileName: string, content: string): Pr
   anchor.click();
   anchor.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  return { fileName, path: `浏览器默认下载目录/${fileName}`, uri: null };
+  return { fileName, path: `浏览器默认下载目录/${directory}/${fileName}`, uri: null };
+}
+
+export function localBackupDirectoryHint(directory: string): string {
+  return Capacitor.isNativePlatform()
+    ? `/storage/emulated/0/Download/${directory}/（Android 10+；旧系统为应用文档目录）`
+    : `浏览器默认下载目录/${directory}/`;
 }

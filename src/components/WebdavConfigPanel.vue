@@ -3,6 +3,7 @@ import { onMounted, reactive, ref } from 'vue';
 import { getServiceRegistry } from '@/services/runtime';
 
 const form = reactive({ baseUrl: '', username: '', password: '', remoteDir: 'ai-memo', autoBackupEnabled: false });
+const emit = defineEmits<{ (event: 'changed'): void }>();
 const busy = ref<'' | 'save' | 'test'>('');
 const feedback = ref<{ ok: boolean; message: string } | null>(null);
 
@@ -26,6 +27,7 @@ async function save() {
   try {
     await getServiceRegistry().webdav.setConfig(config);
     feedback.value = { ok: true, message: 'WebDAV 配置已保存，密码已写入安全存储。' };
+    emit('changed');
   } catch (cause) { feedback.value = { ok: false, message: cause instanceof Error ? cause.message : '保存失败。' }; }
   finally { busy.value = ''; }
 }

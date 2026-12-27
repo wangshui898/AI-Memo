@@ -47,6 +47,7 @@ describe('config and data backup scopes', () => {
     await iconBridge.setIcon('glow');
     await services.settings.set('alarm.settings.v1', JSON.stringify({ defaultEnabled: true, notificationMode: 'sound_vibrate', ringMode: 'three', followUpMinutes: 5 }));
     await services.settings.set('category.custom_icons.v1', JSON.stringify(['🧠', '🍀']));
+    await services.backup.setLocalBackupDirectory('MyBackups/AI-Memo');
     await services.webdav.setConfig({ baseUrl: 'https://dav.example.test/dav', username: 'tester', password: 'dav-secret-password', remoteDir: 'ai-memo', autoBackupEnabled: false });
     const memo = await services.memo.create({ title: '配置恢复不能覆盖的业务备忘录' });
     const exported = await services.backup.exportScopedBackup('config');
@@ -63,6 +64,7 @@ describe('config and data backup scopes', () => {
     await iconBridge.setIcon('brain');
     await services.settings.set('alarm.settings.v1', '{"changed":true}');
     await services.settings.set('category.custom_icons.v1', '[]');
+    await services.backup.setLocalBackupDirectory('OtherFolder');
     await services.memo.create({ title: '配置恢复前新增的备忘录' });
     const imported = await services.backup.importBackup(exported.json, '', 'config');
     expect(imported.scope).toBe('config');
@@ -70,6 +72,7 @@ describe('config and data backup scopes', () => {
     expect(iconBridge.getStyle()).toBe('glow');
     expect(await services.settings.get('alarm.settings.v1')).toContain('"ringMode":"three"');
     expect(await services.settings.get('category.custom_icons.v1')).toContain('🍀');
+    expect(await services.backup.getLocalBackupDirectory()).toBe('MyBackups/AI-Memo');
     expect((await services.memo.list()).map((item) => item.title)).toEqual(['配置恢复不能覆盖的业务备忘录', '配置恢复前新增的备忘录']);
     expect((await services.memo.findById(memo.id))?.deletedAt).toBeNull();
   });
@@ -123,6 +126,14 @@ describe('config and data backup scopes', () => {
     await services.webdav.setConfig({ ...config, password: 'new-secret' });
     expect(await services.settings.get('webdav.config')).not.toContain('new-secret');
     expect((await services.webdav.getConfig()).password).toBe('new-secret');
+  });
+
+  it('defaults and normalizes the configurable local backup directory', async () => {
+    expect(await services.backup.getLocalBackupDirectory()).toBe('AI-Memo');
+    expect(await services.backup.setLocalBackupDirectory('  My\\Backups//Memo  ')).toBe('My/Backups/Memo');
+    expect(await services.backup.getLocalBackupDirectory()).toBe('My/Backups/Memo');
+    await expect(services.backup.setLocalBackupDirectory('')).rejects.toThrow('不能为空');
+    await expect(services.backup.setLocalBackupDirectory('../outside')).rejects.toThrow('格式不正确');
   });
 });
 

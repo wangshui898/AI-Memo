@@ -77,6 +77,8 @@ export { DefaultAlarmSettingsService, DEFAULT_ALARM_SETTINGS, type AlarmSettings
 export {
   DefaultBackupService,
   CONFIG_SETTING_KEYS,
+  DEFAULT_LOCAL_BACKUP_DIRECTORY,
+  normalizeLocalBackupDirectory,
   type BackupDocument,
   type ConfigBackupDocument,
   type DataBackupDocument,

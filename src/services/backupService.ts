@@ -4,6 +4,7 @@ import { reminderBridge } from '@/native/reminderBridge';
 import { PREFERENCES_STORAGE_KEY } from '@/stores/preferences';
 import { createBackupFileName, type BackupScope } from '@/utils/backupNaming';
 import { DefaultReminderService } from './reminderService';
+import { DefaultSettingsService } from './settingsService';
 
 export interface EncryptedBackupEnvelope {
   format: 'aimemo-encrypted';
@@ -61,6 +62,7 @@ export interface ScopedBackupImport {
 const TABLE_ORDER = ['category', 'ai_models', 'memo', 'reminder', 'reminder_fires', 'category_suggestions', 'ai_agents', 'ai_prompts', 'ai_prompt_versions', 'ai_conversations', 'ai_messages', 'operation_logs', 'app_settings', 'quick_notes', 'usage_events', 'assistant_operations'];
 const DATA_TABLES = ['category', 'memo', 'reminder', 'reminder_fires', 'category_suggestions', 'ai_conversations', 'ai_messages', 'operation_logs', 'quick_notes', 'usage_events', 'assistant_operations'];
 export const CONFIG_SETTING_KEYS = [
+  'backup.local_directory',
   'alarm.settings.v1',
   'category.custom_icons.v1',
   'speech.input.settings.v1',
@@ -75,6 +77,18 @@ export const CONFIG_SETTING_KEYS = [
   'operation.undo_window_minutes',
   'memo.manual_order_enabled',
 ];
+export const DEFAULT_LOCAL_BACKUP_DIRECTORY = 'AI-Memo';
+
+export function normalizeLocalBackupDirectory(value: string): string {
+  const parts = value.replace(/\\/g, '/').split('/').map((part) => part.trim()).filter(Boolean);
+  if (!parts.length) throw new Error('本地备份目录不能为空。');
+  if (parts.length > 6 || parts.some((part) => part === '.' || part === '..' || /[:*?"<>|\u0000-\u001f]/.test(part))) {
+    throw new Error('本地备份目录格式不正确，请使用 Downloads 下的普通子目录名称。');
+  }
+  const normalized = parts.join('/');
+  if (normalized.length > 80) throw new Error('本地备份目录不能超过 80 个字符。');
+  return normalized;
+}
 
 interface StoredWebdavMetadata { password?: unknown; [key: string]: unknown }
 
@@ -94,7 +108,23 @@ function validIconStyle(value: unknown): IconStyle {
 }
 
 export class DefaultBackupService {
-  constructor(private readonly driver: SqliteDriver) {}
+  private readonly settings: DefaultSettingsService;
+
+  constructor(private readonly driver: SqliteDriver) {
+    this.settings = new DefaultSettingsService(driver);
+  }
+
+  async getLocalBackupDirectory(): Promise<string> {
+    const saved = await this.settings.get('backup.local_directory');
+    try { return normalizeLocalBackupDirectory(saved || DEFAULT_LOCAL_BACKUP_DIRECTORY); }
+    catch { return DEFAULT_LOCAL_BACKUP_DIRECTORY; }
+  }
+
+  async setLocalBackupDirectory(value: string): Promise<string> {
+    const normalized = normalizeLocalBackupDirectory(value);
+    await this.settings.set('backup.local_directory', normalized);
+    return normalized;
+  }
 
   /** 旧版全量导出：仍然保留以兼容历史测试/工具，界面使用配置/数据分区备份。 */
   async exportJson(): Promise<string> {

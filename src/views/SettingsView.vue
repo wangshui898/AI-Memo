@@ -9,22 +9,24 @@ import AppIconPanel from '@/components/AppIconPanel.vue';
 import AssistantConfig from '@/components/AssistantConfig.vue';
 import AvatarDisplay from '@/components/AvatarDisplay.vue';
 import AvatarSettings from '@/components/AvatarSettings.vue';
-import BackupPanel from '@/components/BackupPanel.vue';
+import BackupCenterPanel from '@/components/BackupCenterPanel.vue';
 import CategoryManager from '@/components/CategoryManager.vue';
 import ModelManager from '@/components/ModelManager.vue';
 import PermissionSettings from '@/components/PermissionSettings.vue';
 import StatisticsPanel from '@/components/StatisticsPanel.vue';
-import WebdavConfigPanel from '@/components/WebdavConfigPanel.vue';
 import { appIconUrl } from '@/constants/appIcons';
 import { iconBridge, type IconStyle } from '@/native/iconBridge';
 
-type Section = 'avatar' | 'categories' | 'style' | 'alarm' | 'icon' | 'webdav' | 'config-backup' | 'data-backup' | 'models' | 'assistant' | 'statistics' | 'permissions';
+type Section = 'avatar' | 'categories' | 'style' | 'alarm' | 'icon' | 'backup' | 'models' | 'assistant' | 'statistics' | 'permissions';
 const router = useRouter();
 const route = useRoute();
 const preferences = usePreferencesStore();
-const sectionIds: Section[] = ['avatar', 'categories', 'style', 'alarm', 'icon', 'webdav', 'config-backup', 'data-backup', 'models', 'assistant', 'statistics', 'permissions'];
-const requestedRaw = route.query.section === 'backup' ? 'data-backup' : route.query.section;
+const sectionIds: Section[] = ['avatar', 'categories', 'style', 'alarm', 'icon', 'backup', 'models', 'assistant', 'statistics', 'permissions'];
+const backupAliases = new Set(['backup', 'webdav', 'config-backup', 'data-backup']);
+const rawSection = typeof route.query.section === 'string' ? route.query.section : '';
+const requestedRaw = backupAliases.has(rawSection) ? 'backup' : route.query.section;
 const requestedSection = typeof requestedRaw === 'string' && sectionIds.includes(requestedRaw as Section) ? requestedRaw as Section : null;
+const initialBackupKind = rawSection === 'data-backup' ? 'data' as const : 'config' as const;
 const activeSection = ref<Section | null>(requestedSection);
 const currentIconStyle = ref<IconStyle>(iconBridge.getStyle());
 
@@ -40,9 +42,7 @@ const rows: Array<{ id: Section; icon: string; title: string }> = [
   { id: 'categories', icon: '🗂️', title: '分类管理' },
   { id: 'style', icon: '🎨', title: '外观与布局' },
   { id: 'alarm', icon: '⏰', title: '闹钟设置' },
-  { id: 'webdav', icon: '☁️', title: 'WebDAV 配置' },
-  { id: 'config-backup', icon: '🧩', title: '配置备份与恢复' },
-  { id: 'data-backup', icon: '💾', title: '数据备份与恢复' },
+  { id: 'backup', icon: '💾', title: '备份与恢复' },
   { id: 'models', icon: '🧠', title: '模型配置' },
   { id: 'assistant', icon: '🤖', title: '智能体设置' },
   { id: 'icon', icon: '✨', title: 'APP 图标设置' },
@@ -87,9 +87,7 @@ function goBack() {
         <AppIconPanel v-else-if="activeSection === 'icon'" @changed="currentIconStyle = $event" />
         <StatisticsPanel v-else-if="activeSection === 'statistics'" />
         <PermissionSettings v-else-if="activeSection === 'permissions'" />
-        <WebdavConfigPanel v-else-if="activeSection === 'webdav'" />
-        <BackupPanel v-else-if="activeSection === 'config-backup'" kind="config" />
-        <BackupPanel v-else-if="activeSection === 'data-backup'" kind="data" />
+        <BackupCenterPanel v-else-if="activeSection === 'backup'" :initial-kind="initialBackupKind" />
         <AppearancePanel v-else-if="activeSection === 'style'" :section="activeSection" />
       </div>
     </template>

@@ -4,6 +4,19 @@
 
 ## [未发布] - 2026-12-26
 
+### 统一备份与恢复中心、可配置本地备份目录
+
+- 设置列表将原“WebDAV 配置”“配置备份与恢复”“数据备份与恢复”三个入口合并为一个“备份与恢复”，APP 图标仍保持倒数第三项。旧路由参数 `webdav/config-backup/data-backup` 自动映射到统一入口并按需选择备份页签。
+- 新 `BackupCenterPanel` 按两步组织：第一步统一配置本地备份目录与 WebDAV，第二步通过“配置备份与恢复 / 数据备份与恢复”双页签进入对应本地/云端操作。WebDAV 保存后立即更新下方备份区域的可用状态；配置恢复后同时刷新本地目录、WebDAV 状态与外观偏好。
+- 新增 `backup.local_directory` 配置，默认 `AI-Memo`；支持 Downloads 下 1～6 级普通子目录，规范化反斜杠/重复斜杠，拒绝空值、`.`/`..`、盘符/非法文件名字符及超过80字符，并提供“恢复默认”。该配置属于配置备份白名单，配置恢复可还原。
+- `LocalBackupPlugin` 接收配置目录：Android10+ 写到 `Download/<配置目录>/`，旧系统写应用 Documents 下同名子目录；成功结果继续显示实际路径/文件名。浏览器回退路径改为“浏览器默认下载目录/<配置目录>/filename”。
+
+### 统一备份中心验证
+
+- `npm run typecheck` 通过；Vitest 5 共 20 个测试文件、114 个用例全部通过；Vite 8.4.6 生产构建通过；Capacitor 9.2.1 `cap sync android` 成功。
+- `tests/backupScopes.spec.ts` 增至7用例，追加默认目录 `AI-Memo`、反斜杠/重复斜杠规范化、非法空目录与 `../outside` 拒绝，并验证配置备份/恢复会保留并还原自定义本地目录。
+- 统一设置页布局、移动端目录输入/保存反馈、Android各版本实际目录与自定义子目录写入由用户真机确认；OkHttp/MediaStore Java 插件仍需 GitHub Actions 编译。
+
 ### 配置/数据分区备份、本地导出与 WebDAV 原生重构
 
 - 参考 NaviX 修正 WebDAV 根因：此前 WebView `fetch` 易受 CORS、Basic Auth 编码、目录未创建及私有 XML 命名空间影响，且 `webdav.config` 把密码明文写在普通 app_settings。新增 `WebDavPlugin`（OkHttp 4.12），支持 UTF-8 Basic Auth、PROPFIND Depth0/1、404 时 MKCOL、PUT/GET/DELETE/MOVE 与最后修改时间属性；`parseWebDavFileNames` 兼容 `D:/d:/lp1:` 任意前缀、绝对/相对 href、实体和 URL 编码。

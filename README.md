@@ -114,14 +114,15 @@ APP 根据模型返回的 `revert_previous` 布尔值判断是否恢复，不要
 
 ## 备份与恢复
 
-设置中分为两个独立入口：
+设置中统一为一个 **备份与恢复** 入口，上半部分先配置备份位置，下半部分再选择配置或数据备份：
 
 - **配置备份与恢复**：备份主题、主题色、毛玻璃参数、底部导航顺序、头像、分类显示设置、APP 图标、闹钟/语音/分类权重等设置。不包含备忘录、便签、模型 API Key 或 WebDAV 密码。
 - **数据备份与恢复**：备份备忘录、便签、分类、提醒、真实闹钟历史、AI 对话和操作记录等业务数据。不会覆盖当前外观、头像、模型或 WebDAV 配置。
 
 两个入口都支持：
 
-1. **本地导出**：Android 保存到 `/storage/emulated/0/Download/AI-Memo/`，完成后显示实际路径和文件名；文件名格式为 `ai-memo-config-YYYYMMDD-HHmmss.json` 或 `ai-memo-data-YYYYMMDD-HHmmss.json`。填写至少 6 位密码会导出加密文件并追加 `-encrypted`。
+- **本地备份目录**：默认 `AI-Memo`，可在统一配置区改为 Downloads 下其他单级或多级子目录（例如 `MyBackups/AI-Memo`），也可一键恢复默认。实际目录会实时显示在设置页。
+1. **本地导出**：Android 保存到配置的 Downloads 子目录，默认 `/storage/emulated/0/Download/AI-Memo/`，完成后显示实际路径和文件名；文件名格式为 `ai-memo-config-YYYYMMDD-HHmmss.json` 或 `ai-memo-data-YYYYMMDD-HHmmss.json`。填写至少 6 位密码会导出加密文件并追加 `-encrypted`。
 2. **本地导入**：选择 JSON 备份，自动识别配置/数据及是否加密；在错误入口导入会被拦截。
 3. **WebDAV 备份**：使用 Android 原生网络客户端，不受 WebView 跨域限制；连接时自动创建远程目录，上传完成后显示文件名与远程位置。
 4. **WebDAV 恢复**：先从云端拉取同类型的可用备份列表，手动选择某个文件后确认恢复；加密文件需要先填写备份密码。
