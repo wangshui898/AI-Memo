@@ -4,9 +4,20 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: '构建成功后发布为 GitHub 正式 Release（APP 检查更新可见）'
+        required: false
+        default: true
+        type: boolean
+      release_notes:
+        description: '本次更新说明（留空则使用默认说明）'
+        required: false
+        default: ''
+        type: string
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   release:
@@ -88,6 +99,28 @@ jobs:
         run: |
           chmod +x ./gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: 生成版本化 APK 与更新清单
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release }}
+        env:
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+        run: node scripts/releaseMetadata.mjs
+
+      - name: 发布 GitHub Release
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+        run: |
+          NOTES="$RELEASE_NOTES"
+          if [ -z "$NOTES" ]; then NOTES="$APP_RELEASE_NOTES"; fi
+          gh release create "$APP_RELEASE_TAG" \
+            "release/$APP_RELEASE_APK#Android 安装包" \
+            "release/update.json#APP 更新清单" \
+            --target "$GITHUB_SHA" \
+            --title "AI-Memo v$APP_VERSION_NAME" \
+            --notes "$NOTES" \
+            --latest
 
       - name: 上传 Release APK
         uses: actions/upload-artifact@v7.0.2

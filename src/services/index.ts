@@ -24,6 +24,7 @@ import { SpeechInputService } from './speechInputService';
 import { DefaultStatisticsService } from './statisticsService';
 import { DefaultWebdavService } from './webdavService';
 import { AssistantOperationService } from './assistantOperationService';
+import { DefaultUpdateService } from './updateService';
 import type { CategoryService, MemoService } from './contracts';
 
 export interface ServiceRegistry {
@@ -48,6 +49,7 @@ export interface ServiceRegistry {
   speechInput: SpeechInputService;
   assistantOperations: AssistantOperationService;
   initialization: DefaultInitializationService;
+  updates: DefaultUpdateService;
 }
 
 export interface CreateServicesOptions extends BackupAutomationOptions {
@@ -90,6 +92,7 @@ export function createServices(driver: SqliteDriver, options: CreateServicesOpti
     assistantOperations: new AssistantOperationService(serviceDriver, memo, quickNotes, reminder, classification, alarmSettings),
     // 初始化是显式的破坏性操作，不触发自动备份的改动去抖。
     initialization: new DefaultInitializationService(driver),
+    updates: new DefaultUpdateService(serviceDriver),
   };
   changeDriver?.onScopeChanged((scope) => backupAutomation.notifyChange(scope));
   return registry;
@@ -110,6 +113,19 @@ export {
   type ScopedBackupImport,
 } from './backupService';
 export { DefaultInitializationService } from './initializationService';
+export {
+  DefaultUpdateService,
+  UPDATE_ACCELERATOR_SETTING_KEY,
+  UPDATE_OFFICIAL_MANIFEST_URL,
+  UPDATE_REPOSITORY,
+  acceleratedUpdateUrl,
+  normalizeUpdateAccelerator,
+  parseUpdateManifest,
+  updateAssetUrl,
+  type UpdateCheckResult,
+  type UpdateDownloadResult,
+  type UpdateManifest,
+} from './updateService';
 export {
   DefaultBackupAutomationService,
   BackupChangeDriver,

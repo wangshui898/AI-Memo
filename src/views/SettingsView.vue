@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { usePreferencesStore } from '@/stores/preferences';
 import { setBackHandler } from '@/utils/backHandler';
 import AppearancePanel from '@/components/AppearancePanel.vue';
+import AboutPanel from '@/components/AboutPanel.vue';
 import AlarmSettingsPanel from '@/components/AlarmSettingsPanel.vue';
 import AppIconPanel from '@/components/AppIconPanel.vue';
 import AssistantConfig from '@/components/AssistantConfig.vue';
@@ -17,11 +18,11 @@ import StatisticsPanel from '@/components/StatisticsPanel.vue';
 import { appIconUrl } from '@/constants/appIcons';
 import { iconBridge, type IconStyle } from '@/native/iconBridge';
 
-type Section = 'avatar' | 'categories' | 'style' | 'alarm' | 'icon' | 'backup' | 'models' | 'assistant' | 'statistics' | 'permissions';
+type Section = 'avatar' | 'categories' | 'style' | 'alarm' | 'icon' | 'backup' | 'models' | 'assistant' | 'about' | 'statistics' | 'permissions';
 const router = useRouter();
 const route = useRoute();
 const preferences = usePreferencesStore();
-const sectionIds: Section[] = ['avatar', 'categories', 'style', 'alarm', 'icon', 'backup', 'models', 'assistant', 'statistics', 'permissions'];
+const sectionIds: Section[] = ['avatar', 'categories', 'style', 'alarm', 'icon', 'backup', 'models', 'assistant', 'about', 'statistics', 'permissions'];
 const backupAliases = new Set(['backup', 'webdav', 'config-backup', 'data-backup']);
 const rawSection = typeof route.query.section === 'string' ? route.query.section : '';
 const requestedRaw = backupAliases.has(rawSection) ? 'backup' : route.query.section;
@@ -45,6 +46,7 @@ const rows: Array<{ id: Section; icon: string; title: string }> = [
   { id: 'backup', icon: '💾', title: '备份与恢复' },
   { id: 'models', icon: '🧠', title: '模型配置' },
   { id: 'assistant', icon: '🤖', title: '智能体设置' },
+  { id: 'about', icon: 'ℹ️', title: '关于 AI-Memo' },
   { id: 'icon', icon: '✨', title: 'APP 图标设置' },
   { id: 'statistics', icon: '📊', title: '统计功能' },
   { id: 'permissions', icon: '🛡️', title: '权限检查' },
@@ -84,6 +86,7 @@ function goBack() {
         <AlarmSettingsPanel v-else-if="activeSection === 'alarm'" />
         <ModelManager v-else-if="activeSection === 'models'" />
         <AssistantConfig v-else-if="activeSection === 'assistant'" />
+        <AboutPanel v-else-if="activeSection === 'about'" />
         <AppIconPanel v-else-if="activeSection === 'icon'" @changed="currentIconStyle = $event" />
         <StatisticsPanel v-else-if="activeSection === 'statistics'" />
         <PermissionSettings v-else-if="activeSection === 'permissions'" />

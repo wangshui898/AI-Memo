@@ -1,0 +1,126 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { DatabaseManager } from '@/database';
+import type {
+  AppUpdaterTransport,
+  DownloadedUpdate,
+  InstalledAppInfo,
+  UpdateDownloadProgress,
+  UpdateInstallResult,
+} from '@/native/appUpdaterBridge';
+import {
+  DefaultUpdateService,
+  UPDATE_OFFICIAL_MANIFEST_URL,
+  acceleratedUpdateUrl,
+  normalizeUpdateAccelerator,
+  parseUpdateManifest,
+  updateAssetUrl,
+  type UpdateManifest,
+} from '@/services/updateService';
+import { createTestDatabase, type SqlJsDriver } from './helpers/sqlJsTestDb';
+
+const GOOD_MANIFEST: UpdateManifest = {
+  versionCode: 142001,
+  versionName: '1.0.142',
+  apkFile: 'AI-Memo_v1.0.142.apk',
+  sha256: 'a'.repeat(64),
+  size: 12345,
+  publishedAt: 1_790_000_000_000,
+  notes: '更新说明',
+};
+
+class FakeUpdateTransport implements AppUpdaterTransport {
+  readonly isNative = true;
+  fetchCalls: string[] = [];
+  downloadCalls: Array<{ url: string; fileName: string; expectedSha256: string; expectedSize: number }> = [];
+  fetchFailures = new Set<string>();
+  downloadFailures = new Set<string>();
+  installed: InstalledAppInfo = { versionName: '1.0.100', versionCode: 100001 };
+  installResult: UpdateInstallResult = { launched: true, requiresPermission: false };
+  progressListener: ((progress: UpdateDownloadProgress) => void) | null = null;
+  progressRemoved = false;
+
+  async getInstalledInfo(): Promise<InstalledAppInfo> { return this.installed; }
+  async fetchText(url: string) {
+    this.fetchCalls.push(url);
+    if (this.fetchFailures.has(url)) throw new Error('network down');
+    return { body: JSON.stringify(GOOD_MANIFEST), finalUrl: url };
+  }
+  async download(input: { url: string; fileName: string; expectedSha256: string; expectedSize: number }): Promise<DownloadedUpdate> {
+    this.downloadCalls.push(input);
+    if (this.downloadFailures.has(input.url)) throw new Error('mirror failed');
+    this.progressListener?.({ downloaded: input.expectedSize, total: input.expectedSize, percent: 100 });
+    return { path: `/cache/updates/${input.fileName}`, fileName: input.fileName, size: input.expectedSize, sha256: input.expectedSha256 };
+  }
+  async install(path: string) { return { ...this.installResult, path } as UpdateInstallResult; }
+  async cancelDownload(): Promise<void> {}
+  async onDownloadProgress(listener: (progress: UpdateDownloadProgress) => void) {
+    this.progressListener = listener;
+    return { remove: async () => { this.progressRemoved = true; this.progressListener = null; } };
+  }
+}
+
+describe('app update manifest and transport', () => {
+  let manager: DatabaseManager;
+  let driver: SqlJsDriver;
+  let transport: FakeUpdateTransport;
+  let service: DefaultUpdateService;
+
+  beforeEach(async () => {
+    const setup = await createTestDatabase();
+    manager = setup.manager;
+    driver = setup.driver;
+    transport = new FakeUpdateTransport();
+    service = new DefaultUpdateService(driver, transport);
+  });
+
+  afterEach(async () => {
+    await manager.close();
+  });
+
+  it('validates manifests, versioned asset URLs and accelerator prefixes', () => {
+    expect(parseUpdateManifest(JSON.stringify(GOOD_MANIFEST))).toEqual(GOOD_MANIFEST);
+    expect(updateAssetUrl(GOOD_MANIFEST)).toBe('https://github.com/wangshui898/AI-Memo/releases/download/v1.0.142/AI-Memo_v1.0.142.apk');
+    expect(normalizeUpdateAccelerator(' https://mirror.example/ ')).toBe('https://mirror.example/');
+    expect(acceleratedUpdateUrl('https://mirror.example', UPDATE_OFFICIAL_MANIFEST_URL)).toBe(`https://mirror.example/${UPDATE_OFFICIAL_MANIFEST_URL}`);
+    expect(() => normalizeUpdateAccelerator('https://user:pass@mirror.example/')).toThrow('用户名或密码');
+    expect(() => normalizeUpdateAccelerator('http://mirror.example/')).toThrow('https://');
+    expect(() => parseUpdateManifest(JSON.stringify({ ...GOOD_MANIFEST, apkFile: 'app-release.apk' }))).toThrow('APK 文件名');
+    expect(() => parseUpdateManifest(JSON.stringify({ ...GOOD_MANIFEST, sha256: 'bad' }))).toThrow('SHA-256');
+  });
+
+  it('checks the accelerator first and falls back to the official manifest', async () => {
+    const prefix = await service.saveAccelerator('https://mirror.example');
+    expect(prefix).toBe('https://mirror.example/');
+    transport.fetchFailures.add(`https://mirror.example/${UPDATE_OFFICIAL_MANIFEST_URL}`);
+
+    const result = await service.checkForUpdate({ versionName: '1.0.100', versionCode: 100001 });
+
+    expect(result.available).toBe(true);
+    expect(result.source).toBe('official');
+    expect(result.manifest.versionCode).toBeGreaterThan(result.current.versionCode);
+    expect(transport.fetchCalls).toEqual([
+      `https://mirror.example/${UPDATE_OFFICIAL_MANIFEST_URL}`,
+      UPDATE_OFFICIAL_MANIFEST_URL,
+    ]);
+    expect(await service.getAccelerator()).toBe('https://mirror.example/');
+  });
+
+  it('downloads through the accelerator, falls back on failure and reports progress', async () => {
+    const accelerated = `https://mirror.example/${updateAssetUrl(GOOD_MANIFEST)}`;
+    transport.downloadFailures.add(accelerated);
+    const events: UpdateDownloadProgress[] = [];
+
+    const downloaded = await service.downloadUpdate(GOOD_MANIFEST, 'https://mirror.example/', (progress) => events.push(progress));
+
+    expect(downloaded).toMatchObject({ fileName: GOOD_MANIFEST.apkFile, size: GOOD_MANIFEST.size, sha256: GOOD_MANIFEST.sha256, source: 'official' });
+    expect(transport.downloadCalls.map((call) => call.url)).toEqual([accelerated, updateAssetUrl(GOOD_MANIFEST)]);
+    expect(transport.downloadCalls[0]).toMatchObject({ expectedSize: GOOD_MANIFEST.size, expectedSha256: GOOD_MANIFEST.sha256 });
+    expect(events).toEqual([{ downloaded: GOOD_MANIFEST.size, total: GOOD_MANIFEST.size, percent: 100 }]);
+    expect(transport.progressRemoved).toBe(true);
+  });
+
+  it('reports no update when the installed versionCode is equal or newer', async () => {
+    const result = await service.checkForUpdate({ versionName: GOOD_MANIFEST.versionName, versionCode: GOOD_MANIFEST.versionCode });
+    expect(result.available).toBe(false);
+  });
+});

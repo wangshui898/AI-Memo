@@ -77,6 +77,7 @@ export const CONFIG_SETTING_KEYS = [
   'classification.countdown_seconds',
   'operation.undo_window_minutes',
   'memo.manual_order_enabled',
+  'update.accelerator_prefix',
 ];
 export const DEFAULT_LOCAL_BACKUP_DIRECTORY = 'AI-Memo';
 

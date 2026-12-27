@@ -33,12 +33,25 @@ AI 备忘录是一款面向 Android 的本地优先应用。你可以像聊天�
 | 🎙️ 语音输入 | 可选配置云端语音识别模型，录音只在内存中临时处理，转写文字可直接进入对话和历史 |
 | 🎨 个性化 | 毛玻璃界面、浅色/深色主题、多套 APP 图标、分类 Emoji 收藏、自定义头像与导航顺序 |
 | 💾 本地与备份 | 配置与业务数据分开备份；支持手动、每小时/每日/每周定时、自动触发三种模式；自动备份位置可多选本地与已连通 WebDAV，下方仅显示已勾选位置的操作，另支持手动加密导出、本地导入、WebDAV 列表选择恢复，以及带 5 秒倒计时确认的配置初始化和数据初始化 |
+| 🔄 应用更新 | Actions 可发布版本化 APK 与更新清单到 GitHub Release；设置中的“关于 AI-Memo”支持检查更新、可选加速源与官方回退、进度显示、SHA-256 校验并调起 Android 系统安装器 |
 
 ## 下载安装
 
 - 在项目的 **Releases** 页面下载最新签名 APK。
 - 如果还没有 Release，可在 GitHub Actions 的 `android-build` 工作流产物中下载 APK。
 - Android 版本要求：8.0 及以上。
+
+## 更新应用
+
+进入 **设置 → 关于 AI-Memo** 可以查看当前版本名称和构建号，并点击 **检查更新**。应用会读取仓库最新正式 Release 中的 `update.json`，比较整数 `versionCode`：
+
+- 已是最新版本时显示提示，不下载文件。
+- 有新版本时显示版本号、APK 大小和更新说明，点击 **下载并安装更新** 后开始下载并显示百分比。
+- 下载完成后验证文件大小和 SHA-256，再交给 Android 系统安装器。
+- 首次安装可能需要在系统页面允许 AI-Memo 安装未知应用，返回后点击 **继续安装**。
+- 系统安装器仍会要求用户确认更新；普通应用不能绕过这一步。使用相同签名覆盖安装后，本地数据库、设置和备份配置都会保留。
+
+“更新源与加速”中可配置 HTTPS 加速前缀。应用会优先尝试“前缀 + GitHub Release 官方地址”，失败或清单无效时自动回退官方源；清空后恢复官方源。官方清单地址为 `https://github.com/wangshui898/AI-Memo/releases/latest/download/update.json`。
 
 ## 首次配置
 
@@ -180,6 +193,7 @@ APP 根据模型返回的 `revert_previous` 布尔值判断是否恢复，不要
 - 分类、Emoji 图标及个人收藏
 - 模型、语音识别与备忘录智能体
 - APP 图标（默认思维清单，另有蓝色备忘、霓虹日程）
+- 关于 AI-Memo、检查更新与更新加速源
 - 闹钟、通知与权限
 - 配置备份、数据备份、本地导入导出与 WebDAV
 
@@ -198,6 +212,11 @@ npm run cap:sync
 ```
 
 仓库默认通过 GitHub Actions 构建签名 Release APK。
+
+普通推送到 `main` 只运行检查并上传 Actions Artifact。需要发布 APP 可检查到的正式版本时，在 Actions 手动运行 **Android Release 构建**：`publish_release` 默认开启，可填写本次 `release_notes`。成功后会创建 `v<versionName>` Release，并上传：
+
+- `AI-Memo_v<versionName>.apk`：从默认 `app-release.apk` 重命名并计算 SHA-256。
+- `update.json`：包含 `versionCode`、`versionName`、APK 文件名、大小、SHA-256、发布时间和更新说明，供 APP 检查更新。
 
 App 基础版本为 `1.0.0`。每次 GitHub Actions 构建会自动计算新版本：显示版本采用 `1.0.<运行序号>`，Android 内部 `versionCode` 随运行序号递增；同一次构建重跑时内部版本继续增加，并在 `versionName` 追加 `.重跑次数`。构建日志、任务摘要和 APK Artifact 名称都会显示本次版本，不需要手动改版本号。
 

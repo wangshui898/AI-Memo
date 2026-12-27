@@ -4,6 +4,14 @@
 
 ## [未发布] - 2026-12-26
 
+### Actions 发布正式 Release 与 APP 内检查、下载、校验、安装更新
+
+- `.github/workflows/android-build.yml` 权限提升为 `contents: write` 并增加手动 `workflow_dispatch` 输入：普通 push 仍只构建 Artifact；手动运行默认 `publish_release=true`，可用 `release_notes` 填写更新说明。新增 `scripts/releaseMetadata.mjs` 把 `app-release.apk` 复制重命名为 `AI-Memo_v<versionName>.apk`，计算大小与 SHA-256，生成 `update.json`；发布步骤用 `gh release create` 创建 `v<versionName>` 正式 Release（`--latest`）并上传两个资产。
+- 新增 `DefaultUpdateService` 与 `appUpdaterBridge`：从 `releases/latest/download/update.json` 读取最新正式清单，校验版本号/文件名/SHA-256/大小/时间，以整数 `versionCode` 判断是否更新。配置项 `update.accelerator_prefix` 只接受 HTTPS 前缀并纳入配置备份白名单；检查与下载均先尝试加速源，失败、返回非 JSON 或校验不符时自动回退 GitHub 官方地址。下载目录由版本与正式资产 URL 固定生成，不信任清单中的任意下载地址。
+- 新增原生 `AppUpdaterPlugin`（OkHttp）：`fetchText` 限制清单最大 1MB；`download` 流式写入 `cacheDir/updates/AI-Memo_v...apk.part`，上报 `downloadProgress`，校验 Content-Length/实际大小/预期 SHA-256 后改名，支持 `cancelDownload`；`install` 校验缓存路径、APK 包名与更高 `versionCode`，无权限时打开 `ACTION_MANAGE_UNKNOWN_APP_SOURCES`，授权后通过 FileProvider 调起系统安装器。Manifest 增加 `REQUEST_INSTALL_PACKAGES`，MainActivity 注册插件；最终签名与覆盖安装仍由 Android 系统安装器校验。
+- 设置列表在 APP 图标前新增“关于 AI-Memo”（APP 图标仍倒数第三）：`AboutPanel` 显示当前图标、`versionName/versionCode`，提供检查更新、发现新版本、更新说明、文件大小、进度条、取消下载、未知来源授权提示和继续安装；加速源支持保存、清空恢复官方。浏览器预览只显示版本并禁用 Android 更新操作。
+- 新增 `tests/updateService.spec.ts` 4 用例与 `tests/releaseMetadata.spec.ts` 2 用例，覆盖版本化文件名/清单/校验和生成、非法清单拒绝、加速源失败回退、下载进度与回退、相同 versionCode 不更新、HTTPS 前缀与凭据拒绝。`npm run typecheck`、Vitest 5 共 26 个测试文件、143 个用例、Vite 生产构建与 Capacitor 同步通过；Java 插件与 Actions Release 需由 GitHub Runner 编译，真实 Release 检查、加速下载、未知来源授权、系统安装覆盖、数据保留由用户真机验收。
+
 ### 便签记录、闹钟记录与 AI 历史统一消费首次外部点击
 
 - 根因：三类侧边记录面板的透明遮罩都在 `pointerdown` 阶段立即设置 `open=false` 并删除节点。手指随后产生 `click` 时遮罩已不存在，点击便穿透到原位置的便签卡片、删除按钮、闹钟/底部控件或 AI 消息，导致面板收回的同时打开详情或弹出删除确认。
