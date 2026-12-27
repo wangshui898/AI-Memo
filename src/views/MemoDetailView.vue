@@ -4,8 +4,10 @@ import { useRoute, useRouter } from 'vue-router';
 import { getServiceRegistry } from '@/services/runtime';
 import { useMemoStore } from '@/stores/memo';
 import { useUiStore } from '@/stores/ui';
+import GlassDateTimePicker from '@/components/GlassDateTimePicker.vue';
 import type { Category, Memo } from '@/types/models';
-import { formatDateTime, priorityLabel } from '@/utils/format';
+import { formatDateTime, fromDateTimeLocal, priorityLabel, resolveTimezone, toDateTimeLocal } from '@/utils/format';
+import { reminderTriggerAt } from '@/utils/reminderTime';
 
 const route = useRoute();
 const router = useRouter();
@@ -17,6 +19,7 @@ const busy = ref(false);
 const error = ref('');
 const categoryMenuOpen = ref(false);
 const reminderWarning = computed(() => typeof route.query.reminderWarning === 'string' ? route.query.reminderWarning : '');
+const schedulePickerValue = computed(() => memo.value?.scheduledAt ? toDateTimeLocal(memo.value.scheduledAt) : '');
 
 const memoId = computed(() => (typeof route.params.id === 'string' ? route.params.id : ''));
 const category = computed(() => memoStore.categories.find((item) => item.id === memo.value?.categoryId) ?? null);
@@ -75,6 +78,43 @@ async function chooseCategory(categoryId: string | null) {
   } finally {
     busy.value = false;
   }
+}
+
+async function changeSchedule(value: string) {
+  if (!memo.value || busy.value) return;
+  const nextScheduledAt = fromDateTimeLocal(value);
+  if (nextScheduledAt === memo.value.scheduledAt) return;
+  busy.value = true;
+  error.value = '';
+  const previousReminder = await getServiceRegistry().reminder.findByMemoId(memo.value.id).catch(() => null);
+  let updated: Memo | null = null;
+  try {
+    updated = await memoStore.updateMemo(memo.value.id, {
+      scheduledAt: nextScheduledAt,
+      timezone: nextScheduledAt ? resolveTimezone() : null,
+    });
+    if (!updated) throw new Error('备忘录不存在或已被删除。');
+    memo.value = updated;
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : '修改计划时间失败。';
+    busy.value = false;
+    return;
+  }
+  if (previousReminder?.status === 'scheduled') {
+    try {
+      const triggerAt = nextScheduledAt === null ? 0 : reminderTriggerAt(nextScheduledAt, updated.remindBeforeMinutes, updated.remindAfterMinutes);
+      if (nextScheduledAt !== null && triggerAt > Date.now()) {
+        await getServiceRegistry().reminder.schedule(updated.id, triggerAt, previousReminder.repeatRule);
+      } else {
+        await getServiceRegistry().reminder.cancelByMemoId(updated.id);
+        if (nextScheduledAt !== null) error.value = '计划时间已更新，但按当前提前提醒计算触发时间已过，原闹钟已关闭。';
+      }
+    } catch (cause) {
+      error.value = `计划时间已更新，但提醒重排失败：${cause instanceof Error ? cause.message : '未知错误'}`;
+    }
+    await memoStore.refreshAll();
+  }
+  busy.value = false;
 }
 
 async function removeMemo() {
@@ -154,7 +194,9 @@ onMounted(loadMemo);
           </div>
           <div class="detail-item">
             <dt>计划执行时间</dt>
-            <dd>{{ formatDateTime(memo.scheduledAt) }}</dd>
+            <dd class="schedule-control">
+              <GlassDateTimePicker :model-value="schedulePickerValue" title="修改计划执行时间" placeholder="未设置" allow-clear compact :disabled="busy" @update:model-value="changeSchedule" />
+            </dd>
           </div>
           <div class="detail-item">
             <dt>优先级</dt>

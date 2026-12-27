@@ -5,6 +5,8 @@ import { getServiceRegistry } from '@/services/runtime';
 import { useMemoStore } from '@/stores/memo';
 import { useAssistantStore } from '@/stores/assistant';
 import NaturalLanguageMemoPrompt from '@/components/NaturalLanguageMemoPrompt.vue';
+import GlassDateTimePicker from '@/components/GlassDateTimePicker.vue';
+import GlassOptionPicker from '@/components/GlassOptionPicker.vue';
 import type { MemoPriority } from '@/types/models';
 import type { AlarmSettings, VoiceMemoDraft } from '@/services';
 import { fromDateTimeLocal, resolveTimezone, toDateTimeLocal } from '@/utils/format';
@@ -26,6 +28,8 @@ const naturalInputText = ref('');
 const aiDraft = ref<VoiceMemoDraft | null>(null);
 const defaultAlarmEnabled = ref(true);
 const saveActionsRef = ref<HTMLElement | null>(null);
+
+interface GlassPickerOption { value: string; label: string; icon?: string; description?: string }
 
 const form = reactive({
   title: '',
@@ -50,8 +54,32 @@ const categoryOptions = computed(() => {
   return options;
 });
 
+const categoryPickerOptions = computed<GlassPickerOption[]>(() => [
+  { value: '', label: '未分类', icon: '📁', description: '不归入任何分类' },
+  ...categoryOptions.value.map((category) => ({
+    value: category.id,
+    label: category.name,
+    icon: category.icon || '📁',
+    description: category.enabled ? category.description || '可用分类' : '该分类已停用',
+  })),
+]);
+
+const priorityPickerOptions: GlassPickerOption[] = [
+  { value: 'normal', label: '普通', icon: '⚪', description: '日常事项' },
+  { value: 'important', label: '重要', icon: '🟠', description: '需要优先关注' },
+  { value: 'urgent', label: '紧急', icon: '🔴', description: '尽快处理' },
+];
+
+const repeatPickerOptions: GlassPickerOption[] = [
+  { value: 'none', label: '不重复', icon: '1️⃣', description: '只提醒这一次' },
+  { value: 'FREQ=DAILY', label: '每天', icon: '🔁', description: '每天同一时间提醒' },
+  { value: 'FREQ=WEEKLY', label: '每周', icon: '🗓️', description: '每周同一天提醒' },
+  { value: 'FREQ=MONTHLY', label: '每月', icon: '📅', description: '每月同一日期提醒' },
+];
+
 watch(() => form.scheduledAt, (value) => {
-  if (!isEdit.value) form.reminderEnabled = Boolean(value) && defaultAlarmEnabled.value;
+  if (!value) form.reminderEnabled = false;
+  else if (!isEdit.value) form.reminderEnabled = defaultAlarmEnabled.value;
 });
 
 async function scrollToSaveActions() {
@@ -242,44 +270,24 @@ onMounted(async () => {
       </section>
 
       <section class="editor-card glass-surface option-card">
-        <label class="option-row">
+        <div class="option-row">
           <span class="option-label"><span class="option-icon">🏷️</span>分类</span>
-          <span class="select-shell">
-            <select v-model="form.categoryId">
-              <option value="">未分类</option>
-              <option v-for="category in categoryOptions" :key="category.id" :value="category.id">
-                {{ category.icon }} {{ category.name }}{{ category.enabled ? '' : '（已停用）' }}
-              </option>
-            </select>
-          </span>
-        </label>
-        <label class="option-row">
+          <GlassOptionPicker v-model="form.categoryId" :options="categoryPickerOptions" title="选择分类" placeholder="未分类" />
+        </div>
+        <div class="option-row">
           <span class="option-label"><span class="option-icon">⚑</span>优先级</span>
-          <span class="select-shell">
-            <select v-model="form.priority">
-              <option value="normal">普通</option>
-              <option value="important">重要</option>
-              <option value="urgent">紧急</option>
-            </select>
-          </span>
-        </label>
+          <GlassOptionPicker v-model="form.priority" :options="priorityPickerOptions" title="选择优先级" />
+        </div>
       </section>
 
       <section class="editor-card glass-surface schedule-card">
-        <label class="field">
+        <div class="field">
           <span class="field-label"><span class="option-icon">🕒</span>计划执行时间</span>
-          <input v-model="form.scheduledAt" type="datetime-local" />
-        </label>
+          <GlassDateTimePicker v-model="form.scheduledAt" title="选择计划执行时间" placeholder="点击选择日期和时间" allow-clear />
+        </div>
         <div class="reminder-row">
           <label class="check-line"><input v-model="form.reminderEnabled" type="checkbox" :disabled="!form.scheduledAt" /><span>开启原生提醒</span></label>
-          <span v-if="form.reminderEnabled" class="select-shell compact-select">
-            <select v-model="form.repeatRule" aria-label="重复规则">
-              <option value="none">不重复</option>
-              <option value="FREQ=DAILY">每天</option>
-              <option value="FREQ=WEEKLY">每周</option>
-              <option value="FREQ=MONTHLY">每月</option>
-            </select>
-          </span>
+          <GlassOptionPicker v-if="form.reminderEnabled" v-model="form.repeatRule" class="repeat-picker" :options="repeatPickerOptions" title="选择重复提醒" />
         </div>
       </section>
 
@@ -395,6 +403,7 @@ onMounted(async () => {
 .select-shell::after { position: absolute; top: 50%; right: 11px; width: 6px; height: 6px; border-right: 1.6px solid var(--color-muted); border-bottom: 1.6px solid var(--color-muted); content: ""; pointer-events: none; transform: translateY(-68%) rotate(45deg); }
 .select-shell select { width: 100%; border: 1px solid var(--glass-border); border-radius: 14px; outline: 0; appearance: none; -webkit-appearance: none; background: var(--field-bg); padding: 10px 30px 10px 11px; color: var(--color-ink); font-size: 13px; line-height: 1.45; text-align: left; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2); }
 .compact-select { width: min(44%, 150px); }
+.repeat-picker { flex: 0 1 158px; width: min(48%, 158px); }
 
 .schedule-card { gap: 10px; }
 .schedule-card .reminder-row {
