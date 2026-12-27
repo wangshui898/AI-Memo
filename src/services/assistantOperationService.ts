@@ -2,6 +2,7 @@ import type { SqliteDriver } from '@/database';
 import type { Memo, MemoPriority, Reminder, ReminderStatus } from '@/types/models';
 import { formatDateTime } from '@/utils/format';
 import type { AssistantTarget } from '@/ai/assistantProtocol';
+import type { AssistantActionCard } from '@/types/assistantCards';
 import type { DefaultClassificationService } from './classificationService';
 import type { DefaultMemoService } from './memoService';
 import type { DefaultQuickNoteService } from './quickNoteService';
@@ -40,6 +41,7 @@ export interface AssistantOperationResult {
   reversible?: boolean;
   reverted?: boolean;
   changedFields?: string[];
+  card?: AssistantActionCard;
 }
 
 export interface AssistantMemoSnapshot {
@@ -328,8 +330,8 @@ export class AssistantOperationService {
   }
 
   async createMemo(operationId: string, draft: AssistantMemoDraft): Promise<AssistantOperationResult> {
-    const existing = await this.driver.query<{ id: string; title: string; scheduled_at: number; remind_before_minutes: number; remind_after_minutes: number; deleted_at: number | null }>(
-      'SELECT id, title, scheduled_at, remind_before_minutes, remind_after_minutes, deleted_at FROM memo WHERE assistant_operation_id = ? LIMIT 1',
+    const existing = await this.driver.query<{ id: string; title: string; content: string; scheduled_at: number; remind_before_minutes: number; remind_after_minutes: number; deleted_at: number | null; created_at: number }>(
+      'SELECT id, title, content, scheduled_at, remind_before_minutes, remind_after_minutes, deleted_at, created_at FROM memo WHERE assistant_operation_id = ? LIMIT 1',
       [operationId],
     );
     if (existing[0]) {
@@ -337,14 +339,14 @@ export class AssistantOperationService {
       const reminder = await this.reminders.findByMemoId(existing[0].id);
       const scheduled = reminder?.status === 'scheduled';
       const disabledByDefault = !scheduled && (await this.alarmSettings?.get())?.defaultEnabled === false;
-      const result = this.memoCreatedResult(existing[0].title, existing[0].scheduled_at, Number(existing[0].remind_before_minutes ?? 0), Number(existing[0].remind_after_minutes ?? 0), existing[0].id, false, scheduled, scheduled || disabledByDefault ? null : '提醒尚未成功注册', disabledByDefault);
+      const result = this.memoCreatedResult(existing[0].title, existing[0].content ?? '', existing[0].scheduled_at, Number(existing[0].remind_before_minutes ?? 0), Number(existing[0].remind_after_minutes ?? 0), existing[0].id, false, scheduled, scheduled || disabledByDefault ? null : '提醒尚未成功注册', disabledByDefault, Number(existing[0].created_at), operationId);
       await this.markSucceeded(operationId, result);
       return result;
     }
     const beforeMinutes = draft.remindBeforeMinutes ?? 0;
     const afterMinutes = draft.remindAfterMinutes ?? 0;
-    const duplicate = await this.driver.query<{ id: string; title: string; scheduled_at: number; remind_before_minutes: number; remind_after_minutes: number }>(
-      "SELECT id, title, scheduled_at, remind_before_minutes, remind_after_minutes FROM memo WHERE deleted_at IS NULL AND status = 'active' AND title = ? AND scheduled_at = ? ORDER BY created_at ASC LIMIT 1",
+    const duplicate = await this.driver.query<{ id: string; title: string; content: string; scheduled_at: number; remind_before_minutes: number; remind_after_minutes: number; created_at: number }>(
+      "SELECT id, title, content, scheduled_at, remind_before_minutes, remind_after_minutes, created_at FROM memo WHERE deleted_at IS NULL AND status = 'active' AND title = ? AND scheduled_at = ? ORDER BY created_at ASC LIMIT 1",
       [draft.title, draft.scheduledAt],
     );
     if (duplicate[0]) {
@@ -352,7 +354,7 @@ export class AssistantOperationService {
         await this.memos.update(duplicate[0].id, { remindBeforeMinutes: beforeMinutes, remindAfterMinutes: afterMinutes });
       }
       const reminderState = await this.scheduleVerifiedReminder(duplicate[0].id, duplicate[0].scheduled_at, beforeMinutes, afterMinutes);
-      const result = this.memoCreatedResult(duplicate[0].title, duplicate[0].scheduled_at, beforeMinutes, afterMinutes, duplicate[0].id, true, reminderState.scheduled, reminderState.warning, reminderState.disabled);
+      const result = this.memoCreatedResult(duplicate[0].title, duplicate[0].content ?? '', duplicate[0].scheduled_at, beforeMinutes, afterMinutes, duplicate[0].id, true, reminderState.scheduled, reminderState.warning, reminderState.disabled, Number(duplicate[0].created_at), operationId);
       await this.markSucceeded(operationId, result);
       return result;
     }
@@ -380,7 +382,7 @@ export class AssistantOperationService {
       }
     }
     const reminderState = await this.scheduleVerifiedReminder(verified.id, draft.scheduledAt, beforeMinutes, afterMinutes);
-    const result = this.memoCreatedResult(verified.title, draft.scheduledAt, beforeMinutes, afterMinutes, verified.id, false, reminderState.scheduled, reminderState.warning, reminderState.disabled);
+    const result = this.memoCreatedResult(verified.title, verified.content, draft.scheduledAt, beforeMinutes, afterMinutes, verified.id, false, reminderState.scheduled, reminderState.warning, reminderState.disabled, verified.createdAt, operationId);
     await this.markSucceeded(operationId, result);
     return result;
   }
@@ -402,7 +404,7 @@ export class AssistantOperationService {
     }
   }
 
-  private memoCreatedResult(title: string, scheduledAt: number, remindBeforeMinutes: number, remindAfterMinutes: number, id: string, duplicate: boolean, reminderScheduled: boolean, reminderWarning: string | null, reminderDisabled = false): AssistantOperationResult {
+  private memoCreatedResult(title: string, content: string, scheduledAt: number, remindBeforeMinutes: number, remindAfterMinutes: number, id: string, duplicate: boolean, reminderScheduled: boolean, reminderWarning: string | null, reminderDisabled: boolean, createdAt: number, operationId: string): AssistantOperationResult {
     const prefix = duplicate ? '已有一条相同安排，没有重复添加：' : '已添加到备忘录：';
     const reminderText = reminderScheduled
       ? remindBeforeMinutes > 0
@@ -418,26 +420,45 @@ export class AssistantOperationService {
       duplicate,
       reminderScheduled,
       reminderWarning,
+      card: {
+        version: 1,
+        action: 'create',
+        occurredAt: createdAt,
+        duplicate,
+        operationId,
+        notice: reminderWarning,
+        items: [{
+          targetType: 'memo', title, content, scheduledAt,
+          reminderAt: reminderScheduled ? reminderTriggerAt(scheduledAt, remindBeforeMinutes, remindAfterMinutes) : null,
+          reminderStatus: reminderScheduled ? 'scheduled' : reminderDisabled ? 'disabled' : 'failed',
+        }],
+      },
     };
   }
 
   async createNote(operationId: string, draft: AssistantNoteDraft): Promise<AssistantOperationResult> {
-    const existing = await this.driver.query<{ id: string; title: string; deleted_at: number | null }>(
-      'SELECT id, title, deleted_at FROM quick_notes WHERE assistant_operation_id = ? LIMIT 1',
+    const existing = await this.driver.query<{ id: string; title: string; content: string; created_at: number; deleted_at: number | null }>(
+      'SELECT id, title, content, created_at, deleted_at FROM quick_notes WHERE assistant_operation_id = ? LIMIT 1',
       [operationId],
     );
     if (existing[0]) {
       if (existing[0].deleted_at !== null) throw new Error('该操作对应的便签已被删除，不能重复确认成功。');
-      const result: AssistantOperationResult = { summary: `已保存到便签：${existing[0].title}`, targetType: 'note', targetId: existing[0].id, duplicate: false };
+      const result: AssistantOperationResult = {
+        summary: `已保存到便签：${existing[0].title}`, targetType: 'note', targetId: existing[0].id, duplicate: false,
+        card: { version: 1, action: 'create', occurredAt: Number(existing[0].created_at), operationId, duplicate: false, items: [{ targetType: 'note', title: existing[0].title, content: existing[0].content ?? '' }] },
+      };
       await this.markSucceeded(operationId, result);
       return result;
     }
-    const duplicate = await this.driver.query<{ id: string; title: string }>(
-      'SELECT id, title FROM quick_notes WHERE deleted_at IS NULL AND title = ? AND content = ? ORDER BY created_at ASC LIMIT 1',
+    const duplicate = await this.driver.query<{ id: string; title: string; content: string; created_at: number }>(
+      'SELECT id, title, content, created_at FROM quick_notes WHERE deleted_at IS NULL AND title = ? AND content = ? ORDER BY created_at ASC LIMIT 1',
       [draft.title, draft.content],
     );
     if (duplicate[0]) {
-      const result: AssistantOperationResult = { summary: `已经有一条相同便签，没有重复添加：${duplicate[0].title}`, targetType: 'note', targetId: duplicate[0].id, duplicate: true };
+      const result: AssistantOperationResult = {
+        summary: `已经有一条相同便签，没有重复添加：${duplicate[0].title}`, targetType: 'note', targetId: duplicate[0].id, duplicate: true,
+        card: { version: 1, action: 'create', occurredAt: Number(duplicate[0].created_at), operationId, duplicate: true, items: [{ targetType: 'note', title: duplicate[0].title, content: duplicate[0].content ?? '' }] },
+      };
       await this.markSucceeded(operationId, result);
       return result;
     }
@@ -446,7 +467,10 @@ export class AssistantOperationService {
     if (!verified || verified.deletedAt !== null || verified.assistantOperationId !== operationId) {
       throw new Error('便签写入后的校验未通过，未确认保存成功。');
     }
-    const result: AssistantOperationResult = { summary: `已保存到便签：${verified.title}`, targetType: 'note', targetId: verified.id, duplicate: false };
+    const result: AssistantOperationResult = {
+      summary: `已保存到便签：${verified.title}`, targetType: 'note', targetId: verified.id, duplicate: false,
+      card: { version: 1, action: 'create', occurredAt: verified.createdAt, operationId, duplicate: false, items: [{ targetType: 'note', title: verified.title, content: verified.content }] },
+    };
     await this.markSucceeded(operationId, result);
     return result;
   }
@@ -521,6 +545,7 @@ export class AssistantOperationService {
       reversible: false,
       reverted: true,
       reminderWarning: warning,
+      card: operation.result?.card ? { ...operation.result.card, feedback: 'reverted', revertedAt: Date.now() } : undefined,
     };
     await this.driver.execute(
       'UPDATE assistant_operations SET payload = ?, result = ?, updated_at = ? WHERE id = ?',
@@ -668,7 +693,7 @@ export class AssistantOperationService {
   }
 
   async deleteCandidate(operationId: string, candidate: OperationCandidate): Promise<AssistantOperationResult> {
-    const result = await this.deleteCandidateCore(candidate);
+    const result = await this.deleteCandidateCore(operationId, candidate);
     await this.markSucceeded(operationId, result);
     return result;
   }
@@ -680,7 +705,7 @@ export class AssistantOperationService {
     const failures: string[] = [];
     for (const candidate of unique) {
       try {
-        completed.push(await this.deleteCandidateCore(candidate));
+        completed.push(await this.deleteCandidateCore(operationId, candidate));
       } catch (error) {
         failures.push(`${candidate.title}：${error instanceof Error ? error.message : '删除失败'}`);
       }
@@ -691,12 +716,20 @@ export class AssistantOperationService {
       summary: `已${full ? '全部' : '部分'}处理 ${completed.length} 条：${completed.map((item) => item.summary).join(' ')}${failures.length ? ` 未完成：${failures.join('；')}` : ''}`,
       targetType: null,
       targetId: null,
+      card: {
+        version: 1,
+        action: 'delete',
+        occurredAt: Date.now(),
+        operationId,
+        notice: failures.length ? `部分未完成：${failures.join('；')}` : null,
+        items: completed.flatMap((item) => item.card?.items ?? []),
+      },
     };
     await this.markSucceeded(operationId, result);
     return result;
   }
 
-  private async deleteCandidateCore(candidate: OperationCandidate): Promise<AssistantOperationResult> {
+  private async deleteCandidateCore(operationId: string, candidate: OperationCandidate): Promise<AssistantOperationResult> {
     if (candidate.type === 'memo') {
       const memo = await this.memos.findById(candidate.id);
       if (!memo) throw new Error('要删除的备忘录不存在。');
@@ -707,7 +740,10 @@ export class AssistantOperationService {
       }
       const verified = await this.memos.findById(candidate.id);
       if (!verified || verified.deletedAt === null) throw new Error('删除后的回读校验未通过。');
-      return { summary: `已取消备忘录「${verified.title}」并移入回收站。`, targetType: 'memo', targetId: verified.id };
+      return {
+        summary: `已取消备忘录「${verified.title}」并移入回收站。`, targetType: 'memo', targetId: verified.id,
+        card: { version: 1, action: 'delete', occurredAt: verified.deletedAt ?? Date.now(), operationId, items: [{ targetType: 'memo', title: verified.title, content: verified.content }] },
+      };
     }
     const note = await this.notes.findById(candidate.id);
     if (!note) throw new Error('要删除的便签不存在。');
@@ -717,7 +753,10 @@ export class AssistantOperationService {
     }
     const verified = await this.notes.findById(candidate.id);
     if (!verified || verified.deletedAt === null) throw new Error('删除便签后的回读校验未通过。');
-    return { summary: `已删除便签「${verified.title}」。`, targetType: 'note', targetId: verified.id };
+    return {
+      summary: `已删除便签「${verified.title}」。`, targetType: 'note', targetId: verified.id,
+      card: { version: 1, action: 'delete', occurredAt: verified.deletedAt ?? Date.now(), operationId, items: [{ targetType: 'note', title: verified.title, content: verified.content }] },
+    };
   }
 
   async resolveCandidates(target: AssistantTarget | null, now = Date.now(), options: { includeCompleted?: boolean } = {}): Promise<OperationCandidate[]> {

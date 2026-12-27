@@ -3,7 +3,8 @@ import { SINGLE_ASSISTANT_ID } from '@/ai';
 import { providerForModelRecord } from '@/constants/modelPresets';
 import { ChatService } from '@/services';
 import { getServiceRegistry } from '@/services/runtime';
-import type { AiAgent, AiModel } from '@/types/models';
+import type { AiAgent, AiMessage, AiModel } from '@/types/models';
+import { parseAssistantActionCard, serializeAssistantActionCard, type AssistantActionCard } from '@/types/assistantCards';
 
 export interface UiChatMessage {
   id: string;
@@ -11,6 +12,15 @@ export interface UiChatMessage {
   content: string;
   createdAt: number;
   streaming?: boolean;
+  storedId?: string;
+  card?: AssistantActionCard;
+}
+
+function uiMessage(message: AiMessage): UiChatMessage {
+  return {
+    id: message.id, role: message.role as 'user' | 'assistant', content: message.content,
+    createdAt: Number(message.createdAt), storedId: message.id, card: parseAssistantActionCard(message.metadata) ?? undefined,
+  };
 }
 
 interface ModelCatalogState {
@@ -95,7 +105,7 @@ export const useAssistantStore = defineStore('assistant', {
             this.conversationId = latest.id;
             this.agentId = latest.agentId;
             this.routedAgentName = latest.agentNameSnapshot;
-            this.messages = visible.map((message) => ({ id: message.id, role: message.role as 'user' | 'assistant', content: message.content, createdAt: Number(message.createdAt) }));
+            this.messages = visible.map(uiMessage);
           }
         }
       }
@@ -193,8 +203,11 @@ export const useAssistantStore = defineStore('assistant', {
         // 始终使用单一备忘录智能体。
         this.agentId = reply.agent.id;
         this.routedAgentName = reply.agent.name;
-        this.finishAssistant(assistantId, reply.finalText);
-        await this.persistAssistantMessage(reply.finalText);
+        this.finishAssistant(assistantId, reply.finalText, reply.card);
+        const storedId = await this.persistAssistantMessage(reply.finalText, reply.card);
+        const assistantMessage = this.messages.find((message) => message.id === assistantId);
+        if (storedId && assistantMessage) assistantMessage.storedId = storedId;
+        if (reply.revertedOperationId) await this.markActionCardReverted(reply.revertedOperationId);
         await this.loadPendingSuggestions().catch(() => undefined);
         if (reply.operationId && this.conversationId) {
           await getServiceRegistry().assistantOperations.attachConversation(reply.operationId, this.conversationId).catch(() => undefined);
@@ -227,7 +240,7 @@ export const useAssistantStore = defineStore('assistant', {
       this.conversationId = id;
       this.agentId = conversation.agentId;
       this.routedAgentName = conversation.agentNameSnapshot;
-      this.messages = visible.map((message) => ({ id: message.id, role: message.role as 'user' | 'assistant', content: message.content, createdAt: Number(message.createdAt) }));
+      this.messages = visible.map(uiMessage);
       this.error = null;
       this.historyLoaded = true;
       await this.loadPendingSuggestions();
@@ -240,11 +253,12 @@ export const useAssistantStore = defineStore('assistant', {
       this.routedAgentName = null;
       this.error = null;
     },
-    finishAssistant(id: string, content: string) {
+    finishAssistant(id: string, content: string, card?: AssistantActionCard) {
       const message = this.messages.find((item) => item.id === id);
       if (message) {
         message.content = message.content || content;
         message.streaming = false;
+        if (card) message.card = card;
       }
     },
     async persistUserMessage(content: string) {
@@ -274,12 +288,46 @@ export const useAssistantStore = defineStore('assistant', {
       }
       await services.conversations.append(this.conversationId, { role: 'user', content });
     },
-    async persistAssistantMessage(content: string) {
-      if (!this.conversationId || !content.trim()) return;
+    async persistAssistantMessage(content: string, card?: AssistantActionCard): Promise<string | null> {
+      if (!this.conversationId || !content.trim()) return null;
       try {
-        await getServiceRegistry().conversations.append(this.conversationId, { role: 'assistant', content });
+        const stored = await getServiceRegistry().conversations.append(this.conversationId, {
+          role: 'assistant', content, metadata: card ? serializeAssistantActionCard(card) : null,
+        });
+        return stored.id;
       } catch {
         this.error = '助手回复已显示，但写入会话历史失败。';
+        return null;
+      }
+    },
+    async confirmActionCard(messageId: string): Promise<boolean> {
+      const message = this.messages.find((item) => item.id === messageId && item.role === 'assistant');
+      if (!message?.card || message.card.action !== 'update' || message.card.feedback !== 'pending') return false;
+      const previous = message.card;
+      const next: AssistantActionCard = { ...previous, feedback: 'confirmed', confirmedAt: Date.now() };
+      message.card = next;
+      if (!message.storedId) return true;
+      try {
+        const updated = await getServiceRegistry().conversations.updateMessageMetadata(message.storedId, serializeAssistantActionCard(next));
+        if (!updated) throw new Error('消息不存在');
+        return true;
+      } catch {
+        message.card = previous;
+        this.error = '确认状态保存失败，请稍后重试。';
+        return false;
+      }
+    },
+    async markActionCardReverted(operationId: string): Promise<void> {
+      const message = this.messages.find((item) => item.role === 'assistant' && item.card?.action === 'update' && item.card.operationId === operationId);
+      if (!message?.card) return;
+      const next: AssistantActionCard = { ...message.card, feedback: 'reverted', revertedAt: Date.now() };
+      message.card = next;
+      if (!message.storedId) return;
+      try {
+        const updated = await getServiceRegistry().conversations.updateMessageMetadata(message.storedId, serializeAssistantActionCard(next));
+        if (!updated) throw new Error('消息不存在');
+      } catch {
+        this.error = '修改已撤回，但卡片状态保存失败。';
       }
     },
   },

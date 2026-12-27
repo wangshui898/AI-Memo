@@ -4,7 +4,7 @@
 > 产品需求以 V4.3 为权威；阶段编号沿用 Q-001 已确认的原始进度表口径。
 > 状态说明：`[ ]` 未完成、`[/]` 进行中、`[x]` 已完成、`[!]` 阻塞。实现项标记为 `[x]` 表示代码与文档已落地，不等同于真机、真实账号或云端构建已经验收。
 
-整体进度：P0/P1 功能与 P2 非真机项已完成实现；2026-12-26 完成 NaviX 风格优化、框架/Android/Actions 升级、单助手受控闭环、APP 内置标准时间输出与中文口语归一化协议、提前/延后/相对当前时间提醒、显式提前提醒原话兜底、备注移除、自然语言修改与意图还原、系统闹钟与原生铃声、毛玻璃表单、便签分类与已完成/已删除记录恢复、便签详情、动态拖动/四点即时拖动/2秒复制按钮、分类联动统计、原生闹钟、配置/数据分区备份、本地下载目录导出和原生 WebDAV 列表选择恢复等能力。最新本地类型检查、21 个测试文件 123 个用例、Web 构建和 Capacitor 同步通过，等待本次提交推送后的 GitHub Actions Android 结果与用户真实模型/真机验收。
+整体进度：P0/P1 功能与 P2 非真机项已完成实现；2026-12-26 完成 NaviX 风格优化、框架/Android/Actions 升级、单助手受控闭环、APP 内置标准时间输出与中文口语归一化协议、提前/延后/相对当前时间提醒、显式提前提醒原话兜底、备注移除、自然语言修改与意图还原、系统闹钟与原生铃声、毛玻璃表单、便签分类与已完成/已删除记录恢复、便签详情、动态拖动/四点即时拖动/2秒复制按钮、分类联动统计、原生闹钟、配置/数据分区备份、本地下载目录导出和原生 WebDAV 列表选择恢复等能力。最新本地类型检查、22 个测试文件 127 个用例、Web 构建和 Capacitor 同步通过，等待本次提交推送后的 GitHub Actions Android 结果与用户真实模型/真机验收。
 
 ## 阶段一：工程骨架、数据库地基与 CI/CD
 
@@ -47,7 +47,7 @@
 - [x] 提醒提前/延后/相对时间：协议新增 `remind_before_minutes`、`remind_after_minutes`、`remind_in_minutes`（0～10080整数或null，互斥）。迁移v12给memo增加提前/延后两列默认0；`reminderTriggerAt`统一计算触发时间，贯通AI创建修改、卡片喇叭、手动编辑、恢复/重启、失败reconcile及撤回快照。截图场景10:30事项提前20→10:10原生提醒、正文不再含提醒说明；10:00事项延后50→10:50提醒；无明确钟点的“50分钟后提醒我”→now+50同时作为计划与提醒
 - [x] 显式提前提醒原话兜底与备注收口：真机模型会把“提前20分钟提醒我”漏进旧 `remarks` 且不填 before；协议 JSON、`AssistantPlan`、`clear_fields`、`MemoVoiceDraft`、手动表单、详情展示全部移除备注通道，旧模型字段被解析器忽略、新 AI 写库不再传备注，底层列仅兼容旧数据/撤回。`applyExplicitAdvanceReminder` 在模型后按原话识别“提前/提早/早点/早 N 分钟+提醒语义”，支持中文/阿拉伯数字、半/一刻/一个半/小时/分钟/天；纠正漏填或误填 before，用0覆盖冲突的 after/in，剥离泄漏至 title/content 的从句，纯“提前20分钟出发”不触发。ChatService 创建/更新与手动自然语言共用，后者草稿携带偏移并保存后按触发时间注册；截图场景回复含提前20分钟与10:10，并由纯函数、集成及语音草稿用例覆盖。
 - [x] AI 自然语言修改：固定协议 `update` 字段 title/content/category_name/date_expr/time_expr/priority/status/reminder_action/clear_fields。APP 复用语义候选 `resolveCandidates(kind=memo, includeCompleted)` 按主要事项模糊匹配：唯一修改、多条列序号并持久化，下一轮合并 updateArgs 后应用；可修改标题/内容/分类（含未分类）/计划时间/优先级/完成重启/单提醒开关；只改日期保留原时刻、只改时刻保留原日期；未来校验，修改后逐字段回读并同步提醒（改时重排、完成/关闭取消、明确开启重排、标题内容更新刷新原生通知）
-- [x] 修改前后快照与模型意图还原：`assistant_operations.payload` 保存 before/reminderBefore/updatePatch；成功回复提示“如果不是你想要的结果，可以撤回本次修改。”并附可点击按钮“撤回本次修改”。固定协议要求每次模型返回 `revert_previous:boolean`，由模型分析整句语义（撤回本次修改/撤销刚才的修改/恢复修改前/这次修改不符合预期/刚才那个不对/弄错/改回来均可true；“不是明天是后天”是新修正false），APP 只读取该值调用 `revertLatestUpdate`，无关键词硬匹配。还原仅恢复本次 AI 改过字段及提醒、不覆盖之后手动修改的无关字段；重复返回已还原不误撤更早操作。模型兼容 action revert_update，但以布尔值为主
+- [x] 修改前后快照与模型意图还原：`assistant_operations.payload` 保存 before/reminderBefore/updatePatch；成功回复保留真实摘要作为文字回退；后续“AI 操作结果卡片”已用黄色修改卡底部的绿色“确认”与黄色“撤销”双按钮取代早期单按钮。固定协议要求每次模型返回 `revert_previous:boolean`，由模型分析整句语义（撤回本次修改/撤销刚才的修改/恢复修改前/这次修改不符合预期/刚才那个不对/弄错/改回来均可true；“不是明天是后天”是新修正false），APP 只读取该值调用 `revertLatestUpdate`，无关键词硬匹配。还原仅恢复本次 AI 改过字段及提醒、不覆盖之后手动修改的无关字段；重复返回已还原不误撤更早操作。模型兼容 action revert_update，但以布尔值为主
 - [x] `AssistantOperationService`：APP 生成操作 UUID、待补充上下文、真实候选解析、写后回读、同 UUID 幂等、语义去重与 APP 真实结果回复
 - [x] 模型格式异常最多重试一次且发生在写入前；模型虚假成功文本被拦截，业务失败不会显示成已添加/已删除
 - [x] Secure Storage 密钥隔离：API Key、WebDAV 密码不进入 Pinia 持久化、普通备份或日志
@@ -111,6 +111,7 @@
 - [x] 手势与统计大改：`useLongPressReorder` 主体0.6秒进入drag-ready并setPointerCapture；新增非被动原生touchmove，仅长按成立后preventDefault，修复Android WebView把移动判成滚动并pointercancel导致主体拖动失效；移动实时让位并乐观重排；四点按下立即拖。便签静止2秒只弹出“复制便签内容”按钮并震动，点击才复制（空正文回退标题）并toast，点外/返回关闭，开始拖动取消按钮计时。统计6张紧凑横向卡与分类scope联动。
 - [x] 原生闹钟再修复：精确闹钟用系统 `setAlarmClock`；通知权限不再拒绝落库；v4静音高优先级全屏通知配合 `ReminderRingService` mediaPlayback前台服务，用 `USAGE_ALARM` 播放系统默认闹钟铃声并震动15秒；取消/关闭/全屏页关闭停止服务；Manifest加入FGS权限与服务声明。
 - [x] 单卡响铃次数与状态：v13 reminder.ring_count可空（NULL跟随全局，1/3单卡固定）；`setRingCount`对未来scheduled即时重排原生，到点待确认/已关闭/已提醒只保存偏好；普通reschedule/reconcile/reconfigureScheduled保留显式值。不再设“已过期”：待提醒蓝→原生真实回传→已提醒红；人为关闭黑；到点但尚未回传仅琥珀“待确认”（连续三次间隔中同样不误报）；failed未注册。左上角“闹钟记录”按已提醒/已关闭/待确认/未注册分组，2.5秒轮询使待确认在回传后自动转已提醒。
+- [x] AI 操作结果卡片：保持智能体协议/提示词/执行逻辑不变，仅在APP写入并回读校验成功后构造AssistantActionCard。新增绿色、修改黄色、删除红色、重复添加中性“已存在”；卡片显示实际标题、可选正文、操作/计划/提醒时间与修改项，批量删除按条展示并可提示部分失败。AssistantActionCard.vue替换写操作文字气泡，普通问答/追问/失败/旧消息保持原样。黄色修改卡底部提供绿色“确认”和黄色“撤销”：确认只将原消息metadata.feedback持久化为confirmed，不写业务数据不调模型；撤销沿用revertLatestUpdate，成功后原卡变reverted并持久化，自然语言撤回同样更新；仅最近一次待处理修改卡显示按钮。迁移v15给ai_messages增加可空metadata，不进入模型上下文；数据备份db_version更新为15。
 - [x] 便签分类与记录：迁移v14为`quick_notes`增加可空`category_id`外键（删除分类`SET NULL`）及索引，旧便签保持未分类；`create/update`支持分类，`CategoryService.remove`同步转移或置空便签。便签左上角入口改为便签图标，点开“便签记录”浮层，以不透明渐变毛玻璃和紧凑细长行展示“已完成/已删除”，顶部横向分类筛选（全部/各分类/未分类）并响应搜索；已完成可点击进详情、重启回普通列表或软删除，已删除恢复清除`deleted_at`并保留`archived_at`，所以普通便签回普通列表、已完成便签回已完成；清空已完成只移入已删除仍可逐条恢复。新建弹层与详情编辑新增`GlassOptionPicker`分类选择，卡片正文行/详情徽章显示分类；数据备份元数据db_version更新为14，旧备份缺少列时恢复为未分类。
 - [x] 2026-12-26 视觉优化：NaviX 风格毛玻璃、紧凑删除确认、统一底部安全区与深色细节
 - [x] 2026-12-26 真机问题修复：Capacitor 9 顶部/左右安全区、卡片主体 `pan-y` 原生竖向滚动与独立排序手柄、AI 对话切页恢复最后一条
@@ -125,5 +126,5 @@
 
 - 当前开发环境不安装系统级 JDK/Android 工具链；本次使用已有 Node 24.24.0 与 `.tools` 中的临时 npm 12.2.3 完成锁文件生成、类型检查、测试、Web 构建和 Capacitor 同步，临时工具不进入版本控制。
 - 本地未运行 Gradle/Android 构建；签名 APK 由 GitHub Runner 执行，若 Runner 报错则继续按日志修复。
-- 自动化基线：类型检查、21个测试文件123个用例、Vite 8.4.6生产构建、Capacitor 9.2.1同步通过。v13 nullable ring_count迁移测试、单卡1/3固定与全局跟随/重排保持测试、待提醒/已提醒/已关闭/到点待确认scheduled的listCards与排除completed/deleted测试通过；v14可空便签分类及删除分类置空、便签新建/编辑归类、分类转移/删除同步、软删除列表、普通/已完成便签恢复与重复恢复拒绝测试通过。左上角便签图标浮层分类横滑、重启/恢复按钮和分类选择器观感、不设“已过期”后的闹钟界面状态切换与真实响铃回传仍需用户真机确认。Android OkHttp WebDavPlugin、LocalBackupPlugin、setAlarmClock/FGS铃声服务必须由GitHub Actions编译和用户真实WebDAV账号/真机验收。
+- 自动化基线：类型检查、22个测试文件127个用例、Vite 8.4.6生产构建、Capacitor 9.2.1同步通过。v13 nullable ring_count迁移测试、单卡1/3固定与全局跟随/重排保持测试、待提醒/已提醒/已关闭/到点待确认scheduled的listCards与排除completed/deleted测试通过；v14可空便签分类及删除分类置空、便签新建/编辑归类、分类转移/删除同步、软删除列表、普通/已完成便签恢复与重复恢复拒绝测试通过；v15 ai_messages.metadata迁移、新增/修改/删除/重复添加/自然语言撤回的卡片数据、确认与已撤回回写及普通聊天不变由tests/assistantCards.spec.ts验证通过。左上角便签图标浮层分类横滑、重启/恢复按钮和分类选择器观感、不设“已过期”后的闹钟界面状态切换与真实响铃回传仍需用户真机确认。Android OkHttp WebDavPlugin、LocalBackupPlugin、setAlarmClock/FGS铃声服务必须由GitHub Actions编译和用户真实WebDAV账号/真机验收。
 - 原生提醒、语音、动态图标和升级安装必须以真机结果为准；仅通过 TypeScript 单测不视为原生验收完成。

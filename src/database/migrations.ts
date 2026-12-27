@@ -323,4 +323,11 @@ export const migrations: DatabaseMigration[] = [
       `CREATE INDEX IF NOT EXISTS idx_quick_notes_category ON quick_notes (category_id)`,
     ],
   },
+  {
+    version: 15,
+    statements: [
+      // 助手消息的展示元数据；旧消息为空并继续按纯文本渲染，不参与模型上下文。
+      `ALTER TABLE ai_messages ADD COLUMN metadata TEXT`,
+    ],
+  },
 ];

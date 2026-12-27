@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ClassificationCard from '@/components/ClassificationCard.vue';
+import AssistantActionCard from '@/components/AssistantActionCard.vue';
 import HistoryClearButton from '@/components/HistoryClearButton.vue';
 import HistoryDeleteButton from '@/components/HistoryDeleteButton.vue';
 import ModelBrandIcon from '@/components/ModelBrandIcon.vue';
@@ -38,6 +39,7 @@ const historyLoading = ref(false);
 const historyConversations = ref<AiConversation[]>([]);
 const historyMutating = ref(false);
 const historyClearing = ref(false);
+const feedbackBusyMessageId = ref<string | null>(null);
 const selectedModel = computed(() => store.models.find((model) => model.id === store.selectedModelId) ?? null);
 const selectedProvider = computed(() => (selectedModel.value ? providerForModelRecord(selectedModel.value) : null));
 const concreteModels = computed(() => store.models.flatMap((model) => {
@@ -82,10 +84,10 @@ const voiceAriaLabel = computed(() => {
   if (voicePhase.value === 'transcribing') return '正在识别语音';
   return '语音输入';
 });
-const correctionMessageId = computed(() => {
-  const last = store.messages.at(-1);
-  if (!last || store.streaming || last.role !== 'assistant' || last.streaming) return null;
-  return last.content.includes('可以撤回本次修改') ? last.id : null;
+const actionableActionCardId = computed(() => {
+  if (store.streaming) return null;
+  const latestUpdate = [...store.messages].reverse().find((message) => message.role === 'assistant' && message.card?.action === 'update');
+  return latestUpdate?.card?.feedback === 'pending' ? latestUpdate.id : null;
 });
 const messageTimeFormatter = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
 const historyTimeFormatter = new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
@@ -221,9 +223,17 @@ function onDraftInput() {
 }
 
 function sendCorrection() {
-  if (!correctionMessageId.value) return;
+  if (!actionableActionCardId.value || store.streaming) return;
   clearSpeechNotice();
   void store.send('撤回本次修改');
+}
+
+async function confirmCorrection(messageId: string) {
+  if (store.streaming || feedbackBusyMessageId.value) return;
+  feedbackBusyMessageId.value = messageId;
+  clearSpeechNotice();
+  try { await store.confirmActionCard(messageId); }
+  finally { feedbackBusyMessageId.value = null; }
 }
 
 async function beginVoice() {
@@ -453,12 +463,19 @@ onBeforeUnmount(() => {
         </div>
         <div v-for="message in visibleMessages" :key="message.id" class="message-entry" :class="message.role">
           <time class="message-time" :datetime="new Date(message.createdAt).toISOString()">{{ formatMessageTime(message.createdAt) }}</time>
-          <div class="message-line" :class="message.role">
+          <div class="message-line" :class="[message.role, { 'with-card': message.card }]">
             <div v-if="message.role === 'assistant'" class="mini-avatar" aria-hidden="true">AI</div>
-            <div class="bubble">
+            <AssistantActionCard
+              v-if="message.role === 'assistant' && message.card"
+              :card="message.card"
+              :show-feedback-actions="message.id === actionableActionCardId"
+              :feedback-busy="store.streaming || feedbackBusyMessageId === message.id"
+              @confirm="confirmCorrection(message.id)"
+              @undo="sendCorrection"
+            />
+            <div v-else class="bubble">
               <div class="message-content">{{ message.content || '…' }}</div>
               <span v-if="message.streaming" class="streaming-dot">正在理解并校验参数…</span>
-              <button v-if="message.id === correctionMessageId" type="button" class="correction-reply" @click.stop="sendCorrection">撤回本次修改</button>
             </div>
           </div>
         </div>
@@ -702,6 +719,7 @@ onBeforeUnmount(() => {
 .message-line { display: flex; align-items: flex-end; gap: 8px; width: 100%; }
 .message-line.user { justify-content: flex-end; }
 .message-line.assistant { justify-content: flex-start; }
+.message-line.assistant.with-card { align-items: flex-start; }
 .mini-avatar {
   display: grid;
   place-items: center;
@@ -734,8 +752,6 @@ onBeforeUnmount(() => {
   -webkit-backdrop-filter: blur(18px) saturate(140%);
 }
 .message-content { white-space: pre-wrap; }
-.correction-reply { display: inline-flex; align-items: center; margin-top: 8px; padding: 5px 10px; border: 1px solid rgba(79, 110, 247, .28); border-radius: 999px; background: rgba(79, 110, 247, .1); color: var(--accent); font-size: 11.5px; font-weight: 650; line-height: 1.25; cursor: pointer; transition: transform .15s ease, background .15s ease; }
-.correction-reply:active { transform: scale(.96); background: rgba(79, 110, 247, .18); }
 .streaming-dot { display: flex; align-items: center; gap: 6px; margin-top: 5px; color: var(--color-muted); font-size: 10.5px; }
 .streaming-dot::before { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: assistantPulse 1.2s ease-in-out infinite; content: ""; }
 .suggestion-list { display: flex; flex: none; flex-direction: column; gap: 10px; }

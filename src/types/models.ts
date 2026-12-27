@@ -146,6 +146,7 @@ export interface AiMessage {
   role: MessageRole;
   content: string;
   toolCalls: string | null;
+  metadata: string | null;
   createdAt: number;
 }
 

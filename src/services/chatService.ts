@@ -22,6 +22,7 @@ import { createId } from '@/utils/id';
 import { applyExplicitAdvanceReminder } from '@/utils/reminderOffset';
 import { reminderTriggerAt } from '@/utils/reminderTime';
 import type { AssistantMemoUpdatePatch, AssistantOperation, OperationCandidate } from './assistantOperationService';
+import type { AssistantActionCard } from '@/types/assistantCards';
 import type { ServiceRegistry } from './index';
 import { getServiceRegistry } from './runtime';
 
@@ -40,7 +41,15 @@ export interface ChatReply {
   result: AgentRunResult;
   finalText: string;
   operationId?: string;
+  card?: AssistantActionCard;
+  revertedOperationId?: string;
 }
+
+type ChatActionResult = Omit<AgentRunResult, 'iterations'> & {
+  operationId?: string;
+  card?: AssistantActionCard;
+  revertedOperationId?: string;
+};
 
 interface CreateArgs {
   title: string | null;
@@ -228,7 +237,7 @@ export class ChatService {
     const plan = applyExplicitAdvanceReminder(input.userMessage, parsedPlan);
     const result = await this.handlePlan(services, input, plan, pending, categories, now);
     await services.statistics.recordModelRequests(model.id, model.modelName, attempts);
-    return { agent, model, result: { ...result, iterations: attempts }, finalText: result.finalText, operationId: result.operationId };
+    return { agent, model, result: { ...result, iterations: attempts }, finalText: result.finalText, operationId: result.operationId, card: result.card, revertedOperationId: result.revertedOperationId };
   }
 
   private async requestPlan(client: AiChatClient, messages: ChatMessage[], signal?: AbortSignal): Promise<{ plan: AssistantPlan; attempts: number }> {
@@ -262,7 +271,7 @@ export class ChatService {
     pending: AssistantOperation | null,
     categories: Array<{ id: string; name: string; enabled: number }>,
     now: number,
-  ): Promise<Omit<AgentRunResult, 'iterations'> & { operationId?: string }> {
+  ): Promise<ChatActionResult> {
     const operations = services.assistantOperations;
     if (plan.revertPrevious || plan.action === 'revert_update') {
       if (pending) await operations.cancel(pending.id);
@@ -313,7 +322,7 @@ export class ChatService {
     pending: AssistantOperation | null,
     categories: Array<{ id: string; name: string; enabled: number }>,
     now: number,
-  ): Promise<Omit<AgentRunResult, 'iterations'> & { operationId?: string }> {
+  ): Promise<ChatActionResult> {
     const operations = services.assistantOperations;
     const args = createArgs(plan, pending?.payload);
     const explicitReminderLanguage = /(提醒我|提醒一下|叫我|日程|安排一下|预约|到点|定时)/.test(input.userMessage);
@@ -390,7 +399,7 @@ export class ChatService {
           remindAfterMinutes,
           priority: args.priority ?? 'normal',
         });
-        return this.reply(result.summary, operationId);
+        return this.reply(result.summary, operationId, result.card);
       } catch (error) {
         return this.fail(operations, operationId, error);
       }
@@ -407,7 +416,7 @@ export class ChatService {
     const content = args.content && args.content !== title ? args.content : '';
     try {
       const result = await operations.createNote(operationId, { title, content });
-      return this.reply(result.summary, operationId);
+      return this.reply(result.summary, operationId, result.card);
     } catch (error) {
       return this.fail(operations, operationId, error);
     }
@@ -418,7 +427,7 @@ export class ChatService {
     input: SendMessageInput,
     plan: AssistantPlan,
     pending: AssistantOperation | null,
-  ): Promise<Omit<AgentRunResult, 'iterations'> & { operationId?: string }> {
+  ): Promise<ChatActionResult> {
     const operations = services.assistantOperations;
     const operationId = pending?.id ?? createId();
     if (pending) {
@@ -438,7 +447,7 @@ export class ChatService {
           const result = selected.length === 1
             ? await operations.deleteCandidate(operationId, selected[0] as OperationCandidate)
             : await operations.deleteCandidates(operationId, selected);
-          return this.reply(result.summary, operationId);
+          return this.reply(result.summary, operationId, result.card);
         } catch (error) {
           return this.fail(operations, operationId, error);
         }
@@ -472,7 +481,7 @@ export class ChatService {
     await operations.updatePlanned(freshId, 'delete', { target, selected }, selected.type, selected.id);
     try {
       const result = await operations.deleteCandidate(freshId, selected);
-      return this.reply(result.summary, freshId);
+      return this.reply(result.summary, freshId, result.card);
     } catch (error) {
       return this.fail(operations, freshId, error);
     }
@@ -481,7 +490,7 @@ export class ChatService {
   private async handleRevertUpdate(
     services: ServiceRegistry,
     input: SendMessageInput,
-  ): Promise<Omit<AgentRunResult, 'iterations'> & { operationId?: string }> {
+  ): Promise<ChatActionResult> {
     const operations = services.assistantOperations;
     const operation = await operations.findLatestSucceededUpdate(input.conversationId);
     if (!operation) {
@@ -496,7 +505,7 @@ export class ChatService {
         ? `，计划时间 ${new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(memo.scheduledAt))}`
         : '';
       const warning = reminderWarning ? ` 提醒状态还原提示：${reminderWarning}` : '';
-      return this.reply(`已把刚才改错的内容还原：${memo.title}${restoredTime}。${warning}`, operation.id);
+      return { ...this.reply(`已把刚才改错的内容还原：${memo.title}${restoredTime}。${warning}`, operation.id), revertedOperationId: operation.id };
     } catch (error) {
       return this.reply(`自动还原没有完成：${error instanceof Error ? error.message : '未知错误'}`, operation.id);
     }
@@ -509,7 +518,7 @@ export class ChatService {
     pending: AssistantOperation | null,
     categories: Array<{ id: string; name: string; enabled: number }>,
     now: number,
-  ): Promise<Omit<AgentRunResult, 'iterations'> & { operationId?: string }> {
+  ): Promise<ChatActionResult> {
     const operations = services.assistantOperations;
     const previousPayload = pending?.payload ?? {};
     const args = updateArgs(plan, previousPayload);
@@ -708,6 +717,27 @@ export class ChatService {
       }
       if (outcome.reminderWarning) changes.push(`提醒处理提示：${outcome.reminderWarning}`);
       const summary = `已修改备忘录「${memo.title}」：${changes.join('；')}。\n如果不是你想要的结果，可以撤回本次修改。`;
+      const currentReminder = await services.reminder.findByMemoId(memo.id);
+      const reminderAt = currentReminder?.status === 'scheduled' ? currentReminder.remindAt : null;
+      const reminderStatus = currentReminder?.status === 'scheduled'
+        ? 'scheduled' as const
+        : currentReminder?.status === 'failed' || outcome.reminderWarning
+          ? 'failed' as const
+          : currentReminder?.status === 'cancelled' ? 'disabled' as const : undefined;
+      const card: AssistantActionCard = {
+        version: 1,
+        action: 'update',
+        occurredAt: memo.updatedAt,
+        operationId,
+        feedback: 'pending',
+        notice: outcome.reminderWarning,
+        items: [{
+          targetType: 'memo', title: memo.title, content: memo.content,
+          scheduledAt: memo.scheduledAt, reminderAt,
+          reminderStatus,
+          changes: changes.filter((change) => !change.startsWith('提醒处理提示：')),
+        }],
+      };
       const result = {
         summary,
         targetType: 'memo' as const,
@@ -717,9 +747,10 @@ export class ChatService {
         changedFields: [...Object.keys(patch)],
         reminderScheduled: outcome.reminderScheduled,
         reminderWarning: outcome.reminderWarning,
+        card,
       };
       await operations.markSucceeded(operationId, result);
-      return this.reply(summary, operationId);
+      return this.reply(summary, operationId, card);
     } catch (error) {
       return this.fail(operations, operationId, error);
     }
@@ -730,7 +761,7 @@ export class ChatService {
     input: SendMessageInput,
     plan: AssistantPlan,
     pending: AssistantOperation | null,
-  ): Promise<Omit<AgentRunResult, 'iterations'> & { operationId?: string }> {
+  ): Promise<ChatActionResult> {
     const operations = services.assistantOperations;
     const operationId = pending?.id ?? createId();
     if (pending) await operations.cancel(operationId);
@@ -750,11 +781,11 @@ export class ChatService {
     return this.reply(summary, id);
   }
 
-  private reply(text: string, operationId?: string): Omit<AgentRunResult, 'iterations'> & { operationId?: string } {
-    return { finalText: text, toolCalls: [], pendingConfirmation: null, operationId };
+  private reply(text: string, operationId?: string, card?: AssistantActionCard): ChatActionResult {
+    return { finalText: text, toolCalls: [], pendingConfirmation: null, operationId, card };
   }
 
-  private async fail(operations: ServiceRegistry['assistantOperations'], operationId: string, error: unknown): Promise<Omit<AgentRunResult, 'iterations'> & { operationId?: string }> {
+  private async fail(operations: ServiceRegistry['assistantOperations'], operationId: string, error: unknown): Promise<ChatActionResult> {
     const message = error instanceof Error ? error.message : '操作没有完成。';
     await operations.markFailed(operationId, message);
     return this.reply(`操作没有完成：${message}`, operationId);

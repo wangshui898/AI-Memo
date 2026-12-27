@@ -30,6 +30,7 @@ interface MessageRow {
   role: MessageRole;
   content: string;
   tool_calls: string | null;
+  metadata: string | null;
   created_at: number;
 }
 
@@ -54,6 +55,7 @@ function mapMessage(row: MessageRow): AiMessage {
     role: row.role,
     content: row.content,
     toolCalls: row.tool_calls,
+    metadata: row.metadata ?? null,
     createdAt: Number(row.created_at),
   };
 }
@@ -87,13 +89,20 @@ export class DefaultConversationService {
     return rows.map(mapMessage);
   }
 
-  async append(conversationId: string, message: { role: MessageRole; content: string; toolCalls?: string | null }): Promise<AiMessage> {
+  async append(conversationId: string, message: { role: MessageRole; content: string; toolCalls?: string | null; metadata?: string | null }): Promise<AiMessage> {
     const id = createId();
+    const createdAt = Date.now();
     await this.driver.execute(
-      'INSERT INTO ai_messages (id, conversation_id, role, content, tool_calls, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-      [id, conversationId, message.role, message.content, message.toolCalls ?? null, Date.now()],
+      'INSERT INTO ai_messages (id, conversation_id, role, content, tool_calls, metadata, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [id, conversationId, message.role, message.content, message.toolCalls ?? null, message.metadata ?? null, createdAt],
     );
-    return { id, conversationId, role: message.role, content: message.content, toolCalls: message.toolCalls ?? null, createdAt: Date.now() };
+    return { id, conversationId, role: message.role, content: message.content, toolCalls: message.toolCalls ?? null, metadata: message.metadata ?? null, createdAt };
+  }
+
+  /** 只更新助手消息的展示元数据（如卡片确认/已撤回），不改写聊天正文或模型历史。 */
+  async updateMessageMetadata(messageId: string, metadata: string | null): Promise<boolean> {
+    const result = await this.driver.execute("UPDATE ai_messages SET metadata = ? WHERE id = ? AND role = 'assistant'", [metadata, messageId]);
+    return (result.changes ?? 0) > 0;
   }
 
   async remove(conversationId: string): Promise<boolean> {

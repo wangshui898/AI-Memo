@@ -184,6 +184,13 @@ describe('database migrations', () => {
     const rows = await driver.query<{ category_id: string | null }>("SELECT category_id FROM quick_notes WHERE id = 'note-category-check'");
     expect(rows[0]?.category_id).toBeNull();
   });
+
+  it('adds nullable assistant message metadata in migration v15', async () => {
+    const columns = await driver.query<{ name: string; dflt_value: string | null }>('PRAGMA table_info(ai_messages)');
+    const metadata = columns.find((column) => column.name === 'metadata');
+    expect(metadata).toBeTruthy();
+    expect(metadata?.dflt_value).toBeNull();
+  });
 });
 
 describe('memo service', () => {
