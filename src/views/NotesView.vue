@@ -325,7 +325,7 @@ onBeforeUnmount(() => {
         @pointerdown="onPointerDown($event, index)"
         @contextmenu.prevent
       >
-        <span class="reorder-handle" data-reorder-handle draggable="false" aria-hidden="true" title="按住四点立即拖动" @dragstart.prevent @contextmenu.prevent>
+        <span class="reorder-handle" data-reorder-handle draggable="false" aria-hidden="true" title="按住四点拖动" @dragstart.prevent @contextmenu.prevent>
           <svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="2" /><circle cx="15" cy="9" r="2" /><circle cx="9" cy="15" r="2" /><circle cx="15" cy="15" r="2" /></svg>
         </span>
         <div class="note-main"><div class="note-head"><h2>{{ note.title }}</h2><time class="note-time" :datetime="new Date(note.updatedAt).toISOString()">{{ formatCreatedAt(note.updatedAt) }}</time></div><p><span v-if="categoryFor(note)" class="note-category">{{ categoryFor(note)?.icon }} {{ categoryFor(note)?.name }}</span><span class="note-preview">{{ note.content || '没有正文内容' }}</span></p></div>

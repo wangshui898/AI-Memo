@@ -4,6 +4,13 @@
 
 ## [未发布] - 2026-12-26
 
+### 四点手柄改为短按确认，避免起手滚动误触排序
+
+- `useLongPressReorder` 新增 `handleDelay`（默认180ms）：四点手柄不再在 `pointerdown` 时 `preventDefault`、捕获指针并立即进入拖动，而是像卡片主体一样等待确认窗。按下手柄只锁定本次 click，不上抛详情；180ms 内任意方向移动超过原有 8px 阈值即清除计时、取消各层拖动状态并释放点击抑制，本次手势完整交给系统原生上下滚动。
+- 手指在四点上基本静止满180ms后才由 `armFromCard` 进入 `drag-ready`、轻震并捕获触点；之后继续沿用 4px 起步阈值，移动超过4px才真正跟手排序。卡片主体仍保持600ms长按与同一组8px/4px阈值，备忘录与便签共用该 hook。
+- `.reorder-handle` 的静止态由 `touch-action:none` 改为 `pan-y`，让 Android WebView 可以在确认窗前正常接管从四点起手的纵滑；仅父卡片进入 `.drag-ready` / `.dragging` 后，四点才切为 `none`。手柄提示文案统一改为“按住四点拖动”，不再宣称按下立即拖。
+- `npm run typecheck`、Vitest 5 共 24 个测试文件、136 个用例、Vite 生产构建与 Capacitor 同步通过；180ms 短按激活、确认前8px滚动让位、确认后4px拖动起步、滚动后恢复普通点击及真机触感由用户验收。
+
 ### 闹钟页进入时不再重复注册全部原生闹钟
 
 - 根因是 `AlarmView.load()` 原本等待 `reconcile()` 完成后才关闭加载态，而 `ReminderService.reconcile()` 的常规查询同时包含所有 `scheduled` 和 `failed` 提醒，并逐条串行调用 Android `setAlarmClock` 再写回 SQLite。每条已有提醒都被无意义地重新注册，耗时随提醒数量线性增长，因此备忘录多时“正在加载提醒”明显停留。开机、系统日期/时间/时区变化已经由原生 `ReminderRescheduleReceiver` 读取 SharedPreferences 自动重排，普通进页无需重复注册。

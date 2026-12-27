@@ -8,8 +8,10 @@ export interface ReorderBox {
 }
 
 export interface LongPressReorderOptions {
-  /** 卡片主体按住多久进入“可拖动”状态；四点手柄不受此延迟限制。 */
+  /** 卡片主体按住多久进入“可拖动”状态。 */
   delay?: number;
+  /** 四点手柄的短按确认窗；提前移动会交还原生滚动，避免误触拖动。 */
+  handleDelay?: number;
 }
 
 /** 计算拖动预览时其他卡片应平移的距离，供纯函数测试和换位动画共用。 */
@@ -45,6 +47,7 @@ export function useLongPressReorder(
   options: LongPressReorderOptions = {},
 ) {
   const delay = options.delay ?? 600;
+  const handleDelay = options.handleDelay ?? 180;
   const draggingIndex = ref<number | null>(null);
   const armedIndex = ref<number | null>(null);
   const dropIndex = ref<number | null>(null);
@@ -146,22 +149,11 @@ export function useLongPressReorder(
     pointerId = event.pointerId;
     capturedElement = event.currentTarget as HTMLElement | null;
 
-    if (handle) {
-      // 四个点的手柄无需等待：按下即进入拖动态。
-      event.preventDefault();
-      dragBoxes = collectBoxes();
-      draggingIndex.value = index;
-      dropIndex.value = index;
-      lockClickUntilRelease();
-      try { capturedElement?.setPointerCapture?.(pointerId); } catch { /* ignore */ }
-      navigator.vibrate?.(18);
-      return;
-    }
-
+    if (handle) lockClickUntilRelease();
     holdTimer = window.setTimeout(() => {
       holdTimer = null;
       armFromCard(index);
-    }, delay);
+    }, handle ? handleDelay : delay);
   }
 
   function moveGesture(clientX: number, clientY: number, prevent: () => void) {
@@ -190,6 +182,8 @@ export function useLongPressReorder(
       clearTimers();
       pressedIndex = null;
       releaseCapture();
+      // 四点起手已明确形成滚动：恢复后续正常点按，不能一直吞掉 click。
+      suppressClick.value = false;
     }
   }
 

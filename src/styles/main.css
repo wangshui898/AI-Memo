@@ -214,8 +214,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   color: var(--color-muted);
   cursor: grab;
   opacity: .72;
-  touch-action: none;
+  /* 起手落在四点上时仍先允许原生纵向滚动，短按确认成功后再由 JS 接管拖动。 */
+  touch-action: pan-y;
 }
+.drag-ready .reorder-handle, .dragging .reorder-handle { touch-action: none; }
 .reorder-handle:active { cursor: grabbing; background: var(--control-bg); opacity: 1; }
 .reorder-handle svg { width: 18px; height: 18px; fill: currentColor; }
 

@@ -80,7 +80,7 @@ const statusText = computed(() => {
         <h3 class="memo-title">{{ memo.title }}</h3>
       </div>
       <div class="card-tools">
-        <span v-if="!props.selectable" class="reorder-handle" data-reorder-handle draggable="false" aria-hidden="true" title="按住四点立即拖动" @dragstart.prevent @contextmenu.prevent @click.prevent.stop>
+        <span v-if="!props.selectable" class="reorder-handle" data-reorder-handle draggable="false" aria-hidden="true" title="按住四点拖动" @dragstart.prevent @contextmenu.prevent @click.prevent.stop>
           <svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="2" /><circle cx="15" cy="9" r="2" /><circle cx="9" cy="15" r="2" /><circle cx="15" cy="15" r="2" /></svg>
         </span>
         <button v-if="!props.selectable && memo.deletedAt" type="button" class="pin-button restore" aria-label="恢复备忘录" @click.prevent.stop="emit('restore', memo.id)">恢复</button>
