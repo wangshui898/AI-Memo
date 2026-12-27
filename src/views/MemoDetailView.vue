@@ -6,6 +6,7 @@ import { useMemoStore } from '@/stores/memo';
 import { useUiStore } from '@/stores/ui';
 import GlassDateTimePicker from '@/components/GlassDateTimePicker.vue';
 import type { Category, Memo } from '@/types/models';
+import type { ReminderListItem } from '@/services';
 import { formatDateTime, fromDateTimeLocal, priorityLabel, resolveTimezone, toDateTimeLocal } from '@/utils/format';
 import { reminderTriggerAt } from '@/utils/reminderTime';
 
@@ -14,6 +15,7 @@ const router = useRouter();
 const memoStore = useMemoStore();
 const ui = useUiStore();
 const memo = ref<Memo | null>(null);
+const reminder = ref<ReminderListItem | null>(null);
 const loading = ref(true);
 const busy = ref(false);
 const error = ref('');
@@ -23,6 +25,25 @@ const schedulePickerValue = computed(() => memo.value?.scheduledAt ? toDateTimeL
 
 const memoId = computed(() => (typeof route.params.id === 'string' ? route.params.id : ''));
 const category = computed(() => memoStore.categories.find((item) => item.id === memo.value?.categoryId) ?? null);
+const reminderTime = computed(() => {
+  if (!memo.value?.scheduledAt) return null;
+  return reminder.value?.remindAt ?? null;
+});
+const reminderDiffers = computed(() => reminderTime.value !== null && memo.value?.scheduledAt != null && reminderTime.value !== memo.value.scheduledAt);
+const reminderHighlighted = computed(() => reminder.value?.status === 'scheduled' && reminderDiffers.value);
+const reminderOffsetText = computed(() => {
+  if (reminder.value?.status !== 'scheduled' || !memo.value) return '';
+  if (memo.value.remindBeforeMinutes > 0) return `提前 ${memo.value.remindBeforeMinutes} 分钟提醒`;
+  if (memo.value.remindAfterMinutes > 0) return `延后 ${memo.value.remindAfterMinutes} 分钟提醒`;
+  return '';
+});
+const reminderStateText = computed(() => {
+  if (reminder.value?.status === 'cancelled') return '已关闭';
+  if (reminder.value?.status === 'failed') return '未注册';
+  if (reminder.value?.status === 'triggered') return '已提醒';
+  if (reminder.value?.status === 'completed') return '已完成';
+  return '';
+});
 const categoryOptions = computed<Category[]>(() => {
   const options = [...memoStore.enabledCategories];
   const current = category.value;
@@ -37,6 +58,7 @@ async function loadMemo() {
   try {
     await memoStore.initialize();
     memo.value = await getServiceRegistry().memo.findById(memoId.value);
+    reminder.value = memo.value ? await getServiceRegistry().reminder.findByMemoId(memo.value.id).catch(() => null) : null;
     if (!memo.value) {
       error.value = '备忘录不存在或已被删除。';
     }
@@ -57,6 +79,7 @@ async function toggleStatus() {
     memo.value = memo.value.status === 'completed'
       ? await memoStore.reopenMemo(memo.value.id)
       : await memoStore.completeMemo(memo.value.id);
+    reminder.value = memo.value ? await getServiceRegistry().reminder.findByMemoId(memo.value.id).catch(() => null) : null;
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '操作失败。';
   } finally {
@@ -114,6 +137,7 @@ async function changeSchedule(value: string) {
     }
     await memoStore.refreshAll();
   }
+  reminder.value = await getServiceRegistry().reminder.findByMemoId(updated.id).catch(() => null);
   busy.value = false;
 }
 
@@ -160,6 +184,21 @@ onMounted(loadMemo);
         <p v-else class="content empty">暂无正文内容</p>
 
         <dl class="detail-list">
+          <div class="detail-item time-item">
+            <dt>计划时间</dt>
+            <dd class="schedule-control">
+              <GlassDateTimePicker :model-value="schedulePickerValue" title="修改计划时间" placeholder="未设置" allow-clear compact :disabled="busy" @update:model-value="changeSchedule" />
+            </dd>
+          </div>
+          <div class="detail-item time-item reminder-time-item" :class="{ emphasized: reminderHighlighted, inactive: reminderTime === null }">
+            <dt>提醒时间</dt>
+            <dd class="reminder-detail-value">
+              <span v-if="reminderTime !== null" class="reminder-detail-time">{{ formatDateTime(reminderTime) }}</span>
+              <span v-else class="reminder-off">未开启</span>
+              <span v-if="reminderOffsetText" class="reminder-lead">{{ reminderOffsetText }}</span>
+              <span v-if="reminderTime !== null && reminderStateText" class="reminder-state">{{ reminderStateText }}</span>
+            </dd>
+          </div>
           <div class="detail-item">
             <dt>分类</dt>
             <dd>
@@ -193,18 +232,8 @@ onMounted(loadMemo);
             </dd>
           </div>
           <div class="detail-item">
-            <dt>计划执行时间</dt>
-            <dd class="schedule-control">
-              <GlassDateTimePicker :model-value="schedulePickerValue" title="修改计划执行时间" placeholder="未设置" allow-clear compact :disabled="busy" @update:model-value="changeSchedule" />
-            </dd>
-          </div>
-          <div class="detail-item">
             <dt>优先级</dt>
             <dd>{{ priorityLabel(memo.priority) }}</dd>
-          </div>
-          <div class="detail-item">
-            <dt>创建时间</dt>
-            <dd>{{ formatDateTime(memo.createdAt) }}</dd>
           </div>
           <div class="detail-item">
             <dt>完成时间</dt>
@@ -213,6 +242,10 @@ onMounted(loadMemo);
           <div v-if="memo.timezone" class="detail-item">
             <dt>时区</dt>
             <dd>{{ memo.timezone }}</dd>
+          </div>
+          <div class="detail-item created-time-item">
+            <dt>创建时间</dt>
+            <dd>{{ formatDateTime(memo.createdAt) }}</dd>
           </div>
         </dl>
 
@@ -361,6 +394,16 @@ onMounted(loadMemo);
 .detail-item dd {
   margin: 0;
 }
+
+.reminder-detail-value { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; min-height: 32px; }
+.reminder-detail-time { color: var(--color-ink); font-weight: 650; font-variant-numeric: tabular-nums; }
+.reminder-time-item.emphasized .reminder-detail-value { padding: 5px 8px; border-radius: 10px; background: rgba(214, 66, 79, .1); box-shadow: inset 3px 0 0 var(--upcoming-accent); }
+.reminder-time-item.emphasized .reminder-detail-time { color: var(--upcoming-accent); font-weight: 750; }
+.reminder-time-item.inactive .reminder-detail-time, .reminder-off { color: var(--color-muted); font-weight: 500; }
+.reminder-lead { color: var(--upcoming-accent); font-size: 11.5px; font-weight: 700; }
+.reminder-state { padding: 2px 6px; border-radius: 999px; background: var(--control-bg); color: var(--color-muted); font-size: 10px; font-weight: 650; }
+.created-time-item { color: var(--color-muted); }
+[data-theme="dark"] .reminder-time-item.emphasized .reminder-detail-value { background: rgba(255, 123, 134, .13); }
 
 .category-picker {
   position: relative;

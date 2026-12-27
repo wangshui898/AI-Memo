@@ -82,5 +82,6 @@
 | AI 助手文字发送一次点按并收起输入法 | `AssistantView.vue` 发送按钮可发送时 `pointerdown` 阻止默认焦点转移并直接 `send()`，方法主动 blur 输入框及当前焦点；草稿清空使后续 click 幂等，回车发送也收键盘；streaming 时按钮仍为停止 | 类型检查、23文件132用例、生产构建与 Capacitor 同步通过；不改消息/模型数据；Android WebView 真机首次点按、收键盘和停止触控由用户确认 |
 | AI 助手输入法弹出时最新内容保持在键盘上方 | `assistantViewportHeight` 按 `visualViewport.height` 绑定助手页高度并监听 resize；输入框 focus 立即及键盘动画多个时点调用 `restoreLatestPosition`，resize 后下一帧在聚焦/键盘可见时贴底；blur/卸载清理任务，键盘稳定后仍可手动上滑历史 | 类型检查、23文件132用例、生产构建与 Capacitor 同步通过；不改数据/模型；Android 各厂商输入法覆盖与滚动落点由用户真机确认 |
 | AI 修改卡的确认/撤销被输入条挡住 | footer 在 streaming 结束后才渲染，旧自动滚动未追踪该变化，按钮增高落到裁剪边界外。自动跟随现跟踪最后消息/全局 streaming 与 actionableActionCardId；可操作修改卡出现后 nextTick+RAF 按最终高度 auto 贴底，聊天底部留白28px、scroll-padding30px；Flex输入条不覆盖内容 | `AssistantView.vue`、`AssistantActionCard.vue`；24文件136用例、类型检查、生产构建与Cap同步通过；真实修改回复后按钮完整显示、确认/撤销触控与键盘态贴底由用户确认 |
+| 备忘录卡片与详情双时间展示 | 卡片独立两行：计划时间、提醒时间；使用实际reminderAt，未开启显示未开启；提醒开启且不同于计划时浅红底/左边线/加粗红字，提前延后红字保留，其他卡片区域不变。详情把计划、提醒置顶，显示偏移与提醒状态，创建时间移到最后；改时间重排逻辑保持 | `MemoCard.vue`、`MemoDetailView.vue`；类型检查、24文件136用例、生产构建与Cap同步通过；相同/不同/未开启状态的强调层级、详情顺序与真机观感由用户确认 |
 
 上述验收由用户执行，不因文档更新而视为已通过。
