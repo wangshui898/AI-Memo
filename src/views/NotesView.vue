@@ -25,6 +25,7 @@ const error = ref('');
 const completedClearing = ref(false);
 const completedError = ref('');
 const copyNotice = ref('');
+const copyCandidate = ref<QuickNote | null>(null);
 let copyNoticeTimer: number | null = null;
 const listRef = ref<HTMLElement | null>(null);
 
@@ -90,8 +91,21 @@ const { draggingIndex, armedIndex, dropIndex, dragOffsetY, itemOffsets, onPointe
       error.value = cause instanceof Error ? cause.message : '调整便签顺序失败。';
     }
   },
-  { delay: 600, copyDelay: 2000, onLongPressCopy: (index) => { const note = visibleNotes.value[index]; if (note) void copyNote(note); } },
+  { delay: 600, copyDelay: 2000, onLongPressCopy: (index) => showCopyAction(index) },
 );
+
+function showCopyAction(index: number) {
+  const note = visibleNotes.value[index];
+  if (!note) return;
+  copyCandidate.value = note;
+  navigator.vibrate?.(20);
+}
+
+async function confirmCopyAction() {
+  const note = copyCandidate.value;
+  copyCandidate.value = null;
+  if (note) await copyNote(note);
+}
 
 function showCopyNotice(message: string) {
   copyNotice.value = message;
@@ -148,6 +162,7 @@ async function clearCompletedNotes() {
 let disposeBack: (() => void) | null = null;
 onMounted(() => {
   disposeBack = setBackHandler(() => {
+    if (copyCandidate.value) { copyCandidate.value = null; return true; }
     if (showForm.value) { showForm.value = false; return true; }
     if (completedOpen.value) { completedOpen.value = false; return true; }
     return false;
@@ -201,6 +216,15 @@ onBeforeUnmount(() => {
     <button type="button" class="notes-fab" aria-label="新增便签" @click="showForm = true">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13" /></svg>
     </button>
+
+    <Transition name="copy-action">
+      <div v-if="copyCandidate" class="copy-action-layer" @pointerdown.self="copyCandidate = null">
+        <button type="button" class="copy-action-button" @pointerdown.stop @click.stop="confirmCopyAction">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2" /></svg>
+          <span>复制便签内容</span>
+        </button>
+      </div>
+    </Transition>
 
     <div v-if="completedOpen" class="completed-dismiss" @pointerdown.stop="completedOpen = false"></div>
     <Transition name="completed-pop">
@@ -263,6 +287,7 @@ onBeforeUnmount(() => {
 .note-row { display: flex; align-items: flex-start; gap: 7px; padding: 10px 11px 10px 9px !important; border-radius: 18px !important; cursor: pointer; transition: transform .22s cubic-bezier(.2, .8, .2, 1), opacity .16s ease, border-color .22s ease, box-shadow .22s ease; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .note-row > .reorder-handle { margin-top: 1px; }
 .note-row.drag-ready { border-color: rgba(79, 140, 255, .46) !important; box-shadow: 0 14px 34px rgba(79, 140, 255, .22); transform: translateY(-2px) scale(1.012); }
+.note-row.drag-ready, .note-row.dragging { touch-action: none; }
 .note-row.dragging { z-index: 38; opacity: .94; box-shadow: 0 16px 36px rgba(79,140,255,.28); transition: none; will-change: transform; }
 .note-row.drop-target:not(.dragging) { border-color: rgba(79, 110, 247, .48) !important; box-shadow: 0 0 0 2px rgba(79, 110, 247, .12), var(--glass-shadow); }
 .note-row.pinned { border-color: rgba(79,140,255,.32) !important; }
@@ -285,6 +310,11 @@ onBeforeUnmount(() => {
 .notes-fab { position: fixed; right: max(18px, calc((100vw - 760px) / 2 + 18px)); bottom: var(--fab-bottom); z-index: 20; display: grid; place-items: center; width: var(--fab-size); height: var(--fab-size); padding: 0; border: 1px solid var(--glass-border); border-radius: 50%; background: var(--glass-bg-strong); box-shadow: var(--glass-shadow-float), 0 10px 24px rgba(79, 110, 247, .16); color: var(--accent); cursor: pointer; backdrop-filter: blur(var(--glass-blur)) saturate(150%); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%); transition: transform .16s ease; }
 .notes-fab:active { transform: scale(.92); }
 .notes-fab svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.copy-action-layer { position: fixed; inset: 0; z-index: 59; display: flex; align-items: flex-end; justify-content: center; padding: 0 18px calc(var(--fab-bottom) + var(--fab-size) + 16px); background: transparent; }
+.copy-action-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 1px solid rgba(255, 255, 255, .32); border-radius: 999px; background: linear-gradient(135deg, #4f8cff 0%, #756cf5 58%, #5d8df7 100%); color: #fff; font-size: 13px; font-weight: 650; box-shadow: 0 12px 30px rgba(66, 87, 190, .32), inset 0 1px 0 rgba(255, 255, 255, .26); cursor: pointer; }
+.copy-action-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.copy-action-enter-active, .copy-action-leave-active { transition: opacity .16s ease, transform .18s cubic-bezier(.2, .8, .2, 1); }
+.copy-action-enter-from, .copy-action-leave-to { opacity: 0; transform: translateY(8px) scale(.94); }
 .copy-toast { position: fixed; right: 16px; bottom: calc(var(--fab-bottom) + var(--fab-size) + 12px); left: 16px; z-index: 58; width: fit-content; max-width: calc(100vw - 32px); margin: 0 auto; padding: 9px 14px; border-radius: 999px; color: var(--color-ink); font-size: 12px; font-weight: 600; text-align: center; pointer-events: none; }
 .copy-toast-enter-active, .copy-toast-leave-active { transition: opacity .16s ease, transform .16s ease; }
 .copy-toast-enter-from, .copy-toast-leave-to { opacity: 0; transform: translateY(6px) scale(.96); }

@@ -63,6 +63,7 @@ export function useLongPressReorder(
   let startX = 0;
   let startY = 0;
   let pointerId = -1;
+  let touchIdentifier: number | null = null;
   let capturedElement: HTMLElement | null = null;
   let dragBoxes: ReorderBox[] = [];
   let finalizing = false;
@@ -85,6 +86,7 @@ export function useLongPressReorder(
     try { if (pointerId >= 0) capturedElement?.releasePointerCapture?.(pointerId); } catch { /* ignore */ }
     capturedElement = null;
     pointerId = -1;
+    touchIdentifier = null;
   }
 
   function suppressNextClick() {
@@ -119,6 +121,8 @@ export function useLongPressReorder(
     dragBoxes = collectBoxes();
     armedIndex.value = index;
     lockClickUntilRelease();
+    // 长按已成立：立即捕获当前指针，避免滚动容器接管后续移动。
+    try { capturedElement?.setPointerCapture?.(pointerId); } catch { /* ignore */ }
     navigator.vibrate?.(15);
   }
 
@@ -184,26 +188,25 @@ export function useLongPressReorder(
     }, delay);
   }
 
-  function onPointerMove(event: PointerEvent) {
-    if (finalizing || (pointerId >= 0 && event.pointerId !== pointerId)) return;
-    const distance = Math.hypot(event.clientX - startX, event.clientY - startY);
+  function moveGesture(clientX: number, clientY: number, prevent: () => void) {
+    const distance = Math.hypot(clientX - startX, clientY - startY);
     if (draggingIndex.value !== null) {
-      event.preventDefault();
-      dragOffsetY.value = event.clientY - startY;
+      prevent();
+      dragOffsetY.value = clientY - startY;
       const from = draggingIndex.value;
-      const closest = nearestIndex(event.clientY, from);
+      const closest = nearestIndex(clientY, from);
       dropIndex.value = closest;
       updatePreview(from, closest);
       return;
     }
     if (armedIndex.value !== null) {
       if (distance <= 4) return;
-      event.preventDefault();
+      prevent();
       clearCopyTimer();
       lockClickUntilRelease();
       draggingIndex.value = armedIndex.value;
       dropIndex.value = armedIndex.value;
-      dragOffsetY.value = event.clientY - startY;
+      dragOffsetY.value = clientY - startY;
       armedIndex.value = null;
       navigator.vibrate?.(12);
       return;
@@ -213,6 +216,37 @@ export function useLongPressReorder(
       pressedIndex = null;
       releaseCapture();
     }
+  }
+
+  function onPointerMove(event: PointerEvent) {
+    if (finalizing || (pointerId >= 0 && event.pointerId !== pointerId)) return;
+    moveGesture(event.clientX, event.clientY, () => event.preventDefault());
+  }
+
+  function activeTouch(event: TouchEvent): Touch | null {
+    if (touchIdentifier !== null) {
+      for (const touch of Array.from(event.touches)) {
+        if (touch.identifier === touchIdentifier) return touch;
+      }
+    }
+    return event.touches[0] ?? null;
+  }
+
+  function onTouchStart(event: TouchEvent) {
+    if (touchIdentifier === null) touchIdentifier = event.changedTouches[0]?.identifier ?? null;
+  }
+
+  function onTouchMove(event: TouchEvent) {
+    if (finalizing || (pressedIndex === null && armedIndex.value === null && draggingIndex.value === null)) return;
+    const touch = activeTouch(event);
+    if (!touch) return;
+    moveGesture(touch.clientX, touch.clientY, () => event.preventDefault());
+  }
+
+  function onTouchEnd(event: TouchEvent) {
+    const ended = Array.from(event.changedTouches).some((touch) => touch.identifier === touchIdentifier);
+    if (ended) touchIdentifier = null;
+    if (ended && (pressedIndex !== null || armedIndex.value !== null || draggingIndex.value !== null)) finish(event.type === 'touchcancel');
   }
 
   function finish(cancelled = false) {
@@ -262,6 +296,10 @@ export function useLongPressReorder(
     window.addEventListener('pointermove', onPointerMove, { passive: false });
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerCancel);
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
+    window.addEventListener('touchend', onTouchEnd, { passive: true });
+    window.addEventListener('touchcancel', onTouchEnd, { passive: true });
   });
   onBeforeUnmount(() => {
     clearTimers();
@@ -270,6 +308,10 @@ export function useLongPressReorder(
     window.removeEventListener('pointermove', onPointerMove);
     window.removeEventListener('pointerup', onPointerUp);
     window.removeEventListener('pointercancel', onPointerCancel);
+    window.removeEventListener('touchstart', onTouchStart);
+    window.removeEventListener('touchmove', onTouchMove);
+    window.removeEventListener('touchend', onTouchEnd);
+    window.removeEventListener('touchcancel', onTouchEnd);
   });
 
   return { draggingIndex, armedIndex, dropIndex, dragOffsetY, itemOffsets, onPointerDown, onClickCapture };

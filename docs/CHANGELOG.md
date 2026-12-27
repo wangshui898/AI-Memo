@@ -4,6 +4,18 @@
 
 ## [未发布] - 2026-12-26
 
+### 修复卡片主体长按拖动与便签长按复制按钮
+
+- 根因：四点手柄使用 `touch-action:none`，所以按下即可拖动；卡片主体仍是 `touch-action:pan-y`，Android WebView 在按住后首次移动时会先把 Pointer 序列判为滚动并发送 `pointercancel`，导致 0.6 秒拖动只在部分设备/鼠标场景有效。
+- `useLongPressReorder` 在主体长按 600ms 成立时立即对当前卡片 `setPointerCapture`，并新增 window 级被动/非被动分离的原生 Touch 监听：`touchstart` 记录触点，`touchmove {passive:false}` 仅在 `drag-ready` 或真正拖动时 `preventDefault`，在浏览器开始滚动前接管手势；长按前移动超过阈值仍不阻止原生滚动。`touchend/touchcancel` 与 Pointer 事件共用幂等结束逻辑。
+- 备忘录与便签主体统一为：按住 0.6 秒进入可拖动 → 移动即跟随手指、其他卡片实时让位 → 松手乐观重排并持久化；四点手柄仍按下立即拖动。
+- 便签长按静止到 2 秒不再自动复制，改为弹出蓝紫渐变“复制便签内容”操作按钮并轻震动；用户点击按钮才调用剪贴板，复制后显示 toast。点空白处或返回键关闭按钮；开始移动拖动会取消2秒按钮计时，不触发详情跳转。
+
+### 长按拖动修复验证
+
+- `npm run typecheck` 通过；Vitest 5 共 20 个测试文件、114 个用例全部通过；Vite 8.4.6 生产构建通过；Capacitor 9.2.1 `cap sync android` 成功。
+- 动态让位纯函数与全部既有业务回归保持通过；原生 Touch 手势时序、Android WebView pointer-capture 与 `touchmove.preventDefault` 必须由用户真机确认：应分别测试卡片主体静止0.6秒后移动、0.6秒前直接上下滑滚动、四点立即拖，以及便签静止2秒出现复制按钮后点击复制。
+
 ### 输入法贴底空白修复与新增/编辑弹层视觉统一
 
 - 修复“底栏已隐藏但输入框与键盘间仍有大段空白”：根因是仅对底栏做透明位移，页面仍引用完整 `--nav-clearance`（含底部导航高度+偏移+安全区）。`useKeyboardVisibility` 现在在键盘态同步切换 `<html class="keyboard-open">`；全局覆盖 `--safe-bottom:0`、`--nav-clearance:10px`、`--fab-bottom:10px`，AI助手及编辑页底部只留 10px 呼吸间距，失焦/键盘收起恢复原值。
