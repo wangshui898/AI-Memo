@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+import type { MemoListItem } from '@/services';
+import { DEFAULT_MEMO_SORT, nextMemoSort, sortMemos } from '@/utils/memoSort';
+
+function memo(id: string, patch: Partial<MemoListItem>): MemoListItem {
+  return {
+    id, title: id, content: '', remarks: '', categoryId: null, scheduledAt: null, timezone: null,
+    remindBeforeMinutes: 0, remindAfterMinutes: 0, priority: 'normal', status: 'active', source: 'manual',
+    createdAt: 1, updatedAt: 1, completedAt: null, pinnedAt: null, deletedAt: null,
+    assistantOperationId: null, categoryName: null, categoryIcon: null, categoryColor: null,
+    reminderStatus: null, reminderAt: null, ...patch,
+  };
+}
+
+describe('memo list sorting', () => {
+  const items = [
+    memo('普通', { priority: 'normal', scheduledAt: 300, createdAt: 30, title: 'B任务' }),
+    memo('紧急', { priority: 'urgent', scheduledAt: 100, createdAt: 10, title: 'A任务' }),
+    memo('重要置顶', { priority: 'important', scheduledAt: null, createdAt: 20, title: 'C任务', pinnedAt: 99 }),
+    memo('重要', { priority: 'important', scheduledAt: 200, createdAt: 20, title: 'A任务' }),
+  ];
+
+  it('cycles priority low-to-high, high-to-low and back to default', () => {
+    const ascending = nextMemoSort(DEFAULT_MEMO_SORT, 'priority');
+    expect(ascending).toEqual({ field: 'priority', direction: 'asc' });
+    expect(sortMemos(items, ascending).map((item) => item.id)).toEqual(['重要置顶', '普通', '重要', '紧急']);
+    const descending = nextMemoSort(ascending, 'priority');
+    expect(sortMemos(items, descending).map((item) => item.id)).toEqual(['重要置顶', '紧急', '重要', '普通']);
+    expect(nextMemoSort(descending, 'priority')).toEqual(DEFAULT_MEMO_SORT);
+  });
+
+  it('sorts due time in both directions while keeping missing due dates last', () => {
+    const near = { field: 'due' as const, direction: 'asc' as const };
+    expect(sortMemos(items, near).map((item) => item.id)).toEqual(['重要置顶', '紧急', '重要', '普通']);
+    expect(sortMemos(items, { field: 'due', direction: 'desc' }).map((item) => item.id)).toEqual(['重要置顶', '普通', '重要', '紧急']);
+  });
+
+  it('supports newest creation, title order and stable ties', () => {
+    expect(sortMemos(items, { field: 'created', direction: 'desc' }).map((item) => item.id)).toEqual(['重要置顶', '普通', '重要', '紧急']);
+    expect(sortMemos(items, { field: 'title', direction: 'asc' }).map((item) => item.id)).toEqual(['重要置顶', '紧急', '重要', '普通']);
+    expect(nextMemoSort(DEFAULT_MEMO_SORT, 'created')).toEqual({ field: 'created', direction: 'desc' });
+  });
+});

@@ -4,6 +4,14 @@
 
 ## [未发布] - 2026-12-26
 
+### 检查更新后台持久化与备忘录筛选排序
+
+- “关于 AI-Memo”的检查说明精简为“从 GitHub Release 获取正式版本”。新增 `useUpdateStore` 全局 Pinia store：检查中、已是最新、发现版本、下载进度、权限/安装器、错误和已下载路径由 store 持有；点击检查后离开页面不会取消 Promise，返回时直接读取当前状态。关键阶段写入 `app_settings['update.state.v1']`，重启后恢复最近结果；若上次停在 checking/downloading 等不可恢复阶段，则提示重新检查或重新下载。
+- 加速器保存仍走配置项并会重置旧检查反馈为 idle；`AboutPanel` 改为从 store 执行检查、取消、下载与继续安装，不再因路由切换丢失反馈。该状态键不进入配置备份；配置初始化清空 `app_settings` 时一并恢复初始 idle。
+- 新增 `src/utils/memoSort.ts` 与 `tests/memoSort.spec.ts`：`nextMemoSort` 采用首次点选进入默认方向、再点反向、第三次恢复默认；优先级普通→重要→紧急/反向，到期时间临近/较晚且无时间项最后，创建时间最新/最早，标题按中文 locale 数字感知升降序。置顶项始终优先，同值保持原相对顺序；默认模式返回原顺序以保留手工拖动。
+- `MemoHomeView` 在列表标题工具区最右侧加入筛选排序图标与不透明主题渐变菜单；每项前显示 `↕/↑/↓`，显示当前方向说明和活动圆点，支持恢复默认。排序作用于 `displayedMemos` 纯展示层，不改 SQLite；非默认排序时根拖拽直接返回且 `MemoCard.reorderDisabled` 隐藏四点手柄，恢复默认后继续原来拖拽。批量选择与统计数量仍对应完整当前结果集。
+- `tests/updateService.spec.ts` 增至5用例，新增后台检查结果写入 `update.state.v1` 并在新 Pinia 实例 hydrate 恢复；排序新增3用例。`npm run typecheck`、Vitest 5 共 27 个测试文件、147 个用例、Vite 生产构建与 Capacitor 同步通过；切页后台继续、重启恢复、排序菜单触控和方向循环由用户真机验收。
+
 ### 关于入口移至末尾、默认 ghproxy 加速器与 Actions 内部 APK 重命名
 
 - `SettingsView` 把“关于 AI-Memo”从 APP 图标前移到设置列表最后一项；`sectionIds`、模板与组件路由保持，当前顺序末尾为图标设置、统计功能、权限检查、关于 AI-Memo。

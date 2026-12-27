@@ -10,6 +10,7 @@ import {
 import { DefaultSettingsService } from './settingsService';
 
 export const UPDATE_ACCELERATOR_SETTING_KEY = 'update.accelerator_prefix';
+export const UPDATE_STATE_SETTING_KEY = 'update.state.v1';
 export const UPDATE_REPOSITORY = 'wangshui898/AI-Memo';
 export const UPDATE_OFFICIAL_MANIFEST_URL = `https://github.com/${UPDATE_REPOSITORY}/releases/latest/download/update.json`;
 export const DEFAULT_UPDATE_ACCELERATOR = 'https://ghproxy.com/';

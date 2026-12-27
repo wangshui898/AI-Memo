@@ -9,6 +9,14 @@ import { useMemoStore } from '@/stores/memo';
 import { usePreferencesStore } from '@/stores/preferences';
 import { useUiStore } from '@/stores/ui';
 import { crossedMemoTimeBoundary } from '@/utils/memoTimeState';
+import {
+  DEFAULT_MEMO_SORT,
+  nextMemoSort,
+  sortMemos,
+  type MemoSortDirection,
+  type MemoSortField,
+  type MemoSortState,
+} from '@/utils/memoSort';
 
 const appStore = useAppStore();
 const memoStore = useMemoStore();
@@ -22,6 +30,8 @@ const currentTime = ref(Date.now());
 const batchMode = ref(false);
 const selectedIds = ref<string[]>([]);
 const bulkBusy = ref(false);
+const sortMenuOpen = ref(false);
+const memoSort = ref<MemoSortState>({ ...DEFAULT_MEMO_SORT });
 let clockTimer: number | null = null;
 
 const visibleCategories = computed(() => {
@@ -57,6 +67,14 @@ const emptyText = computed(() => {
 });
 
 const allDeletedSelected = computed(() => memoStore.memos.length > 0 && memoStore.memos.every((memo) => selectedIds.value.includes(memo.id)));
+const displayedMemos = computed(() => sortMemos(memoStore.memos, memoSort.value));
+const sortActive = computed(() => memoSort.value.field !== null);
+const sortOptions: Array<{ field: MemoSortField; label: string }> = [
+  { field: 'priority', label: '优先级' },
+  { field: 'due', label: '到期时间' },
+  { field: 'created', label: '创建时间' },
+  { field: 'title', label: '标题' },
+];
 const canClearCurrentView = computed(() => {
   if (memoStore.smartFilter === 'overdue') return memoStore.stats.overdue > 0;
   if (memoStore.smartFilter === 'completed') return memoStore.stats.completed > 0;
@@ -94,8 +112,43 @@ async function deleteMemo(id: string) {
 }
 
 function handleReorderPointerDown(event: PointerEvent, index: number) {
-  if (batchMode.value) return;
+  if (batchMode.value || sortActive.value) return;
   onPointerDown(event, index);
+}
+
+function cycleMemoSort(field: MemoSortField) {
+  memoSort.value = nextMemoSort(memoSort.value, field);
+}
+
+function resetMemoSort() {
+  memoSort.value = { ...DEFAULT_MEMO_SORT };
+}
+
+function sortArrow(field: MemoSortField): string {
+  if (memoSort.value.field !== field) return '↕';
+  return memoSort.value.direction === 'asc' ? '↑' : '↓';
+}
+
+function sortDescription(field: MemoSortField): string {
+  if (memoSort.value.field !== field) {
+    if (field === 'priority') return '低 → 高 → 高 → 低';
+    if (field === 'due') return '按计划到期时间';
+    if (field === 'created') return '按创建时间';
+    return '按名称排序';
+  }
+  const ascending = memoSort.value.direction === 'asc';
+  if (field === 'priority') return ascending ? '低 → 高（普通到紧急）' : '高 → 低（紧急到普通）';
+  if (field === 'due') return ascending ? '临近到期优先' : '较晚到期优先';
+  if (field === 'created') return ascending ? '最早创建优先' : '最新创建优先';
+  return ascending ? '名称升序 A → Z' : '名称降序 Z → A';
+}
+
+function sortDirectionLabel(): string {
+  const field = memoSort.value.field;
+  if (!field) return '';
+  const label = sortOptions.find((item) => item.field === field)?.label ?? '';
+  const direction: MemoSortDirection = memoSort.value.direction;
+  return `${label}${direction === 'asc' ? '升序' : '降序'}`;
 }
 
 async function toggleComplete(id: string) {
@@ -232,47 +285,68 @@ onBeforeUnmount(() => {
 
     <div class="list-heading">
       <span class="heading-copy">{{ listTitle }} · {{ memoStore.memos.length }} 条<span v-if="memoStore.loading && !memoStore.initialized" class="loading-text">加载中…</span></span>
-
-      <button
-        v-if="canClearCurrentView"
-        type="button"
-        class="heading-action danger"
-        :disabled="bulkBusy"
-        @click="clearCurrentView"
-      >
-        {{ bulkBusy ? '处理中…' : '一键清空' }}
-      </button>
-
-      <div v-if="memoStore.smartFilter === 'deleted'" class="heading-actions">
+      <div class="heading-tools">
         <button
-          v-if="!batchMode"
+          v-if="canClearCurrentView"
           type="button"
-          class="heading-action"
-          :disabled="bulkBusy || memoStore.memos.length === 0"
-          @click="enterBatchMode"
+          class="heading-action danger"
+          :disabled="bulkBusy"
+          @click="clearCurrentView"
         >
-          批量处理
+          {{ bulkBusy ? '处理中…' : '一键清空' }}
         </button>
-        <template v-else>
-          <button type="button" class="heading-action" :disabled="bulkBusy" @click="toggleSelectAll">
-            {{ allDeletedSelected ? '取消全选' : '全选' }}
-          </button>
+
+        <div v-if="memoStore.smartFilter === 'deleted'" class="heading-actions">
           <button
+            v-if="!batchMode"
             type="button"
-            class="heading-action danger"
-            :disabled="bulkBusy || selectedIds.length === 0"
-            @click="purgeSelected"
+            class="heading-action"
+            :disabled="bulkBusy || memoStore.memos.length === 0"
+            @click="enterBatchMode"
           >
-            {{ bulkBusy ? '处理中…' : `删除（${selectedIds.length}）` }}
+            批量处理
           </button>
-          <button type="button" class="heading-action" :disabled="bulkBusy" @click="exitBatchMode">完成</button>
-        </template>
+          <template v-else>
+            <button type="button" class="heading-action" :disabled="bulkBusy" @click="toggleSelectAll">
+              {{ allDeletedSelected ? '取消全选' : '全选' }}
+            </button>
+            <button
+              type="button"
+              class="heading-action danger"
+              :disabled="bulkBusy || selectedIds.length === 0"
+              @click="purgeSelected"
+            >
+              {{ bulkBusy ? '处理中…' : `删除（${selectedIds.length}）` }}
+            </button>
+            <button type="button" class="heading-action" :disabled="bulkBusy" @click="exitBatchMode">完成</button>
+          </template>
+        </div>
+
+        <div class="sort-control" :class="{ open: sortMenuOpen }">
+          <button type="button" class="sort-trigger" :class="{ active: sortActive }" :aria-expanded="sortMenuOpen" aria-haspopup="menu" :aria-label="sortActive ? `筛选和排序，当前：${sortDirectionLabel()}` : '筛选和排序备忘录'" title="筛选和排序" @click.stop="sortMenuOpen = !sortMenuOpen">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4" /><circle cx="8" cy="7" r="2" /><circle cx="15" cy="12" r="2" /></svg>
+            <span v-if="sortActive" class="sort-active-dot" aria-hidden="true"></span>
+          </button>
+          <Teleport to="body">
+            <div v-if="sortMenuOpen" class="sort-dismiss" aria-hidden="true" @pointerdown.stop @click.prevent.stop="sortMenuOpen = false"></div>
+          </Teleport>
+          <Transition name="sort-pop">
+            <div v-if="sortMenuOpen" class="sort-menu glass-surface" role="menu" aria-label="排序方式" @click.stop>
+              <div class="sort-menu-head"><strong>筛选排序</strong><button v-if="sortActive" type="button" @click="resetMemoSort">恢复默认</button></div>
+              <button v-for="option in sortOptions" :key="option.field" type="button" class="sort-option" :class="{ active: memoSort.field === option.field }" role="menuitemradio" :aria-checked="memoSort.field === option.field" @click="cycleMemoSort(option.field)">
+                <span class="sort-arrow" :class="{ active: memoSort.field === option.field }">{{ sortArrow(option.field) }}</span>
+                <span class="sort-option-copy"><strong>{{ option.label }}</strong><small>{{ sortDescription(option.field) }}</small></span>
+              </button>
+              <p class="sort-tip">优先级与时间再次点击会切换方向，第三次恢复默认；排序时暂停拖拽。</p>
+            </div>
+          </Transition>
+        </div>
       </div>
     </div>
 
-    <div v-if="memoStore.memos.length > 0" ref="listRef" class="memo-list" @click.capture="onClickCapture">
+    <div v-if="displayedMemos.length > 0" ref="listRef" class="memo-list" @click.capture="onClickCapture">
       <MemoCard
-        v-for="(memo, index) in memoStore.memos"
+        v-for="(memo, index) in displayedMemos"
         :key="memo.id"
         :memo="memo"
         :now="currentTime"
@@ -280,6 +354,7 @@ onBeforeUnmount(() => {
         :completing="completingId === memo.id"
         :alarm-busy="alarmBusyId === memo.id"
         :category-busy="categoryBusyId === memo.id"
+        :reorder-disabled="sortActive"
         :selectable="batchMode && memo.deletedAt !== null"
         :selected="selectedIds.includes(memo.id)"
         :class="{ dragging: draggingIndex === index, 'drag-ready': armedIndex === index, 'drop-target': dropIndex === index && draggingIndex !== null && dropIndex !== draggingIndex }"
@@ -332,11 +407,37 @@ onBeforeUnmount(() => {
 .tone-red .stat-value { color: #d9534f; }
 .list-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; min-height: 30px; margin: 0 4px 9px; color: var(--color-muted); font-size: 12px; font-weight: 500; }
 .heading-copy { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.heading-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; margin-left: auto; }
 .heading-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-left: auto; }
+.heading-tools .heading-actions { margin-left: 0; }
 .heading-action { display: inline-flex; align-items: center; justify-content: center; min-height: 28px; padding: 0 11px; border: 1px solid var(--glass-border); border-radius: 999px; background: var(--glass-bg); color: var(--color-ink); font: inherit; font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer; transition: transform .15s ease, background .15s ease, opacity .15s ease; }
 .heading-action.danger { border-color: rgba(217, 83, 79, .26); background: var(--danger-surface); color: var(--danger); }
 .heading-action:active:not(:disabled) { transform: scale(.95); }
 .heading-action:disabled { opacity: .45; cursor: default; }
+.sort-control { position: relative; flex: none; }
+.sort-control.open { z-index: 46; }
+.sort-trigger { position: relative; display: grid; place-items: center; width: 30px; height: 28px; padding: 0; border: 1px solid var(--glass-border); border-radius: 10px; background: var(--glass-bg); color: var(--color-muted); cursor: pointer; transition: transform .15s ease, color .15s ease, background .15s ease; }
+.sort-trigger:active { transform: scale(.94); }
+.sort-trigger.active { border-color: rgba(79, 140, 255, .3); background: rgba(79, 140, 255, .12); color: var(--accent); }
+.sort-trigger svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sort-active-dot { position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--color-bg); }
+.sort-dismiss { position: fixed; inset: 0; z-index: 44; background: transparent; touch-action: none; }
+.sort-menu { position: absolute; top: calc(100% + 7px); right: 0; z-index: 46; width: min(78vw, 250px); padding: 6px; border: 1px solid rgba(255, 255, 255, .72); border-radius: 16px !important; background: linear-gradient(145deg, #eef4ff 0%, #f6f2ff 52%, #eaf8f7 100%) !important; box-shadow: 0 16px 38px rgba(30, 45, 82, .24); backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+[data-theme="dark"] .sort-menu { border-color: rgba(255, 255, 255, .12); background: linear-gradient(145deg, #0f172a 0%, #151c32 52%, #112124 100%) !important; box-shadow: 0 18px 42px rgba(0, 0, 0, .48); }
+.sort-menu-head { display: flex; align-items: center; justify-content: space-between; min-height: 30px; padding: 1px 5px 4px 7px; }
+.sort-menu-head strong { color: var(--color-ink); font-size: 11.5px; font-weight: 700; }
+.sort-menu-head button { border: 0; border-radius: 8px; background: transparent; padding: 5px 7px; color: var(--accent); font-size: 10px; font-weight: 650; cursor: pointer; }
+.sort-option { display: grid; grid-template-columns: 25px minmax(0, 1fr); align-items: center; gap: 6px; width: 100%; min-height: 43px; padding: 5px 7px; border: 1px solid transparent; border-radius: 11px; background: transparent; color: var(--color-ink); text-align: left; cursor: pointer; }
+.sort-option:active { transform: scale(.985); }
+.sort-option.active { border-color: rgba(79, 140, 255, .2); background: rgba(79, 140, 255, .1); }
+.sort-arrow { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 8px; background: var(--control-bg); color: var(--color-muted); font-size: 15px; font-weight: 750; }
+.sort-arrow.active { background: rgba(79, 140, 255, .15); color: var(--accent); }
+.sort-option-copy { display: flex; min-width: 0; flex-direction: column; gap: 1px; }
+.sort-option-copy strong { font-size: 11.5px; font-weight: 700; }
+.sort-option-copy small { overflow: hidden; color: var(--color-muted); font-size: 9.5px; text-overflow: ellipsis; white-space: nowrap; }
+.sort-tip { margin: 4px 4px 1px; padding: 6px 7px; border-radius: 9px; background: var(--surface-tint); color: var(--color-muted); font-size: 9.5px; line-height: 1.45; }
+.sort-pop-enter-active, .sort-pop-leave-active { transition: opacity .15s ease, transform .17s ease; transform-origin: top right; }
+.sort-pop-enter-from, .sort-pop-leave-to { opacity: 0; transform: translateY(-5px) scale(.98); }
 .loading-text { color: var(--accent); }
 .memo-list { display: flex; flex-direction: column; gap: 11px; }
 .empty-state { padding: 36px 20px; border-radius: 24px; color: var(--color-muted); text-align: center; }

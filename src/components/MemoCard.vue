@@ -6,7 +6,7 @@ import { formatDateTime, priorityLabel } from '@/utils/format';
 import { memoTimeState, memoTimeUrgency } from '@/utils/memoTimeState';
 import { reminderTriggerAt } from '@/utils/reminderTime';
 
-const props = defineProps<{ memo: MemoListItem; categories: Category[]; now?: number; completing?: boolean; alarmBusy?: boolean; categoryBusy?: boolean; selectable?: boolean; selected?: boolean }>();
+const props = defineProps<{ memo: MemoListItem; categories: Category[]; now?: number; completing?: boolean; alarmBusy?: boolean; categoryBusy?: boolean; selectable?: boolean; selected?: boolean; reorderDisabled?: boolean }>();
 const emit = defineEmits<{
   (event: 'toggle-pin', id: string): void;
   (event: 'toggle-complete', id: string): void;
@@ -103,7 +103,7 @@ const statusText = computed(() => {
         <h3 class="memo-title">{{ memo.title }}</h3>
       </div>
       <div class="card-tools">
-        <span v-if="!props.selectable" class="reorder-handle" data-reorder-handle draggable="false" aria-hidden="true" title="按住四点拖动" @dragstart.prevent @contextmenu.prevent @click.prevent.stop>
+        <span v-if="!props.selectable && !props.reorderDisabled" class="reorder-handle" data-reorder-handle draggable="false" aria-hidden="true" title="按住四点拖动" @dragstart.prevent @contextmenu.prevent @click.prevent.stop>
           <svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="2" /><circle cx="15" cy="9" r="2" /><circle cx="9" cy="15" r="2" /><circle cx="15" cy="15" r="2" /></svg>
         </span>
         <button v-if="!props.selectable && memo.deletedAt" type="button" class="pin-button restore" aria-label="恢复备忘录" @click.prevent.stop="emit('restore', memo.id)">恢复</button>

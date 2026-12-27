@@ -1,24 +1,20 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { storeToRefs } from 'pinia';
 import { appIconUrl } from '@/constants/appIcons';
 import { iconBridge } from '@/native/iconBridge';
-import type { InstalledAppInfo, UpdateDownloadProgress } from '@/native/appUpdaterBridge';
+import type { InstalledAppInfo } from '@/native/appUpdaterBridge';
 import { getServiceRegistry } from '@/services/runtime';
-import type { UpdateCheckResult } from '@/services';
+import { useUpdateStore } from '@/stores/update';
 
-type UpdatePhase = 'idle' | 'checking' | 'latest' | 'available' | 'downloading' | 'ready' | 'installing' | 'permission' | 'installer' | 'error';
-
+const updateStore = useUpdateStore();
+const { phase, checkResult, error, progress } = storeToRefs(updateStore);
 const installed = ref<InstalledAppInfo>({ versionName: '1.0.0', versionCode: 0 });
 const accelerator = ref('');
 const savedAccelerator = ref('');
 const acceleratorBusy = ref(false);
 const acceleratorMessage = ref('');
 const acceleratorError = ref(false);
-const phase = ref<UpdatePhase>('idle');
-const checkResult = ref<UpdateCheckResult | null>(null);
-const error = ref('');
-const progress = ref<UpdateDownloadProgress>({ downloaded: 0, total: 0, percent: 0 });
-let downloadedPath = '';
 
 const iconUrl = computed(() => appIconUrl(iconBridge.getStyle()));
 const busy = computed(() => ['checking', 'downloading', 'ready', 'installing'].includes(phase.value));
@@ -51,9 +47,7 @@ async function saveAccelerator(): Promise<void> {
     savedAccelerator.value = normalized;
     accelerator.value = normalized;
     acceleratorMessage.value = normalized ? '自定义加速器已保存，检查更新时会优先使用。' : '已恢复默认公共加速器 ghproxy.com。';
-    checkResult.value = null;
-    phase.value = 'idle';
-    error.value = '';
+    await updateStore.resetCheck();
   } catch (cause) {
     acceleratorError.value = true;
     acceleratorMessage.value = cause instanceof Error ? cause.message : '保存更新加速地址失败。';
@@ -69,74 +63,29 @@ async function resetAccelerator(): Promise<void> {
 
 async function checkForUpdate(): Promise<void> {
   if (busy.value) return;
-  phase.value = 'checking';
-  error.value = '';
-  checkResult.value = null;
-  downloadedPath = '';
-  try {
-    const result = await getServiceRegistry().updates.checkForUpdate(installed.value);
-    checkResult.value = result;
-    phase.value = result.available ? 'available' : 'latest';
-  } catch (cause) {
-    phase.value = 'error';
-    error.value = cause instanceof Error ? cause.message : '检查更新失败。';
-  }
-}
-
-async function launchInstaller(): Promise<void> {
-  if (!downloadedPath) return;
-  phase.value = 'installing';
-  error.value = '';
-  try {
-    const result = await getServiceRegistry().updates.installDownloaded(downloadedPath);
-    phase.value = result.requiresPermission ? 'permission' : 'installer';
-  } catch (cause) {
-    phase.value = 'error';
-    error.value = cause instanceof Error ? cause.message : '无法打开系统安装器。';
-  }
+  await updateStore.checkForUpdate(installed.value);
 }
 
 async function startOrContinueUpdate(): Promise<void> {
   if (phase.value === 'downloading') {
-    await getServiceRegistry().updates.cancelDownload().catch(() => undefined);
+    await updateStore.cancelDownload();
     return;
   }
   if (phase.value === 'permission' || phase.value === 'installer') {
-    await launchInstaller();
+    await updateStore.launchInstaller();
     return;
   }
-  const result = checkResult.value;
-  if (!result?.available) return;
-  phase.value = 'downloading';
-  progress.value = { downloaded: 0, total: result.manifest.size, percent: 0 };
-  error.value = '';
-  try {
-    const downloaded = await getServiceRegistry().updates.downloadUpdate(
-      result.manifest,
-      result.acceleratorPrefix,
-      (next) => { progress.value = next; },
-    );
-    downloadedPath = downloaded.path;
-    phase.value = 'ready';
-    await launchInstaller();
-  } catch (cause) {
-    const message = cause instanceof Error ? cause.message : '下载更新失败。';
-    if (message.includes('取消')) {
-      phase.value = 'available';
-      error.value = '已取消下载，可稍后重试。';
-    } else {
-      phase.value = 'error';
-      error.value = message;
-    }
-  }
+  await updateStore.downloadAndInstall();
 }
 
 onMounted(async () => {
   try {
+    await updateStore.hydrate();
     await load();
   } catch (cause) {
-    phase.value = 'error';
-    error.value = cause instanceof Error ? cause.message : '读取应用版本失败。';
+    updateStore.phase = 'error';
+    updateStore.error = cause instanceof Error ? cause.message : '读取应用版本失败。';
+    await updateStore.persist();
   }
 });
 </script>
@@ -149,7 +98,7 @@ onMounted(async () => {
     </div>
 
     <section class="update-card glass-surface">
-      <div class="card-heading"><span class="heading-icon">↻</span><div><h3>检查更新</h3><p>从 GitHub Release 获取正式版本；安装包会校验 SHA-256 后交给 Android 系统安装器。</p></div></div>
+      <div class="card-heading"><span class="heading-icon">↻</span><div><h3>检查更新</h3><p>从 GitHub Release 获取正式版本</p></div></div>
       <button v-if="['idle','latest','error'].includes(phase)" type="button" class="primary-action" :disabled="!getServiceRegistry().updates.available" @click="checkForUpdate">{{ getServiceRegistry().updates.available ? '检查更新' : '仅在 Android 应用中可用' }}</button>
 
       <div v-if="phase === 'checking'" class="state-box info">正在读取最新 Release 信息…</div>

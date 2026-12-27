@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createPinia, setActivePinia } from 'pinia';
 import type { DatabaseManager } from '@/database';
+import { createServices } from '@/services';
+import { setServiceRegistry } from '@/services/runtime';
+import { useUpdateStore } from '@/stores/update';
 import type {
   AppUpdaterTransport,
   DownloadedUpdate,
@@ -10,6 +14,7 @@ import type {
 import {
   DefaultUpdateService,
   DEFAULT_UPDATE_ACCELERATOR,
+  UPDATE_STATE_SETTING_KEY,
   UPDATE_OFFICIAL_MANIFEST_URL,
   acceleratedUpdateUrl,
   normalizeUpdateAccelerator,
@@ -125,5 +130,25 @@ describe('app update manifest and transport', () => {
     expect(result.available).toBe(false);
     expect(result.source).toBe('accelerated');
     expect(transport.fetchCalls[0]).toBe(`${DEFAULT_UPDATE_ACCELERATOR}${UPDATE_OFFICIAL_MANIFEST_URL}`);
+  });
+
+  it('persists background check feedback and restores it when the page is opened again', async () => {
+    const registry = createServices(driver);
+    registry.updates = service;
+    setServiceRegistry(registry);
+    setActivePinia(createPinia());
+    const store = useUpdateStore();
+    await store.checkForUpdate({ versionName: '1.0.100', versionCode: 100001 });
+
+    expect(store.phase).toBe('available');
+    expect(store.checkResult?.manifest.versionCode).toBe(GOOD_MANIFEST.versionCode);
+    const persisted = JSON.parse(String(await registry.settings.get(UPDATE_STATE_SETTING_KEY)));
+    expect(persisted).toMatchObject({ phase: 'available', checkResult: { manifest: GOOD_MANIFEST } });
+
+    setActivePinia(createPinia());
+    const restored = useUpdateStore();
+    await restored.hydrate();
+    expect(restored.phase).toBe('available');
+    expect(restored.checkResult?.manifest).toEqual(GOOD_MANIFEST);
   });
 });

@@ -116,6 +116,7 @@ export { DefaultInitializationService } from './initializationService';
 export {
   DefaultUpdateService,
   UPDATE_ACCELERATOR_SETTING_KEY,
+  UPDATE_STATE_SETTING_KEY,
   DEFAULT_UPDATE_ACCELERATOR,
   UPDATE_OFFICIAL_MANIFEST_URL,
   UPDATE_REPOSITORY,

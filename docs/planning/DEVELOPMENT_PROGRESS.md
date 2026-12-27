@@ -4,7 +4,7 @@
 > 产品需求以 V4.3 为权威；阶段编号沿用 Q-001 已确认的原始进度表口径。
 > 状态说明：`[ ]` 未完成、`[/]` 进行中、`[x]` 已完成、`[!]` 阻塞。实现项标记为 `[x]` 表示代码与文档已落地，不等同于真机、真实账号或云端构建已经验收。
 
-整体进度：P0/P1 功能与 P2 非真机项已完成实现；2026-12-26 完成 NaviX 风格优化、框架/Android/Actions 升级、单助手受控闭环、APP 内置标准时间输出与中文口语归一化协议、提前/延后/相对当前时间提醒、显式提前提醒原话兜底、备注移除、自然语言修改与意图还原、系统闹钟与原生铃声、毛玻璃表单、便签分类与已完成/已删除记录恢复、便签详情、动态拖动/四点即时拖动、便签复制与独立删除按钮、分类联动统计、原生闹钟、配置/数据分区备份、重置与初始化、闹钟进页性能优化、备忘录静默刷新、GitHub Release 发布与 APP 内自更新、本地下载目录导出和原生 WebDAV 列表选择恢复等能力。最新本地类型检查、26 个测试文件 143 个用例、Web 构建和 Capacitor 同步通过，等待本次提交推送后的 GitHub Actions Android 结果与用户真实模型/真机验收。
+整体进度：P0/P1 功能与 P2 非真机项已完成实现；2026-12-26 完成 NaviX 风格优化、框架/Android/Actions 升级、单助手受控闭环、APP 内置标准时间输出与中文口语归一化协议、提前/延后/相对当前时间提醒、显式提前提醒原话兜底、备注移除、自然语言修改与意图还原、系统闹钟与原生铃声、毛玻璃表单、便签分类与已完成/已删除记录恢复、便签详情、动态拖动/四点即时拖动、便签复制与独立删除按钮、分类联动统计、原生闹钟、配置/数据分区备份、重置与初始化、闹钟进页性能优化、备忘录静默刷新与展示排序、GitHub Release 发布与 APP 内自更新、本地下载目录导出和原生 WebDAV 列表选择恢复等能力。最新本地类型检查、27 个测试文件 147 个用例、Web 构建和 Capacitor 同步通过，等待本次提交推送后的 GitHub Actions Android 结果与用户真实模型/真机验收。
 
 ## 阶段一：工程骨架、数据库地基与 CI/CD
 
@@ -128,7 +128,7 @@
 
 - 当前开发环境不安装系统级 JDK/Android 工具链；本次使用已有 Node 24.24.0 与 `.tools` 中的临时 npm 12.2.3 完成锁文件生成、类型检查、测试、Web 构建和 Capacitor 同步，临时工具不进入版本控制。
 - 本地未运行 Gradle/Android 构建；签名 APK 由 GitHub Runner 执行，若 Runner 报错则继续按日志修复。
-- 自动化基线：类型检查、26个测试文件143个用例、Vite 8.4.6生产构建、Capacitor 9.2.1同步通过。v13 nullable ring_count迁移测试、单卡1/3固定与全局跟随/重排保持测试、待提醒/已提醒/已关闭/到点待确认scheduled的listCards与排除completed/deleted测试通过；v14可空便签分类及删除分类置空、便签新建/编辑归类、分类转移/删除同步、软删除列表、普通/已完成便签恢复与重复恢复拒绝测试通过；v15 ai_messages.metadata迁移、新增/修改/删除/重复添加/自然语言撤回的卡片数据、确认与已撤回回写及普通聊天不变由tests/assistantCards.spec.ts验证通过；初始化3用例覆盖配置/数据范围与系统闹钟取消失败保护；常规reconcile跳过已注册scheduled、恢复模式显式重建的原生调用边界由reminder用例覆盖；备忘录store新增缓存先显/后台补齐用例；releaseMetadata2例与updateService4例覆盖发布清单和更新回退。左上角便签图标浮层分类横滑、重启/恢复按钮和分类选择器观感、不设“已过期”后的闹钟界面状态切换与真实响铃回传仍需用户真机确认。Android OkHttp WebDavPlugin、LocalBackupPlugin、AppUpdaterPlugin、setAlarmClock/FGS铃声服务必须由GitHub Actions编译和用户真实WebDAV账号/真机验收。
+- 自动化基线：类型检查、27个测试文件147个用例、Vite 8.4.6生产构建、Capacitor 9.2.1同步通过。v13 nullable ring_count迁移测试、单卡1/3固定与全局跟随/重排保持测试、待提醒/已提醒/已关闭/到点待确认scheduled的listCards与排除completed/deleted测试通过；v14可空便签分类及删除分类置空、便签新建/编辑归类、分类转移/删除同步、软删除列表、普通/已完成便签恢复与重复恢复拒绝测试通过；v15 ai_messages.metadata迁移、新增/修改/删除/重复添加/自然语言撤回的卡片数据、确认与已撤回回写及普通聊天不变由tests/assistantCards.spec.ts验证通过；初始化3用例覆盖配置/数据范围与系统闹钟取消失败保护；常规reconcile跳过已注册scheduled、恢复模式显式重建的原生调用边界由reminder用例覆盖；备忘录store新增缓存先显/后台补齐用例；releaseMetadata2例、updateService5例与memoSort3例覆盖发布清单、更新回退/持久化和展示排序。左上角便签图标浮层分类横滑、重启/恢复按钮和分类选择器观感、不设“已过期”后的闹钟界面状态切换与真实响铃回传仍需用户真机确认。Android OkHttp WebDavPlugin、LocalBackupPlugin、AppUpdaterPlugin、setAlarmClock/FGS铃声服务必须由GitHub Actions编译和用户真实WebDAV账号/真机验收。
 - 原生提醒、语音、动态图标和升级安装必须以真机结果为准；仅通过 TypeScript 单测不视为原生验收完成。
 - [x] 闹钟次数单卡锁定反馈：`AlarmView` 次数下拉未选择时白底跟随全局；展开时触发按钮与下拉选项都白底黑字；选择收起后显式 `ringCount` 为 1/3 的 `.locked` 为浅灰底黑字（`#f3f4f6/#111827`），再次展开恢复白底。`chooseRingCount` 仅在已有显式值等于所选值时跳过，NULL 卡片选到与全局默认相同也写显式值并重排；失败回读真实状态。`tests/reminder.spec.ts` 补充全局三次时主动选三次固定为显式3的断言，无需数据库迁移。
 - [x] AI 助手发送一次点按：`AssistantView` 输入框增加 `composerInputRef`，发送按钮可发送时在 `pointerdown` 阻止默认焦点转移并直接调用 `send()`；`send()` 主动 blur 当前输入框和焦点后清草稿、保存用户消息并走模型；合成 click 因草稿已清空幂等。回车复用同一发送逻辑，streaming 时按钮仍由 click 调用 `store.stop()`，空草稿/语音态/停止不被 pointerdown 拦截；无数据库迁移，构建与用户真机点按确认。
@@ -156,3 +156,5 @@
 - [x] 四点手柄防误触：`LongPressReorderOptions` 新增 `handleDelay=180ms`，手柄pointerdown不再preventDefault、setPointerCapture或直接进入dragging，只启动确认计时并屏蔽本次click。静止满180ms后走`armFromCard`进入drag-ready/轻震/捕获，之后超过4px才拖动；确认前移动超过8px则清计时、释放状态和点击抑制，把纵滑完整交给原生滚动。`.reorder-handle`静止态改为`touch-action:pan-y`，仅父卡片drag-ready/dragging时为none；主体600ms与备忘录/便签共用逻辑不变。
 - [x] GitHub Release 与更新管线：Actions普通push仍只构建Artifact，手动dispatch默认发布；releaseMetadata生成`AI-Memo_v<version>.apk`与SHA/update.json并`gh release create --latest`。关于AI-Memo展示版本和检查更新；DefaultUpdateService解析校验清单、整数versionCode比较、HTTPS加速前缀优先+官方回退；AppUpdaterPlugin流式下载/进度/取消/长度与SHA校验、缓存路径/包名/更高版本预检、未知来源授权与FileProvider系统安装器；加速源入配置备份。
 - [x] 更新文案/产物微调：关于AI-Memo移到设置最后；普通Actions构建即复制`build-output/AI-Memo_v<version>.apk`并上传，Artifact压缩包内APK名称同步版本化；更新加速器未配置时默认`https://ghproxy.com/`，自定义配置优先，About项改名“加速器配置”并显示ghproxy占位示例/默认摘要、“保存配置/恢复默认”。
+- [x] 更新反馈后台持久化：检查说明缩短；useUpdateStore全局持有检查/下载/安装状态，About卸载不中止Promise，关键phase/checkResult/error/progress/path写update.state.v1，重新进入/重启恢复；中断的checking/download转可重试反馈。
+- [x] 备忘录筛选排序：列表标题最右图标打开不透明菜单，支持优先级/到期时间/创建时间/标题四类双向循环，置顶优先、缺到期末位；活动项箭头↕/↑/↓与方向说明，第三次/恢复默认清除；启用时隐藏四点手柄并暂停拖拽。memoSort3用例通过。
