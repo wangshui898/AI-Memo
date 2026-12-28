@@ -222,7 +222,7 @@ describe('single memo assistant closed loop', () => {
     expect(await services.quickNotes.list()).toHaveLength(0);
   });
 
-  it('creates daily repeated reminders and keeps cancel-reminder separate from memo deletion', async () => {
+  it('creates hourly and daily repeated reminders and keeps cancel-reminder separate from memo deletion', async () => {
     replies.push(JSON.stringify({ action: 'create', title: '吃药', date_expr: 'today', time_expr: '22:00', repeat_rule: 'FREQ=DAILY', schedule_requested: true }));
     const repeating = await new ChatService().send({ userMessage: '每天晚上十点提醒我吃药' });
     expect(repeating.finalText).toContain('每天重复');
@@ -235,6 +235,11 @@ describe('single memo assistant closed loop', () => {
     const rolled = await new ChatService().send({ userMessage: '每天上午九点提醒我接孩子' });
     expect(rolled.card?.items[0]?.scheduledAt).toBe(new Date(2026, 11, 26, 9, 0, 0, 0).getTime());
     expect((await services.memo.list()).find((item) => item.title === '接孩子')?.reminderRepeatRule).toBe('FREQ=DAILY');
+
+    replies.push(JSON.stringify({ action: 'create', title: '喝水', date_expr: 'today', time_expr: '11:00', repeat_rule: 'FREQ=HOURLY', schedule_requested: true }));
+    const hourly = await new ChatService().send({ userMessage: '每小时提醒我喝水' });
+    expect(hourly.finalText).toContain('每小时重复');
+    expect((await services.memo.list()).find((item) => item.title === '喝水')?.reminderRepeatRule).toBe('FREQ=HOURLY');
 
     const memo = await services.memo.create({ title: '提醒开关', scheduledAt: NOW + 3_600_000 });
     await services.reminder.schedule(memo.id, memo.scheduledAt as number);

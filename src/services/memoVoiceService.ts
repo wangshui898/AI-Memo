@@ -165,7 +165,7 @@ export class MemoVoiceExtractionService {
         warning = '提前或延后提醒需要明确的计划时间，请先补全日期和时间。';
       }
       if (!repeatSupported) {
-        warning = '重复提醒目前只支持每天、每周或每月，请重新选择频率。';
+        warning = '重复提醒目前只支持每小时、每天、每周或每月，请重新选择频率。';
       } else if (repeatRule && scheduledAt === null && !warning) {
         warning = '重复提醒需要先选择一个未来的开始日期和具体时间。';
       }

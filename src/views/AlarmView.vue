@@ -97,6 +97,7 @@ const recordCount = computed(() => recordGroups.value.reduce((count, group) => c
 
 function repeatLabel(rule: string | null): string {
   if (!rule) return '';
+  if (rule.includes('HOURLY')) return '每小时重复';
   if (rule.includes('DAILY')) return '每天重复';
   if (rule.includes('WEEKLY')) return '每周重复';
   if (rule.includes('MONTHLY')) return '每月重复';

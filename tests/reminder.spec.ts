@@ -6,14 +6,16 @@ import type { DatabaseManager } from '@/database';
 import { encodeReminderRepeatRule, firstFutureReminderOccurrence, nextReminderOccurrence, normalizeReminderRepeatRule, reminderRepeatLabel } from '@/utils/reminderRepeat';
 
 describe('reminder repeat rules', () => {
-  it('rolls a past daily/weekly/monthly start forward to the next future occurrence', () => {
+  it('rolls past hourly/daily/weekly/monthly starts forward to the next future occurrence', () => {
     const now = new Date(2026, 11, 25, 18, 0, 0, 0).getTime();
     const start = new Date(2026, 11, 25, 17, 0, 0, 0).getTime();
+    expect(firstFutureReminderOccurrence(start, 'FREQ=HOURLY', now)).toBe(new Date(2026, 11, 25, 19, 0, 0, 0).getTime());
     expect(firstFutureReminderOccurrence(start, 'FREQ=DAILY', now)).toBe(new Date(2026, 11, 26, 17, 0, 0, 0).getTime());
     expect(firstFutureReminderOccurrence(start, 'FREQ=WEEKLY', now)).toBe(new Date(2027, 0, 1, 17, 0, 0, 0).getTime());
     expect(firstFutureReminderOccurrence(start, 'FREQ=MONTHLY', now)).toBe(new Date(2027, 0, 25, 17, 0, 0, 0).getTime());
     expect(firstFutureReminderOccurrence(start, 'FREQ=YEARLY', now)).toBeNull();
     expect(reminderRepeatLabel(null)).toBe('不重复');
+    expect(reminderRepeatLabel('FREQ=HOURLY')).toBe('每小时');
   });
 
   it('keeps a month-end anchor across short months instead of drifting the day', () => {
@@ -132,10 +134,11 @@ describe('native reminder scheduling chain', () => {
     expect((await services.reminder.triggeredHistory())[0]).toMatchObject({ title: '每日吃药', repeatRule: 'FREQ=DAILY' });
   });
 
-  it('changes an active reminder between daily, weekly, monthly and once without losing its schedule', async () => {
+  it('changes an active reminder between hourly, daily, weekly, monthly and once without losing its schedule', async () => {
     const remindAt = Date.now() + 3_600_000;
     const memo = await services.memo.create({ title: '周期切换', scheduledAt: remindAt });
     await services.reminder.schedule(memo.id, remindAt, 'FREQ=DAILY');
+    expect((await services.reminder.setRepeatRule(memo.id, 'FREQ=HOURLY')).repeatRule).toBe('FREQ=HOURLY');
     expect((await services.reminder.setRepeatRule(memo.id, 'FREQ=WEEKLY')).repeatRule).toBe('FREQ=WEEKLY');
     const monthly = await services.reminder.setRepeatRule(memo.id, 'FREQ=MONTHLY');
     expect(normalizeReminderRepeatRule(monthly.repeatRule)).toBe('FREQ=MONTHLY');

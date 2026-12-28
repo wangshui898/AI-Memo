@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { getServiceRegistry } from '@/services/runtime';
 import { useMemoStore } from '@/stores/memo';
@@ -21,6 +21,11 @@ const loading = ref(true);
 const busy = ref(false);
 const error = ref('');
 const categoryMenuOpen = ref(false);
+const titleViewportRef = ref<HTMLElement | null>(null);
+const titleTextRef = ref<HTMLElement | null>(null);
+const titleScrolling = ref(false);
+const titleScrollDistance = ref(0);
+const titleScrollDuration = ref(8);
 const reminderWarning = computed(() => typeof route.query.reminderWarning === 'string' ? route.query.reminderWarning : '');
 const schedulePickerValue = computed(() => memo.value?.scheduledAt ? toDateTimeLocal(memo.value.scheduledAt) : '');
 let disposeBack: (() => void) | null = null;
@@ -32,6 +37,7 @@ const reminderTime = computed(() => {
   return reminder.value?.remindAt ?? null;
 });
 const reminderDiffers = computed(() => reminderTime.value !== null && memo.value?.scheduledAt != null && reminderTime.value !== memo.value.scheduledAt);
+const alarmActive = computed(() => reminder.value?.status === 'scheduled');
 const reminderHighlighted = computed(() => reminder.value?.status === 'scheduled' && reminderDiffers.value);
 const reminderOffsetText = computed(() => {
   if (reminder.value?.status !== 'scheduled' || !memo.value) return '';
@@ -55,6 +61,32 @@ const categoryOptions = computed<Category[]>(() => {
   return options;
 });
 
+const titleTrackStyle = computed<Record<string, string>>(() => {
+  const style: Record<string, string> = {};
+  if (!titleScrolling.value) return style;
+  style['--title-scroll'] = `-${titleScrollDistance.value}px`;
+  style['--title-duration'] = `${titleScrollDuration.value}s`;
+  return style;
+});
+
+async function refreshTitleOverflow(): Promise<void> {
+  await nextTick();
+  const viewport = titleViewportRef.value;
+  const text = titleTextRef.value;
+  if (!viewport || !text) {
+    titleScrolling.value = false;
+    return;
+  }
+  const textWidth = text.getBoundingClientRect().width;
+  const overflow = textWidth > viewport.clientWidth + 1;
+  titleScrolling.value = overflow;
+  if (overflow) {
+    const distance = Math.ceil(textWidth + 32);
+    titleScrollDistance.value = distance;
+    titleScrollDuration.value = Math.max(6, Math.min(26, Math.round(distance / 24)));
+  }
+}
+
 async function loadMemo() {
   loading.value = true;
   try {
@@ -69,6 +101,7 @@ async function loadMemo() {
   } finally {
     loading.value = false;
   }
+  if (memo.value) await refreshTitleOverflow();
 }
 
 async function toggleStatus() {
@@ -82,8 +115,30 @@ async function toggleStatus() {
       ? await memoStore.reopenMemo(memo.value.id)
       : await memoStore.completeMemo(memo.value.id);
     reminder.value = memo.value ? await getServiceRegistry().reminder.findByMemoId(memo.value.id).catch(() => null) : null;
+    await refreshTitleOverflow();
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '操作失败。';
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function toggleReminder() {
+  if (!memo.value || memo.value.status !== 'active' || busy.value) return;
+  const id = memo.value.id;
+  busy.value = true;
+  error.value = '';
+  try {
+    await memoStore.toggleMemoAlarm(id);
+    const [updated, nextReminder] = await Promise.all([
+      getServiceRegistry().memo.findById(id),
+      getServiceRegistry().reminder.findByMemoId(id).catch(() => null),
+    ]);
+    if (updated) memo.value = updated;
+    reminder.value = nextReminder;
+    await refreshTitleOverflow();
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : '切换闹钟失败。';
   } finally {
     busy.value = false;
   }
@@ -98,6 +153,7 @@ async function chooseCategory(categoryId: string | null) {
     const updated = await memoStore.updateMemo(memo.value.id, { categoryId });
     if (!updated) throw new Error('备忘录不存在或已被删除。');
     memo.value = updated;
+    await refreshTitleOverflow();
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '修改分类失败。';
   } finally {
@@ -166,9 +222,13 @@ onMounted(() => {
     if (categoryMenuOpen.value) { categoryMenuOpen.value = false; return true; }
     return false;
   });
+  window.addEventListener('resize', refreshTitleOverflow);
   void loadMemo();
 });
-onBeforeUnmount(() => disposeBack?.());
+onBeforeUnmount(() => {
+  disposeBack?.();
+  window.removeEventListener('resize', refreshTitleOverflow);
+});
 </script>
 
 <template>
@@ -185,61 +245,67 @@ onBeforeUnmount(() => disposeBack?.());
     <template v-else-if="memo">
       <article class="detail-card" :class="{ completed: memo.status === 'completed' }">
         <div class="title-row">
-          <h2>{{ memo.title }}</h2>
-          <span class="status-badge" :class="{ done: memo.status === 'completed' }">{{ memo.status === 'completed' ? '已完成' : '待办' }}</span>
+          <h2 ref="titleViewportRef" class="detail-title-viewport" :aria-label="memo.title">
+            <span class="detail-title-track" :class="{ scrolling: titleScrolling }" :style="titleTrackStyle">
+              <span ref="titleTextRef" class="detail-title-text">{{ memo.title }}</span>
+              <span v-if="titleScrolling" class="detail-title-text" aria-hidden="true">{{ memo.title }}</span>
+            </span>
+          </h2>
+          <div class="title-row-actions">
+            <div class="category-picker" :class="{ open: categoryMenuOpen }">
+              <button type="button" class="category-trigger" :disabled="busy" :aria-expanded="categoryMenuOpen" aria-haspopup="listbox" aria-label="选择备忘录分类" @click="categoryMenuOpen = !categoryMenuOpen">
+                <span class="category-value">
+                  <template v-if="category"><span :style="{ color: category.color }">{{ category.icon }}</span>{{ category.name }}</template>
+                  <span v-else class="muted">未分类</span>
+                </span>
+                <svg class="category-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
+              </button>
+              <div v-if="categoryMenuOpen" class="category-dismiss" @click="categoryMenuOpen = false"></div>
+              <Transition name="category-pop">
+                <div v-if="categoryMenuOpen" class="category-menu" role="listbox" aria-label="选择分类">
+                  <strong>选择分类</strong>
+                  <button type="button" class="category-option" :class="{ active: !memo.categoryId }" role="option" :aria-selected="!memo.categoryId" @click="chooseCategory(null)">
+                    <span class="category-option-icon">📁</span>
+                    <span class="category-option-name">未分类</span>
+                    <svg v-if="!memo.categoryId" class="category-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10" /></svg>
+                  </button>
+                  <button v-for="option in categoryOptions" :key="option.id" type="button" class="category-option" :class="{ active: memo.categoryId === option.id }" role="option" :aria-selected="memo.categoryId === option.id" @click="chooseCategory(option.id)">
+                    <span class="category-option-icon" :style="{ color: option.color }">{{ option.icon }}</span>
+                    <span class="category-option-name">{{ option.name }}</span>
+                    <svg v-if="memo.categoryId === option.id" class="category-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10" /></svg>
+                  </button>
+                  <span v-if="categoryOptions.length === 0" class="category-empty">暂无其他可用分类</span>
+                </div>
+              </Transition>
+            </div>
+            <span class="status-badge" :class="{ done: memo.status === 'completed' }">{{ memo.status === 'completed' ? '已完成' : '待办' }}</span>
+            <button v-if="memo.status === 'active'" type="button" class="detail-alarm-button" :class="{ active: alarmActive }" :disabled="busy" :aria-pressed="alarmActive" :aria-label="alarmActive ? '关闭闹钟' : '开启闹钟'" :title="alarmActive ? '关闭闹钟' : '开启闹钟'" @click="toggleReminder">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3l4-3.5v12l-4-3.5H4z" /><path v-if="alarmActive" d="M14.8 9.2a4.4 4.4 0 0 1 0 5.6M17.4 6.8a7.7 7.7 0 0 1 0 10.4" /><path v-else d="m15 9 5.2 6M20.2 9 15 15" /></svg>
+            </button>
+          </div>
         </div>
 
         <p v-if="memo.content" class="content">{{ memo.content }}</p>
         <p v-else class="content empty">暂无正文内容</p>
 
         <dl class="detail-list">
-          <div class="detail-item time-item">
-            <dt>计划时间</dt>
-            <dd class="schedule-control">
-              <GlassDateTimePicker :model-value="schedulePickerValue" title="修改计划时间" placeholder="未设置" allow-clear compact :disabled="busy" @update:model-value="changeSchedule" />
-            </dd>
-          </div>
-          <div class="detail-item time-item reminder-time-item" :class="{ emphasized: reminderHighlighted, inactive: reminderTime === null }">
-            <dt>提醒时间</dt>
-            <dd class="reminder-detail-value">
-              <span v-if="reminderTime !== null" class="reminder-detail-time">{{ formatDateTime(reminderTime) }}</span>
-              <span v-else class="reminder-off">未开启</span>
-              <span v-if="reminderOffsetText" class="reminder-lead">{{ reminderOffsetText }}</span>
-              <span v-if="reminderTime !== null && reminderStateText" class="reminder-state">{{ reminderStateText }}</span>
-            </dd>
-          </div>
-          <div class="detail-item">
-            <dt>分类</dt>
-            <dd>
-              <div class="category-picker" :class="{ open: categoryMenuOpen }">
-                <button type="button" class="category-trigger" :disabled="busy" :aria-expanded="categoryMenuOpen" aria-haspopup="listbox" aria-label="选择备忘录分类" @click="categoryMenuOpen = !categoryMenuOpen">
-                  <span class="category-value">
-                    <template v-if="category"><span :style="{ color: category.color }">{{ category.icon }}</span>{{ category.name }}</template>
-                    <span v-else class="muted">未分类</span>
-                  </span>
-                  <span v-if="busy" class="saving-label">保存中…</span>
-                  <svg class="category-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
-                </button>
-                <div v-if="categoryMenuOpen" class="category-dismiss" @click="categoryMenuOpen = false"></div>
-                <Transition name="category-pop">
-                  <div v-if="categoryMenuOpen" class="category-menu" role="listbox" aria-label="选择分类">
-                    <strong>选择分类</strong>
-                    <button type="button" class="category-option" :class="{ active: !memo.categoryId }" role="option" :aria-selected="!memo.categoryId" @click="chooseCategory(null)">
-                      <span class="category-option-icon">📁</span>
-                      <span class="category-option-name">未分类</span>
-                      <svg v-if="!memo.categoryId" class="category-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10" /></svg>
-                    </button>
-                    <button v-for="option in categoryOptions" :key="option.id" type="button" class="category-option" :class="{ active: memo.categoryId === option.id }" role="option" :aria-selected="memo.categoryId === option.id" @click="chooseCategory(option.id)">
-                      <span class="category-option-icon" :style="{ color: option.color }">{{ option.icon }}</span>
-                      <span class="category-option-name">{{ option.name }}</span>
-                      <svg v-if="memo.categoryId === option.id" class="category-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10" /></svg>
-                    </button>
-                    <span v-if="categoryOptions.length === 0" class="category-empty">暂无其他可用分类</span>
-                  </div>
-                </Transition>
-              </div>
-            </dd>
-          </div>
+          <template v-if="alarmActive">
+            <div class="detail-item time-item">
+              <dt>计划时间</dt>
+              <dd class="schedule-control">
+                <GlassDateTimePicker :model-value="schedulePickerValue" title="修改计划时间" placeholder="未设置" allow-clear compact :disabled="busy" @update:model-value="changeSchedule" />
+              </dd>
+            </div>
+            <div class="detail-item time-item reminder-time-item" :class="{ emphasized: reminderHighlighted, inactive: reminderTime === null }">
+              <dt>提醒时间</dt>
+              <dd class="reminder-detail-value">
+                <span v-if="reminderTime !== null" class="reminder-detail-time">{{ formatDateTime(reminderTime) }}</span>
+                <span v-else class="reminder-off">未开启</span>
+                <span v-if="reminderOffsetText" class="reminder-lead">{{ reminderOffsetText }}</span>
+                <span v-if="reminderTime !== null && reminderStateText" class="reminder-state">{{ reminderStateText }}</span>
+              </dd>
+            </div>
+          </template>
           <div class="detail-item">
             <dt>优先级</dt>
             <dd>{{ priorityLabel(memo.priority) }}</dd>
@@ -247,10 +313,6 @@ onBeforeUnmount(() => disposeBack?.());
           <div class="detail-item">
             <dt>完成时间</dt>
             <dd>{{ formatDateTime(memo.completedAt) }}</dd>
-          </div>
-          <div v-if="memo.timezone" class="detail-item">
-            <dt>时区</dt>
-            <dd>{{ memo.timezone }}</dd>
           </div>
           <div class="detail-item created-time-item">
             <dt>创建时间</dt>
@@ -347,11 +409,32 @@ onBeforeUnmount(() => disposeBack?.());
 }
 
 .title-row h2 {
+  flex: 1;
+  min-width: 0;
   margin: 0;
+  overflow: hidden;
   color: var(--color-navy);
   font-size: 21px;
   line-height: 1.4;
+  white-space: nowrap;
 }
+
+.detail-title-track { display: inline-flex; align-items: center; max-width: none; vertical-align: top; }
+.detail-title-text { display: inline-block; flex: none; white-space: nowrap; }
+.detail-title-track.scrolling { animation: detailTitleMarquee var(--title-duration, 8s) linear infinite; will-change: transform; }
+.detail-title-track.scrolling .detail-title-text { margin-right: 32px; }
+@keyframes detailTitleMarquee {
+  0%, 10% { transform: translateX(0); }
+  90%, 100% { transform: translateX(var(--title-scroll, 0px)); }
+}
+
+.title-row-actions { position: relative; z-index: 2; display: flex; flex: none; align-items: center; gap: 6px; }
+.detail-alarm-button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid var(--glass-border); border-radius: 50%; background: var(--control-bg); color: var(--color-muted); cursor: pointer; transition: transform .15s ease, color .15s ease, background .15s ease, border-color .15s ease; }
+.detail-alarm-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.detail-alarm-button.active { border-color: rgba(217, 119, 6, .26); background: rgba(245, 158, 11, .15); color: #d97706; }
+.detail-alarm-button:active:not(:disabled) { transform: scale(.9); }
+.detail-alarm-button:disabled { opacity: .5; cursor: wait; }
+[data-theme="dark"] .detail-alarm-button.active { color: #fbbf24; background: rgba(245, 158, 11, .18); }
 
 .status-badge {
   flex: 0 0 auto;
@@ -418,7 +501,7 @@ onBeforeUnmount(() => disposeBack?.());
 .category-picker {
   position: relative;
   display: inline-flex;
-  max-width: 100%;
+  max-width: 112px;
 }
 
 .category-picker.open { z-index: 32; }
@@ -426,23 +509,28 @@ onBeforeUnmount(() => disposeBack?.());
 .category-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   max-width: 100%;
-  min-height: 32px;
-  padding: 5px 9px;
+  height: 27px;
+  min-height: 27px;
+  padding: 0 8px;
   border: 1px solid rgba(79, 110, 247, .2);
-  border-radius: 11px;
-  background: var(--control-bg);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .44);
   color: var(--color-ink);
   font: inherit;
+  font-size: 10.5px;
+  font-weight: 650;
+  line-height: 1;
   cursor: pointer;
 }
 
 .category-trigger:disabled { cursor: wait; opacity: .65; }
-.category-value { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.category-value { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .saving-label { flex: none; color: var(--color-muted); font-size: 10.5px; }
 .category-chevron { flex: none; width: 13px; height: 13px; fill: none; stroke: var(--color-muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s ease; }
 .category-trigger[aria-expanded="true"] .category-chevron { transform: rotate(180deg); }
+[data-theme="dark"] .category-trigger { border-color: rgba(127, 166, 255, .2); background: rgba(255, 255, 255, .07); }
 .category-dismiss { position: fixed; inset: 0; z-index: 1; background: transparent; }
 .category-menu {
   position: absolute;
@@ -479,6 +567,7 @@ onBeforeUnmount(() => disposeBack?.());
 
 @media (prefers-reduced-motion: reduce) {
   .category-chevron, .category-pop-enter-active, .category-pop-leave-active { transition: none; }
+  .detail-title-track.scrolling { animation: none; }
 }
 
 .muted {

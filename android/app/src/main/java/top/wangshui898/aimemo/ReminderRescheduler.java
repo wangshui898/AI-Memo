@@ -34,7 +34,7 @@ public final class ReminderRescheduler {
                 boolean vibrateEnabled = item.optBoolean("vibrateEnabled", true);
                 int ringIndex = Math.max(0, item.optInt("ringIndex", 0));
                 if (triggerAt <= now && repeatRule != null && !repeatRule.isEmpty()) {
-                    for (int guard = 0; triggerAt <= now && guard < 1000; guard += 1) {
+                    for (int guard = 0; triggerAt <= now && guard < 100000; guard += 1) {
                         long next = nextTriggerTime(triggerAt, repeatRule);
                         if (next <= triggerAt) break;
                         triggerAt = next;
@@ -94,7 +94,9 @@ public final class ReminderRescheduler {
             Calendar calendar = Calendar.getInstance();
             calendar.setTimeInMillis(lastTrigger);
             String rule = repeatRule.toUpperCase();
-            if (rule.startsWith("FREQ=DAILY")) {
+            if (rule.startsWith("FREQ=HOURLY")) {
+                calendar.add(Calendar.HOUR_OF_DAY, 1);
+            } else if (rule.startsWith("FREQ=DAILY")) {
                 calendar.add(Calendar.DAY_OF_YEAR, 1);
             } else if (rule.startsWith("FREQ=WEEKLY")) {
                 calendar.add(Calendar.WEEK_OF_YEAR, 1);

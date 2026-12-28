@@ -74,6 +74,7 @@ const priorityPickerOptions: GlassPickerOption[] = [
 
 const repeatPickerOptions: GlassPickerOption[] = [
   { value: 'none', label: '不重复', icon: '1️⃣', description: '只提醒这一次' },
+  { value: 'FREQ=HOURLY', label: '每小时', icon: '⏱️', description: '每小时同一分钟提醒' },
   { value: 'FREQ=DAILY', label: '每天', icon: '🔁', description: '每天同一时间提醒' },
   { value: 'FREQ=WEEKLY', label: '每周', icon: '🗓️', description: '每周同一天提醒' },
   { value: 'FREQ=MONTHLY', label: '每月', icon: '📅', description: '每月同一日期提醒' },

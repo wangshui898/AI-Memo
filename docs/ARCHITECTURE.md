@@ -62,7 +62,7 @@ View/Service → OkHttp/Android 原生插件 → AlarmManager、通知、铃声�
 
 每次操作在 `assistant_operations` 持状态：planned/awaiting_input/succeeded/failed/cancelled。pending payload 保存累计参数、updateArgs、候选或已选目标。
 
-- create：日程→memo；纯内容→quick_note；合法 `FREQ=DAILY/WEEKLY/MONTHLY` 与首次时间一起进入 TimeParser/操作账本，首次已过时由 `firstFutureReminderOccurrence` 顺延到最近未来周期；同标题/同时间或同标题正文去重；回读 operation ID 与字段。
+- create：日程→memo；纯内容→quick_note；合法 `FREQ=HOURLY/DAILY/WEEKLY/MONTHLY` 与首次时间一起进入 TimeParser/操作账本，首次已过时由 `firstFutureReminderOccurrence` 按小时/日/周/月顺延到最近未来周期；同标题/同时间或同标题正文去重；回读 operation ID 与字段。
 - delete：语义候选解析，唯一软删除；多条持久化候选并按序号/多选；完成/删除/关提醒语义分开。
 - update：旧目标与新值分离；可改标题/正文/分类/日期时刻/提醒/优先级/状态；只保留明确改动字段；回读并同步提醒。
 - revert：`revert_previous` 由模型语义判断；`revertLatestUpdate` 仅恢复本次 updatePatch 与提醒快照。
@@ -75,7 +75,7 @@ View/Service → OkHttp/Android 原生插件 → AlarmManager、通知、铃声�
 ## 5. 原生提醒
 
 - `ReminderService.schedule` 先写 memo，再调用 NativeReminder；原生校验精确闹钟权限，`setAlarmClock` + PendingIntent。失败写 failed 并抛明确错误。
-- `NativeReminderPlugin` SharedPreferences 保存任务参数；`ReminderReceiver` 到点启动全屏通知与 `ReminderRingService`，按一次/三次和间隔/声音/震动执行，完成后回传 triggered ID。若带 repeatRule，完成本轮最后一声后按 Calendar 推动下一次并继续注册；月重复规则携带 `BYMONTHDAY` 锚点并由 `ReminderRescheduler.nextTriggerTime` 在短月钳制到月末、后续月恢复原日号；`syncTriggered` 把真实一次记入 `reminder_fires`，周期项 SQLite 行仍为 scheduled 并推进 remind_at。
+- `NativeReminderPlugin` SharedPreferences 保存任务参数；`ReminderReceiver` 到点启动全屏通知与 `ReminderRingService`，按一次/三次和间隔/声音/震动执行，完成后回传 triggered ID。若带 repeatRule，完成本轮最后一声后按 Calendar 推动下一次并继续注册；`ReminderRescheduler.nextTriggerTime` 支持 HOUR_OF_DAY+1、DAY_OF_YEAR+1、WEEK_OF_YEAR+1 与月重复，月规则携带 `BYMONTHDAY` 锚点在短月钳制到月末并在后续月恢复原日号；`syncTriggered` 把真实一次记入 `reminder_fires`，周期项 SQLite 行仍为 scheduled 并推进 remind_at。
 - `ReminderRescheduler` 在开机/时间/时区/日期广播和冷启动 `rescheduleStored` 重排。
 - `ReminderService.reconcile` 常规只补无 reminder 行或 failed；`includeScheduled` 仅用于备份恢复和权限返回。确保 scheduled 不重复注册造成进页卡顿。`setRepeatRule` 只修改 scheduled 任务，保留原 remind_at/ringCount 并重新注册；已过期卡片由 `MemoStore.toggleMemoAlarm` 拒绝开启。
 - 闹钟页先显示设置/卡片/历史/权限，后台单飞 reconcile；主列表 JOIN memo active/not deleted。状态不设“已过期”：pending/reminded/closed/unconfirmed/failed。
@@ -106,7 +106,8 @@ View/Service → OkHttp/Android 原生插件 → AlarmManager、通知、铃声�
 - 卡片拖动：主体 600ms 长按，四点 180ms；确认前 8px 移动让滚动，确认后 4px 起步；排序模式禁用拖拽。
 - 所有菜单关闭第一击由遮罩/根 click capture 完整消费；避免 pointerdown 先删遮罩造成 click 穿透。
 - AI 聊天自动贴底：按钮 footer 出现后按最终高度 nextTick+RAF；键盘 resize 同步 visualViewport。
-- Memo 卡片：无正文摘要/创建时间；红字偏移在标题下；淡蓝双时间卡；删除在右上角末位；正常流底栏分类/优先级 + 频率胶囊/喇叭/完成，完成最右。频率选项为“不重复/每天/每周/每月”；过期卡片喇叭视觉关闭，点击错误使用固定定位顶部 toast（z72、约2.6秒），不进入 error-banner 文档流。便签删除在右上角，底栏依次为置顶、复制（文字胶囊）、完成（文字胶囊）。
+- Memo 卡片：无正文摘要/创建时间；红字偏移在标题下；淡蓝双时间卡；删除在右上角末位；正常流底栏分类/优先级 + 频率胶囊/喇叭/完成，完成最右。频率选项为“不重复/每小时/每天/每周/每月”；过期卡片喇叭视觉关闭，点击错误使用固定定位顶部 toast（z72、约2.6秒），不进入 error-banner 文档流。便签删除在右上角，底栏依次为置顶、复制（文字胶囊）、完成（文字胶囊）。
+- Memo 详情：标题 h2 作为 `overflow:hidden; flex:1; min-width:0` 固定视口，右侧 `title-row-actions` z2/flex:none 顺序为小胶囊分类下拉、待办/已完成徽标、详情喇叭开关；标题文字宽度超过视口时添加 aria-hidden 副本并启动按距离/24px 每秒计算的 marquee，短标题静止，resize/分类宽度变化后重新测量；分类和时区不再占列表行。`alarmActive = reminder.status==='scheduled'`，计划时间与提醒时间只在 active 时成组渲染，顶部喇叭调用 `memoStore.toggleMemoAlarm` 后同步回读 memo/reminder，关闭立即收起、开启立即恢复。
 - 闹钟次数：一次/三次胶囊与 Memo 频率胶囊共用紫蓝渐变、右侧 chevron、同款渐变菜单；锁定项增强渐变/阴影，Teleport 遮罩保证首击只关闭菜单。`status=triggered` 后按钮加 `disabled-reminded` 并 disabled，置灰不可点；菜单若正展开随状态刷新自动关闭。
 - 备份/初始化页面：说明文字只保留目录名、连接状态、模式、文件名和必要动态反馈；备份配置、本地目录、WebDAV、备份模式/位置、本地/WebDAV 操作、初始化标题与两张初始化卡的静态说明统一替换为 `SettingInfo`。
 - 设置说明：全局 `SettingInfo.vue` 为标题后 21px 圆形说明按钮，点击按按钮 rect 计算 fixed 浮层位置/宽度/最大高度；Teleport 透明遮罩 z80、说明卡 z81，支持滚动、外部首击、resize/scroll/系统返回关闭，深色模式与减少动态效果适配。该组件已用于闹钟、备份恢复、初始化、模型、智能体、关于、权限、头像、APP 图标、分类等静态说明；动态结果与错误保持可见。

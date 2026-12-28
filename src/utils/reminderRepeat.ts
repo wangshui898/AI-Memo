@@ -1,7 +1,8 @@
-export type ReminderRepeatRule = 'FREQ=DAILY' | 'FREQ=WEEKLY' | 'FREQ=MONTHLY' | null;
+export type ReminderRepeatRule = 'FREQ=HOURLY' | 'FREQ=DAILY' | 'FREQ=WEEKLY' | 'FREQ=MONTHLY' | null;
 
 export const REMINDER_REPEAT_OPTIONS: Array<{ value: ReminderRepeatRule; label: string }> = [
   { value: null, label: '不重复' },
+  { value: 'FREQ=HOURLY', label: '每小时' },
   { value: 'FREQ=DAILY', label: '每天' },
   { value: 'FREQ=WEEKLY', label: '每周' },
   { value: 'FREQ=MONTHLY', label: '每月' },
@@ -17,6 +18,7 @@ function monthlyAnchor(value: unknown): number | null {
 
 export function normalizeReminderRepeatRule(value: unknown): ReminderRepeatRule {
   const key = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  if (key === 'FREQ=HOURLY') return 'FREQ=HOURLY';
   if (key === 'FREQ=DAILY') return 'FREQ=DAILY';
   if (key === 'FREQ=WEEKLY') return 'FREQ=WEEKLY';
   if (MONTHLY_RULE.test(key)) return 'FREQ=MONTHLY';
@@ -26,7 +28,7 @@ export function normalizeReminderRepeatRule(value: unknown): ReminderRepeatRule 
 export function isSupportedReminderRepeatRule(value: unknown): boolean {
   if (value === null || value === undefined || value === '') return true;
   const key = typeof value === 'string' ? value.trim().toUpperCase() : '';
-  return ['NONE', 'ONCE', 'FREQ=DAILY', 'FREQ=WEEKLY'].includes(key) || MONTHLY_RULE.test(key);
+  return ['NONE', 'ONCE', 'FREQ=HOURLY', 'FREQ=DAILY', 'FREQ=WEEKLY'].includes(key) || MONTHLY_RULE.test(key);
 }
 
 export function reminderRepeatLabel(value: unknown): string {
@@ -48,7 +50,8 @@ export function nextReminderOccurrence(timestamp: number, value: unknown): numbe
   const rule = normalizeReminderRepeatRule(value);
   if (!rule) return null;
   const next = new Date(timestamp);
-  if (rule === 'FREQ=DAILY') next.setDate(next.getDate() + 1);
+  if (rule === 'FREQ=HOURLY') next.setHours(next.getHours() + 1);
+  else if (rule === 'FREQ=DAILY') next.setDate(next.getDate() + 1);
   else if (rule === 'FREQ=WEEKLY') next.setDate(next.getDate() + 7);
   else {
     const anchor = monthlyAnchor(value) ?? next.getDate();
@@ -66,7 +69,7 @@ export function nextReminderOccurrence(timestamp: number, value: unknown): numbe
 export function firstFutureReminderOccurrence(timestamp: number, value: unknown, now = Date.now()): number | null {
   if (!normalizeReminderRepeatRule(value) || !Number.isFinite(timestamp)) return null;
   let next = timestamp;
-  for (let guard = 0; next <= now && guard < 10_000; guard += 1) {
+  for (let guard = 0; next <= now && guard < 100_000; guard += 1) {
     const following = nextReminderOccurrence(next, value);
     if (following === null || following <= next) return null;
     next = following;

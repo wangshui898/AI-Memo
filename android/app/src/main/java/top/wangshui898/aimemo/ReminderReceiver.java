@@ -62,7 +62,7 @@ public class ReminderReceiver extends BroadcastReceiver {
         if (repeatRule != null && !repeatRule.isEmpty()) {
             long now = System.currentTimeMillis();
             long next = ReminderRescheduler.nextTriggerTime(originalTriggerAt, repeatRule);
-            for (int guard = 0; next > 0 && next <= now && guard < 10_000; guard += 1) next = ReminderRescheduler.nextTriggerTime(next, repeatRule);
+            for (int guard = 0; next > 0 && next <= now && guard < 100_000; guard += 1) next = ReminderRescheduler.nextTriggerTime(next, repeatRule);
             if (next > 0) {
                 scheduleNext(context, id, title, body, repeatRule, next, next, 0, ringCount, intervalMs, soundEnabled, vibrateEnabled);
                 storePending(context, id, title, body, next, next, repeatRule, 0, ringCount, intervalMs, soundEnabled, vibrateEnabled);

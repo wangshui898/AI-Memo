@@ -333,7 +333,7 @@ export class ChatService {
     else await operations.create({ id: operationId, conversationId: input.conversationId ?? null, userMessage: input.userMessage, action: 'create', payload });
 
     if (args.repeatRule && !isSupportedReminderRepeatRule(args.repeatRule)) {
-      const message = '目前只支持每天、每周或每月重复提醒，本次没有写入。请在新建备忘录页手动设置。';
+      const message = '目前只支持每小时、每天、每周或每月重复提醒，本次没有写入。请在新建备忘录页手动设置。';
       await operations.markFailed(operationId, message);
       return this.reply(message, operationId);
     }

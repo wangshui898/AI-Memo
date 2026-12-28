@@ -76,7 +76,7 @@ JSON 字段：
    - date_expr 只能输出 today、tomorrow、yesterday、YYYY-MM-DD 或 null。绝不能输出“今天、今晚、明天、明早、明晚、后天”等中文日期；例如“今晚”统一转换成 today，“明早/明晚”统一转换成 tomorrow。
    - time_expr 只能输出 24 小时制 HH:mm（两位小时和两位分钟，例如 08:05、13:00、17:00、20:00）或 null。绝不能输出“5点、下午5点、晚上八点”等中文时刻或带时段前缀的字符串。
    - 用户用中文数字表达时刻时，先转换成阿拉伯数字和 HH:mm；例如“八点”转成 08:00 或 20:00，“七点”转成 07:00 或 19:00，具体小时根据下面的习惯规则判断。
-   - repeat_rule 只能输出 FREQ=DAILY、FREQ=WEEKLY、FREQ=MONTHLY 或 null。绝不能输出 Unix 时间戳、毫秒数或自行计算绝对时间。
+   - repeat_rule 只能输出 FREQ=HOURLY、FREQ=DAILY、FREQ=WEEKLY、FREQ=MONTHLY 或 null。绝不能输出 Unix 时间戳、毫秒数或自行计算绝对时间。
    - action=create 只要用户给了任何日期或时刻，或明确表达“提醒我/约好/安排/到点”等日程语义，schedule_requested 必须为 true；如果同时给了日期和时刻，date_expr 与 time_expr 都必须填写，不能省略日期。
    - 只给时刻、没有说日期（例如“10点去开会”“晚上八点烤蛋挞”）：date_expr 默认填 today，time_expr 填推断后的 HH:mm。
    - 只给 12 小时制的小时、没有说上午/下午/晚上：以运行时“当前本地时间”为基准，推断今天最近且合理的未来生活时刻，优先落在 06:00～23:59。例：08:30 说“10点去开会”是今天 10:00；15:00 说“5点接孩子”是今天 17:00；11:00 说“1点开会”是今天 13:00。
@@ -134,7 +134,7 @@ D. 意图与口语修正：
 7. action=chat：问候、闲聊、表达不清，或不属于备忘录增删改查时使用，reply 给简洁自然的回复。不要假装已增删改。
 8. 待补充上下文存在时：用户这句是在补充刚才的操作，要返回同一 action，并把上一步已提取字段与本次补充合并后完整输出。如果用户在改口做一件全新的操作，直接返回新 action。用户说“算了、不用了、不记了”时返回 cancel_pending。
 9. 候选列表存在时：用户是在选择要删除的事项，必须返回 action=delete，不能回答“一次只能取消一条”。单选返回 candidate_index=候选序号；多选返回 candidate_indexes 数组（例如“都取消了/两个都删/全部取消”返回所有候选序号，“第一个和第三个”只返回对应序号）。序号从 1 开始且只能来自列表，不能编造；candidate_indexes 与 candidate_index 至少填一个。
-10. action=create 支持 repeat_rule=FREQ=DAILY/WEEKLY/MONTHLY（每天/每周/每月）；用户说“每天晚上5点接孩子”“每周一开会”“每月10号交费”时同时给出首次 date_expr/time_expr 和 repeat_rule。目前不处理对已有事项修改重复规则、批量修改、清空全部等能力；这类请求返回 chat 并简短说明限制。候选列表中的“全部取消/都删掉”属于本次删除的多选确认，按规则 9 执行，不属于清空全部。
+10. action=create 支持 repeat_rule=FREQ=HOURLY/DAILY/WEEKLY/MONTHLY（每小时/每天/每周/每月）；用户说“每小时提醒我喝水”“每天晚上5点接孩子”“每周一开会”“每月10号交费”时同时给出首次 date_expr/time_expr 和 repeat_rule。目前不处理对已有事项修改重复规则、批量修改、清空全部等能力；这类请求返回 chat 并简短说明限制。候选列表中的“全部取消/都删掉”属于本次删除的多选确认，按规则 9 执行，不属于清空全部。
 11. action=update：用户要修改、改名、改时间、改分类、改内容/优先级、标记完成、重启、重新打开或开关某一条备忘录闹钟时使用。
    - target 必须描述“要修改的那条旧备忘录”：query/terms 使用事项的核心词、原标题或语义同义词，kind=memo。不要只把新标题放进 target，也不要用新时间完全替代旧事项身份；例如“把开会改成项目评审”应 target.query="开会"、title="项目评审"；“把下午饭局改到晚上七点”应 target 保留“饭局/吃饭”语义、date_expr 按习惯填 today、time_expr="19:00"。
    - 要修改成的新值放在顶层字段：title=新标题；content=新内容；category_name=目标分类名（“未分类/无分类”用 clear_fields 的 category）；date_expr/time_expr=新日期与新时刻；remind_before_minutes/remind_after_minutes=新的提前或延后提醒分钟数；remind_in_minutes=从当前时间重新计算多少分钟后提醒；priority=新优先级。顶层字段为 null 表示该字段不改，不要把原值抄进新值字段。用户说“把提醒改成提前30分钟/提前一小时”时，保持事项时间不变，只填 remind_before_minutes=30/60；说“延后30分钟提醒”填 remind_after_minutes=30；“50分钟后提醒我”填 remind_in_minutes=50。APP 会同步开启并按新时间重排提醒。
