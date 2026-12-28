@@ -109,6 +109,7 @@ View/Service → OkHttp/Android 原生插件 → AlarmManager、通知、铃声�
 - Memo 卡片：无正文摘要/创建时间；红字偏移在标题下；淡蓝双时间卡；删除在右上角末位；正常流底栏分类/优先级 + 频率胶囊/喇叭/完成，完成最右。频率选项为“不重复/每天/每周/每月”；过期卡片喇叭视觉关闭，点击错误使用固定定位顶部 toast（z72、约2.6秒），不进入 error-banner 文档流。便签删除在右上角，底栏依次为置顶、复制（文字胶囊）、完成（文字胶囊）。
 - 闹钟次数：一次/三次胶囊与 Memo 频率胶囊共用紫蓝渐变、右侧 chevron、同款渐变菜单；锁定项增强渐变/阴影，Teleport 遮罩保证首击只关闭菜单。`status=triggered` 后按钮加 `disabled-reminded` 并 disabled，置灰不可点；菜单若正展开随状态刷新自动关闭。
 - 备份/初始化页面：说明文字只保留目录名、连接状态、模式、文件名和必要动态反馈；WebDAV 独立介绍卡移除，BackupPanel/InitializationPanel 标题说明压缩为短句，不改变任何备份、恢复或初始化逻辑。
+- 模型配置卡片：`ModelManager` 的 `.model-row` 不再被 `SettingsView` 的通用分隔线规则抹平，改为独立蓝紫青渐变玻璃卡；品牌图标、默认/状态、Key 状态点、当前模型自绘 select、旋转刷新按钮、状态信息盒和胶囊操作按钮分层展示，默认卡带柔蓝描边，移动端选择器与刷新按钮纵向排布。
 - Android 返回：Confirm/弹层/下拉/历史抽屉先行消费；其余按 vue-router `history.state.back` 逐级后退，深层直达无历史才回父页；`/memo` 2 秒窗口双击退出，首次由 UI store 显示提示条。
 
 ## 10. 自动验证与外部边界

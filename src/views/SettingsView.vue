@@ -113,7 +113,7 @@ function goBack() {
 .row-text strong { color: var(--color-ink); font-size: 15px; font-weight: 500; }
 .chevron { color: #39465a; font-size: 23px; font-weight: 300; line-height: 1; }
 .section-content { padding: 0; background: transparent; }
-:deep(.model-row), :deep(.agent-row), :deep(.category-row), :deep(.prompt-row), :deep(.order-row), :deep(.upload-row) { background: transparent !important; box-shadow: none !important; border: 0 !important; border-bottom: 1px solid var(--color-line) !important; border-radius: 0 !important; backdrop-filter: none !important; }
+:deep(.agent-row), :deep(.category-row), :deep(.prompt-row), :deep(.order-row), :deep(.upload-row) { background: transparent !important; box-shadow: none !important; border: 0 !important; border-bottom: 1px solid var(--color-line) !important; border-radius: 0 !important; backdrop-filter: none !important; }
 :deep(.section-heading p), :deep(.hint) { display: none; }
 :deep(.modal-grid) { display: flex !important; flex-direction: column !important; gap: 0 !important; }
 :deep(.modal-field-row), :deep(.field-row) { display: flex !important; flex-direction: column !important; }

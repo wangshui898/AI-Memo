@@ -293,31 +293,49 @@ onBeforeUnmount(() => disposeBack?.());
     <div v-else-if="visibleModels.length === 0" class="empty-card">还没有{{ activePurposeLabel }}。点击“添加模型”，选择厂商并填入 API Key。</div>
 
     <div v-else class="model-list">
-      <article v-for="model in visibleModels" :key="model.id" class="model-row" :class="{ disabled: model.isEnabled !== 1 }">
-        <div class="model-main">
-          <div class="model-title">
-            <ModelBrandIcon :icon-id="providerFor(model)?.iconId" :label="providerFor(model)?.name ?? model.name" :size="32" />
-            <strong>{{ model.name }}</strong>
-            <span v-if="model.isDefault === 1" class="tag">默认</span>
-            <span v-if="model.isEnabled !== 1" class="tag muted">已停用</span>
+      <article v-for="model in visibleModels" :key="model.id" class="model-row" :class="{ disabled: model.isEnabled !== 1, 'is-default': model.isDefault === 1 }">
+        <header class="model-card-head">
+          <span class="model-brand-wrap">
+            <ModelBrandIcon :icon-id="providerFor(model)?.iconId" :label="providerFor(model)?.name ?? model.name" :size="38" />
+          </span>
+          <div class="model-identity">
+            <div class="model-title">
+              <strong>{{ model.name }}</strong>
+              <span v-if="model.isDefault === 1" class="tag default"><i aria-hidden="true"></i>默认</span>
+              <span v-if="model.isEnabled !== 1" class="tag muted">已停用</span>
+            </div>
+            <span class="key-state" :class="{ missing: !hasKey[model.id] }"><i aria-hidden="true"></i>{{ hasKey[model.id] ? 'API Key 已安全保存' : '未配置 API Key' }}</span>
           </div>
-          <div class="model-picker-row">
-            <select class="row-model-select" :value="model.modelName" aria-label="切换具体模型" @change="changeModelName(model, $event)">
-              <option v-for="name in [...new Set([model.modelName, ...(catalogs[model.id]?.models ?? [])])]" :key="name" :value="name">{{ name }}</option>
-            </select>
-            <button type="button" class="refresh-button" :disabled="catalogs[model.id]?.loading" @click="refreshModels(model)">{{ catalogs[model.id]?.loading ? '刷新中…' : '刷新模型' }}</button>
-          </div>
-          <p class="catalog-message">{{ catalogs[model.id]?.message || model.baseUrl }}</p>
-          <span class="key-state">{{ hasKey[model.id] ? 'API Key 已安全保存' : '未配置 API Key' }}</span>
+        </header>
+
+        <div class="model-picker-row">
+          <label class="model-select-field">
+            <span>当前模型</span>
+            <span class="model-select-control">
+              <select class="row-model-select" :value="model.modelName" aria-label="切换具体模型" @change="changeModelName(model, $event)">
+                <option v-for="name in [...new Set([model.modelName, ...(catalogs[model.id]?.models ?? [])])]" :key="name" :value="name">{{ name }}</option>
+              </select>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
+            </span>
+          </label>
+          <button type="button" class="refresh-button" :disabled="catalogs[model.id]?.loading" @click="refreshModels(model)">
+            <svg :class="{ spinning: catalogs[model.id]?.loading }" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 8a7.5 7.5 0 1 0 .4 7M19 4v4h-4" /></svg>
+            <span>{{ catalogs[model.id]?.loading ? '刷新中…' : '刷新模型' }}</span>
+          </button>
+        </div>
+
+        <div class="model-meta">
+          <p class="catalog-message" :title="model.baseUrl">{{ catalogs[model.id]?.message || model.baseUrl }}</p>
           <span v-if="testResult[model.id]" class="test-result">{{ testResult[model.id] }}</span>
         </div>
-        <div class="model-actions">
-          <button v-if="model.purpose === 'chat'" type="button" class="text-action" :disabled="testingId === model.id" @click="test(model)">测试</button>
-          <button v-if="model.isDefault !== 1" type="button" class="text-action" @click="setDefault(model.id)">设默认</button>
-          <button type="button" class="text-action" @click="toggleEnabled(model)">{{ model.isEnabled === 1 ? '停用' : '启用' }}</button>
-          <button type="button" class="text-action" @click="openEdit(model)">编辑</button>
+
+        <footer class="model-actions">
+          <button v-if="model.purpose === 'chat'" type="button" class="text-action test" :disabled="testingId === model.id" @click="test(model)">{{ testingId === model.id ? '测试中…' : '测试' }}</button>
+          <button v-if="model.isDefault !== 1" type="button" class="text-action set-default" @click="setDefault(model.id)">设默认</button>
+          <button type="button" class="text-action toggle" @click="toggleEnabled(model)">{{ model.isEnabled === 1 ? '停用' : '启用' }}</button>
+          <button type="button" class="text-action edit" @click="openEdit(model)">编辑</button>
           <button type="button" class="text-action danger" @click="removeModel(model)">删除</button>
-        </div>
+        </footer>
       </article>
     </div>
 
@@ -415,23 +433,63 @@ onBeforeUnmount(() => disposeBack?.());
 .notice { margin-bottom: 10px; padding: 8px 10px; border-radius: 8px; font-size: 12px; }
 .notice.error { background: #fff3f2; color: #b42318; }
 .empty-card { padding: 24px 16px; border: 1px dashed var(--color-line); border-radius: 12px; color: var(--color-muted); text-align: center; font-size: 13px; }
-.model-list { display: flex; flex-direction: column; }
-.model-row { display: flex; justify-content: space-between; gap: 10px; padding: 13px 4px; border-bottom: 1px solid var(--color-line); }
-.model-row.disabled { opacity: .65; }
-.model-main { flex: 1; min-width: 0; }
-.model-title { display: flex; align-items: center; gap: 7px; }
-.model-title strong { color: var(--color-ink); font-size: 15px; }
-.tag { padding: 1px 6px; border-radius: 999px; background: rgba(79,140,255,.14); color: var(--accent); font-size: 10px; }
-.tag.muted { background: rgba(148,163,184,.18); color: var(--color-muted); }
-.model-picker-row { display: flex; gap: 7px; margin-top: 8px; }
-.row-model-select { flex: 1; min-width: 0; border: 1px solid var(--color-line); border-radius: 10px; padding: 7px 8px; background: transparent; color: var(--color-ink); font-size: 12px; }
-.refresh-button { border: 1px solid var(--color-line); border-radius: 10px; padding: 6px 9px; background: transparent; color: var(--accent); font-size: 11px; cursor: pointer; }
-.catalog-message { margin: 5px 0 0; color: var(--color-muted); font-size: 10.5px; }
-.key-state { display: inline-block; margin-top: 5px; color: var(--accent); font-size: 11px; }
-.test-result { display: block; margin-top: 3px; color: var(--color-muted); font-size: 11px; }
-.model-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: flex-start; gap: 2px; max-width: 120px; }
-.text-action { border: 0; background: none; color: var(--accent); font-size: 12px; cursor: pointer; }
-.text-action.danger { color: #b42318; }
+.model-list { display: flex; flex-direction: column; gap: 12px; }
+.model-row { position: relative; display: flex; flex-direction: column; gap: 12px; padding: 15px !important; overflow: hidden; border: 1px solid rgba(255, 255, 255, .78) !important; border-radius: 22px !important; background: linear-gradient(145deg, rgba(248, 251, 255, .93) 0%, rgba(243, 246, 255, .86) 52%, rgba(237, 249, 247, .91) 100%) !important; box-shadow: 0 12px 30px rgba(38, 52, 96, .11) !important; backdrop-filter: blur(22px) saturate(145%) !important; -webkit-backdrop-filter: blur(22px) saturate(145%) !important; transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease, opacity .18s ease; }
+.model-row::before { position: absolute; top: 18px; bottom: 18px; left: 0; width: 3px; border-radius: 0 4px 4px 0; background: linear-gradient(180deg, #4f8cff, #7568df 55%, #3bbfa6); content: ""; opacity: .76; }
+.model-row::after { position: absolute; top: -34px; right: -26px; width: 120px; height: 120px; border-radius: 50%; background: radial-gradient(circle, rgba(103, 174, 238, .18), transparent 68%); content: ""; pointer-events: none; }
+.model-row.is-default { border-color: rgba(79, 140, 255, .32) !important; box-shadow: 0 14px 34px rgba(79, 140, 255, .14) !important; }
+.model-row.disabled { opacity: .66; }
+.model-card-head, .model-picker-row, .model-meta, .model-actions { position: relative; z-index: 1; }
+.model-card-head { display: flex; align-items: center; gap: 11px; }
+.model-brand-wrap { display: grid; flex: 0 0 auto; place-items: center; width: 46px; height: 46px; border: 1px solid rgba(255, 255, 255, .9); border-radius: 15px; background: linear-gradient(145deg, rgba(255, 255, 255, .82), rgba(239, 244, 255, .64)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .85), 0 6px 14px rgba(48, 72, 126, .1); }
+.model-identity { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4px; }
+.model-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.model-title strong { overflow: hidden; color: var(--color-ink); font-size: 15.5px; font-weight: 750; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.tag { display: inline-flex; align-items: center; gap: 4px; min-height: 19px; padding: 0 7px; border-radius: 999px; background: rgba(79, 140, 255, .14); color: var(--accent); font-size: 9.5px; font-weight: 700; line-height: 1; }
+.tag.default { border: 1px solid rgba(79, 140, 255, .22); background: linear-gradient(135deg, rgba(79, 140, 255, .18), rgba(112, 102, 218, .14)); color: #426fd1; box-shadow: 0 3px 8px rgba(79, 140, 255, .1); }
+.tag.default i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 2px rgba(79, 140, 255, .12); }
+.tag.muted { background: rgba(148, 163, 184, .18); color: var(--color-muted); }
+.key-state { display: inline-flex; align-items: center; gap: 5px; width: fit-content; color: #16866f; font-size: 10px; font-weight: 600; line-height: 1.2; }
+.key-state i { width: 6px; height: 6px; border-radius: 50%; background: #18a384; box-shadow: 0 0 0 2px rgba(24, 163, 132, .12); }
+.key-state.missing { color: #a16207; }
+.key-state.missing i { background: #d99a1b; box-shadow: 0 0 0 2px rgba(217, 154, 27, .13); }
+.model-picker-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+.model-select-field { display: flex; min-width: 0; flex-direction: column; gap: 4px; color: var(--color-muted); font-size: 9.5px; font-weight: 650; letter-spacing: .18px; }
+.model-select-control { position: relative; display: block; }
+.row-model-select { width: 100%; height: 40px; min-width: 0; padding: 0 34px 0 11px; appearance: none; -webkit-appearance: none; border: 1px solid rgba(79, 110, 247, .2); border-radius: 13px; outline: 0; background: rgba(255, 255, 255, .58); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .65); color: var(--color-ink); font: inherit; font-size: 12px; font-weight: 650; text-overflow: ellipsis; cursor: pointer; transition: border-color .16s ease, box-shadow .16s ease, background .16s ease; }
+.row-model-select:focus { border-color: rgba(79, 140, 255, .55); background: rgba(255, 255, 255, .78); box-shadow: 0 0 0 3px rgba(79, 140, 255, .1); }
+.model-select-control svg { position: absolute; top: 50%; right: 11px; width: 14px; height: 14px; fill: none; stroke: #65739a; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; transform: translateY(-50%); }
+.refresh-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 40px; padding: 0 11px; border: 1px solid rgba(79, 110, 247, .25); border-radius: 13px; background: linear-gradient(135deg, rgba(79, 140, 255, .13), rgba(100, 112, 220, .1)); color: #3d6ecb; font: inherit; font-size: 11.5px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: transform .15s ease, background .15s ease, opacity .15s ease; }
+.refresh-button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.refresh-button svg.spinning { animation: modelRefreshSpin .85s linear infinite; }
+.refresh-button:active:not(:disabled) { transform: scale(.95); }
+.refresh-button:disabled { opacity: .55; cursor: wait; }
+.model-meta { display: flex; flex-direction: column; gap: 6px; padding: 9px 10px; border: 1px solid rgba(79, 110, 247, .1); border-radius: 13px; background: rgba(255, 255, 255, .35); }
+.catalog-message { overflow: hidden; margin: 0; color: var(--color-muted); font-size: 10px; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
+.test-result { width: fit-content; max-width: 100%; padding: 4px 7px; border-radius: 8px; background: rgba(16, 155, 128, .1); color: #177a67; font-size: 10px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.model-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; padding-top: 10px; border-top: 1px solid var(--separator); }
+.text-action { display: inline-flex; align-items: center; justify-content: center; min-height: 29px; padding: 0 10px; border: 1px solid var(--glass-border); border-radius: 999px; background: var(--control-bg); color: var(--color-muted); font: inherit; font-size: 11px; font-weight: 650; line-height: 1; cursor: pointer; transition: transform .15s ease, background .15s ease, color .15s ease, opacity .15s ease; }
+.text-action:active:not(:disabled) { transform: scale(.94); }
+.text-action:disabled { opacity: .48; cursor: wait; }
+.text-action.test { border-color: rgba(16, 155, 128, .24); background: rgba(16, 155, 128, .11); color: #0f8f79; }
+.text-action.set-default { border-color: rgba(79, 140, 255, .24); background: rgba(79, 140, 255, .11); color: #4475d4; }
+.text-action.edit { color: var(--color-ink); }
+.text-action.danger { border-color: rgba(224, 98, 107, .2); background: var(--danger-surface); color: var(--danger-ink); }
+[data-theme="dark"] .model-row { border-color: rgba(255, 255, 255, .12) !important; background: linear-gradient(145deg, rgba(18, 28, 48, .94) 0%, rgba(22, 31, 52, .9) 52%, rgba(17, 38, 39, .93) 100%) !important; box-shadow: 0 14px 34px rgba(0, 0, 0, .28) !important; }
+[data-theme="dark"] .model-row.is-default { border-color: rgba(127, 166, 255, .3) !important; }
+[data-theme="dark"] .model-brand-wrap { border-color: rgba(255, 255, 255, .1); background: linear-gradient(145deg, rgba(255, 255, 255, .09), rgba(92, 108, 160, .12)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1), 0 6px 14px rgba(0, 0, 0, .2); }
+[data-theme="dark"] .tag.default { color: #a9c4ff; }
+[data-theme="dark"] .key-state { color: #6fd8c4; }
+[data-theme="dark"] .key-state.missing { color: #f0b66c; }
+[data-theme="dark"] .row-model-select { border-color: rgba(127, 166, 255, .17); background: rgba(255, 255, 255, .07); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06); }
+[data-theme="dark"] .row-model-select:focus { background: rgba(255, 255, 255, .1); }
+[data-theme="dark"] .model-select-control svg { stroke: #a8b6d2; }
+[data-theme="dark"] .refresh-button { border-color: rgba(127, 166, 255, .24); background: linear-gradient(135deg, rgba(79, 140, 255, .18), rgba(100, 112, 220, .14)); color: #a9c8ff; }
+[data-theme="dark"] .model-meta { border-color: rgba(255, 255, 255, .07); background: rgba(255, 255, 255, .04); }
+[data-theme="dark"] .test-result { background: rgba(16, 155, 128, .16); color: #7de4cf; }
+[data-theme="dark"] .text-action.test { color: #6fd8c4; }
+[data-theme="dark"] .text-action.set-default { color: #a9c8ff; }
+@keyframes modelRefreshSpin { to { transform: rotate(360deg); } }
 .model-purpose-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 9px; padding: 4px; border: 1px solid var(--color-line); border-radius: 15px; background: var(--surface-tint); }
 .model-purpose-tabs button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 9px 10px; border: 1px solid transparent; border-radius: 11px; background: transparent; color: var(--color-muted); text-align: left; cursor: pointer; }
 .model-purpose-tabs button strong { color: var(--color-ink); font-size: 13px; font-weight: 650; }
@@ -471,4 +529,14 @@ onBeforeUnmount(() => disposeBack?.());
 .vertical-fields { display: flex; flex-direction: column; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 9px; }
 @media (max-width: 420px) { .provider-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 420px) {
+  .model-row { padding: 14px !important; }
+  .model-picker-row { grid-template-columns: minmax(0, 1fr); }
+  .refresh-button { width: 100%; }
+  .model-actions { justify-content: flex-start; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .model-row, .refresh-button, .text-action { transition: none; }
+  .refresh-button svg.spinning { animation: none; }
+}
 </style>

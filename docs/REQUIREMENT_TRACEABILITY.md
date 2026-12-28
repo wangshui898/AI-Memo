@@ -14,7 +14,7 @@
 | 单一备忘录智能体 | 无路由、固定 JSON、时间/口语、日周月重复创建与首次过点顺延、候选、追问、幂等、回读、安全撤回 | `assistantProtocol.ts`、`chatService.ts`、`assistantOperationService.ts`、`promptService.ts` | 单测/集成通过；真实模型语义外部验收 |
 | AI 结果卡 | 回读构造 create/update/delete/duplicate/重复规则；修改立即生效，仅黄色“撤回本次修改”5秒后自动隐藏；旧confirmed只读兼容/reverted持久化 | `AssistantActionCard.vue`、`assistantCards.ts`、`assistant.ts`、`AssistantView.vue`、`assistantUndo.ts` | `assistantCards` 3用例、`assistantUndo` 2用例通过；真机视觉/撤回触控验收 |
 | 手动自然语言 | 单次点按识别、表单回填、保存写“自然语言识别”历史卡 | `NaturalLanguageMemoPrompt`、`MemoEditorView` | voice/assistantCards 通过；真机 IME 验收 |
-| 模型配置 | 对话/语音分 purpose；27品牌图标；无预置模型回退，填Key后在线刷新/草稿即时刷新；测试；SecureStorage | `ModelManager`、`modelService.ts`、`modelPresets.ts` | 在线目录无预置回退/草稿刷新/可用性通过；真实厂商接口外部验收 |
+| 模型配置 | 对话/语音分 purpose；27品牌图标；无预置模型回退，填Key后在线刷新/草稿即时刷新；测试；SecureStorage；独立渐变玻璃卡/自绘下拉/旋转刷新/胶囊操作 | `ModelManager`、`SettingsView`、`modelService.ts`、`modelPresets.ts` | 在线目录无预置回退/草稿刷新/可用性/构建通过；真机卡片视觉与真实厂商接口外部验收 |
 | 语音输入 | 内存 WAV、可配置云端转写、文字先落库后智能体 | `AudioRecorderPlugin`、`speechInputService`、`speechBridge` | 请求/门控测试通过；麦克风/真实转写真机验收 |
 | 提示词 | 内置硬协议优先；个性提示词；远程缓存/代理/兜底 | `assistantProtocol.ts`、`promptRemoteService.ts`、`prompts/` | 协议/远程单测通过；真实远程/模型效果外部验收 |
 | 原生提醒 | AlarmManager、全屏通知、铃声前台服务、一次/三次、每天/每周/每月周期推进与频率切换、重启/时区/冷启动重排 | 原生 reminder Java、`reminderService.ts`、`reminderRepeat.ts`、`AlarmView` | 数据/状态/周期/回退测试通过；真实响铃/权限/厂商限制真机验收 |
