@@ -53,12 +53,11 @@ onMounted(async () => {
 
 <template>
   <section class="webdav-panel">
-    <div class="webdav-intro glass-surface"><span>☁️</span><p>Android 使用原生网络请求连接 WebDAV，不受浏览器跨域限制。支持坚果云、Nextcloud、OwnCloud 等常见 WebDAV 服务，密码会迁移并保存到 Android 安全存储。</p></div>
     <form class="webdav-form glass-surface" @submit.prevent="save">
       <label class="glass-field"><span>WebDAV 地址</span><input v-model="form.baseUrl" type="url" inputmode="url" autocomplete="url" placeholder="https://dav.example.com/dav/" /></label>
       <label class="glass-field"><span>用户名</span><input v-model="form.username" type="text" autocomplete="username" placeholder="登录用户名" /></label>
-      <label class="glass-field"><span>密码 / 应用密码</span><input v-model="form.password" type="password" autocomplete="current-password" placeholder="保存在 Android 安全存储，不写入普通备份" /></label>
-      <label class="glass-field"><span>远程备份目录</span><input v-model="form.remoteDir" type="text" placeholder="ai-memo" /><small>若目录不存在，测试连接或首次使用时由原生客户端自动创建。</small></label>
+      <label class="glass-field"><span>密码 / 应用密码</span><input v-model="form.password" type="password" autocomplete="current-password" placeholder="保存于安全存储" /></label>
+      <label class="glass-field"><span>远程备份目录</span><input v-model="form.remoteDir" type="text" placeholder="ai-memo" /></label>
       <div v-if="feedback" class="webdav-feedback" :class="{ error: !feedback.ok }">{{ feedback.message }}</div>
       <div class="webdav-actions">
         <button type="button" class="webdav-button" :disabled="Boolean(busy)" @click="test">{{ busy === 'test' ? '测试中…' : '测试连接' }}</button>
@@ -70,14 +69,10 @@ onMounted(async () => {
 
 <style scoped>
 .webdav-panel { display: flex; flex-direction: column; gap: 12px; }
-.webdav-intro { display: flex; align-items: flex-start; gap: 10px; padding: 12px 13px; border-radius: 18px; }
-.webdav-intro > span { font-size: 20px; line-height: 1.2; }
-.webdav-intro p { margin: 0; color: var(--color-muted); font-size: 11px; line-height: 1.6; }
 .webdav-form { display: flex; flex-direction: column; gap: 12px; padding: 15px; border-radius: 21px; }
 .glass-field { display: flex; flex-direction: column; gap: 5px; color: var(--color-ink); font-size: 12px; font-weight: 650; }
 .glass-field input { width: 100%; border: 1px solid var(--glass-border); border-radius: 14px; outline: 0; background: var(--field-bg); padding: 10px 11px; color: var(--color-ink); font: inherit; font-weight: 400; }
 .glass-field input:focus { border-color: rgba(79, 140, 255, .55); box-shadow: 0 0 0 3px rgba(79, 140, 255, .11); }
-.glass-field small { color: var(--color-muted); font-size: 10px; font-weight: 400; line-height: 1.45; }
 .webdav-feedback { padding: 9px 11px; border-radius: 12px; background: rgba(16, 155, 128, .1); color: #0f8b74; font-size: 11.5px; line-height: 1.5; }
 .webdav-feedback.error { background: var(--danger-surface); color: var(--danger-ink); }
 .webdav-actions { display: flex; gap: 9px; }

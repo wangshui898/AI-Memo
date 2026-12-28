@@ -34,9 +34,11 @@ const batchMode = ref(false);
 const selectedIds = ref<string[]>([]);
 const bulkBusy = ref(false);
 const sortMenuOpen = ref(false);
+const alarmToast = ref('');
 const memoSort = ref<MemoSortState>({ ...DEFAULT_MEMO_SORT });
 let clockTimer: number | null = null;
 let disposeBack: (() => void) | null = null;
+let alarmToastTimer: number | null = null;
 
 const visibleCategories = computed(() => {
   const all = memoStore.enabledCategories;
@@ -157,11 +159,25 @@ async function toggleComplete(id: string) {
 
 async function toggleAlarm(id: string) {
   if (alarmBusyId.value) return;
+  const memo = memoStore.memos.find((item) => item.id === id);
   alarmBusyId.value = id;
   memoStore.error = null;
   try { await memoStore.toggleMemoAlarm(id); }
-  catch (cause) { memoStore.error = cause instanceof Error ? cause.message : '切换闹钟失败。'; }
+  catch (cause) {
+    const message = cause instanceof Error ? cause.message : '切换闹钟失败。';
+    if (memo?.scheduledAt !== null && memo?.scheduledAt !== undefined && memo.scheduledAt <= Date.now()) showAlarmToast(message);
+    else memoStore.error = message;
+  }
   finally { alarmBusyId.value = null; }
+}
+
+function showAlarmToast(message: string) {
+  alarmToast.value = message;
+  if (alarmToastTimer !== null) window.clearTimeout(alarmToastTimer);
+  alarmToastTimer = window.setTimeout(() => {
+    alarmToast.value = '';
+    alarmToastTimer = null;
+  }, 2600);
 }
 
 async function setCategory(id: string, categoryId: string | null) {
@@ -264,6 +280,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   disposeBack?.();
   if (clockTimer !== null) window.clearInterval(clockTimer);
+  if (alarmToastTimer !== null) window.clearTimeout(alarmToastTimer);
 });
 </script>
 
@@ -382,6 +399,9 @@ onBeforeUnmount(() => {
     <RouterLink :to="{ name: 'memo-create' }" class="fab" aria-label="新增备忘录">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13" /></svg>
     </RouterLink>
+    <Transition name="alarm-toast">
+      <div v-if="alarmToast" class="alarm-toast" role="status" aria-live="polite">{{ alarmToast }}</div>
+    </Transition>
   </section>
 </template>
 
@@ -393,6 +413,10 @@ onBeforeUnmount(() => {
 .search-box input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; padding: 13px 0; color: var(--color-ink); font-size: 15px; }
 .clear-search { border: 0; background: transparent; color: var(--color-muted); font-size: 21px; cursor: pointer; }
 .error-banner { margin-bottom: 10px; padding: 10px 13px; border-radius: 16px; color: #b42318; font-size: 13px; }
+.alarm-toast { position: fixed; top: calc(var(--safe-top) + 72px); left: 50%; z-index: 72; width: max-content; max-width: calc(100vw - 32px); padding: 9px 15px; border: 1px solid rgba(255,255,255,.82); border-radius: 999px; background: linear-gradient(145deg, rgba(238,244,255,.985), rgba(246,242,255,.985) 52%, rgba(234,248,247,.985)); box-shadow: 0 12px 30px rgba(38,52,96,.22); color: #8a5a0a; font-size: 12px; font-weight: 650; line-height: 1.45; text-align: center; pointer-events: none; transform: translateX(-50%); }
+[data-theme="dark"] .alarm-toast { border-color: rgba(255,255,255,.14); background: linear-gradient(145deg, rgba(15,23,42,.985), rgba(21,28,50,.985) 52%, rgba(17,33,36,.985)); box-shadow: 0 12px 30px rgba(0,0,0,.42); color: #f5cc7a; }
+.alarm-toast-enter-active, .alarm-toast-leave-active { transition: opacity .18s ease, transform .2s cubic-bezier(.2,.8,.2,1); }
+.alarm-toast-enter-from, .alarm-toast-leave-to { opacity: 0; transform: translate(-50%, -8px) scale(.96); }
 .text-button { border: 0; background: none; color: inherit; text-decoration: underline; cursor: pointer; }
 .stats-grid { display: flex; gap: 8px; margin: 0 0 13px; padding: 2px 1px 3px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .stats-grid::-webkit-scrollbar { display: none; }
@@ -458,4 +482,5 @@ onBeforeUnmount(() => {
 [data-theme="dark"] .tone-all .stat-value { color: #f8fafc; }
 [data-theme="dark"] .tone-all.selected { border-color: #0b1020 !important; background: #0b1020 !important; }
 @media (max-width: 420px) { .stat-card { flex-basis: 98px; width: 98px; } }
+@media (prefers-reduced-motion: reduce) { .alarm-toast-enter-active, .alarm-toast-leave-active { transition: none; } }
 </style>

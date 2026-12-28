@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import HistoryClearButton from '@/components/HistoryClearButton.vue';
 import HistoryDeleteButton from '@/components/HistoryDeleteButton.vue';
 import TopBar from '@/components/TopBar.vue';
@@ -110,6 +110,7 @@ function closeRingMenu() {
 }
 
 function toggleRingMenu(id: string, event: MouseEvent) {
+  if (reminders.value.find((item) => item.id === id)?.status === 'triggered') return;
   if (openRingMenuId.value === id) {
     closeRingMenu();
     return;
@@ -131,6 +132,7 @@ function toggleRingMenu(id: string, event: MouseEvent) {
 
 async function chooseRingCount(item: ReminderListItem, value: 1 | 3) {
   closeRingMenu();
+  if (item.status === 'triggered') return;
   // 即使所选次数刚好等于全局默认，也写入显式值以锁定这张卡片。
   if (updatingRingId.value || item.ringCount === value) return;
   updatingRingId.value = item.id;
@@ -280,6 +282,10 @@ function onVisibilityChange() {
   if (document.visibilityState === 'visible') void load();
 }
 
+watch(reminders, (items) => {
+  if (openRingMenuId.value && items.find((item) => item.id === openRingMenuId.value)?.status === 'triggered') closeRingMenu();
+});
+
 onMounted(() => {
   disposeBack = setBackHandler(() => {
     if (historyOpen.value) { historyOpen.value = false; return true; }
@@ -379,11 +385,11 @@ onBeforeUnmount(() => {
         </div>
         <div class="alarm-controls">
           <div class="alarm-ring-control">
-            <button type="button" class="alarm-count-select" :class="{ open: openRingMenuId === item.id, locked: item.ringCount !== null }" :disabled="updatingRingId === item.id" :aria-expanded="openRingMenuId === item.id" aria-haspopup="listbox" :aria-label="`响铃次数：${ringLabel(ringCount(item))}${item.ringCount !== null ? '，已锁定单卡设置' : '，跟随全局默认'}`" :title="item.ringCount !== null ? '已单独设置并锁定，不跟随全局默认' : '跟随全局默认，点选后锁定为这张卡片单独设置'" @click.stop="toggleRingMenu(item.id, $event)">
+            <button type="button" class="alarm-count-select" :class="{ open: openRingMenuId === item.id, locked: item.ringCount !== null && item.status !== 'triggered', 'disabled-reminded': item.status === 'triggered' }" :disabled="updatingRingId === item.id || item.status === 'triggered'" :aria-expanded="openRingMenuId === item.id" aria-haspopup="listbox" :aria-label="`响铃次数：${ringLabel(ringCount(item))}${item.status === 'triggered' ? '，已提醒不可修改' : item.ringCount !== null ? '，已锁定单卡设置' : '，跟随全局默认'}`" :title="item.status === 'triggered' ? '闹钟已提醒，响铃次数不可修改' : item.ringCount !== null ? '已单独设置并锁定，不跟随全局默认' : '跟随全局默认，点选后锁定为这张卡片单独设置'" @click.stop="toggleRingMenu(item.id, $event)">
               <span>{{ updatingRingId === item.id ? '保存中' : ringLabel(ringCount(item)) }}</span>
               <svg class="count-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
             </button>
-            <template v-if="openRingMenuId === item.id">
+            <template v-if="openRingMenuId === item.id && item.status !== 'triggered'">
               <Teleport to="body"><div class="alarm-ring-dismiss" @click.stop="closeRingMenu"></div></Teleport>
               <div class="alarm-ring-menu" :class="{ 'drop-up': ringMenuOpensUp }" role="listbox" aria-label="选择响铃次数">
                 <button v-for="value in ringOptions" :key="value" type="button" class="alarm-ring-option" :class="{ active: ringCount(item) === value }" role="option" :aria-selected="ringCount(item) === value" @click.stop="chooseRingCount(item, value)">
@@ -466,6 +472,7 @@ onBeforeUnmount(() => {
 .alarm-count-select { gap: 2px; border-color: rgba(109, 91, 208, .26); background: linear-gradient(135deg, rgba(109, 91, 208, .15), rgba(75, 151, 225, .11)); color: #6554bf; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .42); cursor: pointer; transition: background .18s ease, color .18s ease, border-color .18s ease, transform .15s ease, box-shadow .18s ease; }
 .alarm-count-select:active:not(:disabled) { transform: scale(.94); }
 .alarm-count-select:disabled { opacity: .56; cursor: wait; }
+.alarm-count-select.disabled-reminded:disabled { border-color: rgba(100, 116, 139, .18); background: rgba(148, 163, 184, .16); color: #8b95a5; box-shadow: none; opacity: .78; cursor: not-allowed; }
 .alarm-count-select.locked { border-color: rgba(109, 91, 208, .38); background: linear-gradient(135deg, rgba(109, 91, 208, .22), rgba(75, 151, 225, .16)); color: #5f4cc0; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 4px 12px rgba(109, 91, 208, .13); }
 .alarm-count-select.open { border-color: rgba(109, 91, 208, .44); background: linear-gradient(135deg, rgba(109, 91, 208, .24), rgba(75, 151, 225, .17)); color: #5f4cc0; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .48), 0 5px 14px rgba(109, 91, 208, .16); }
 .count-chevron { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .16s ease; }
@@ -489,6 +496,7 @@ onBeforeUnmount(() => {
 [data-theme="dark"] .alarm-count-select { border-color: rgba(185, 173, 255, .25); background: linear-gradient(135deg, rgba(109, 91, 208, .22), rgba(75, 151, 225, .14)); color: #c9c0ff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08); }
 [data-theme="dark"] .alarm-count-select.locked { border-color: rgba(185, 173, 255, .38); background: linear-gradient(135deg, rgba(109, 91, 208, .31), rgba(75, 151, 225, .2)); color: #d7d0ff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1), 0 4px 13px rgba(0, 0, 0, .2); }
 [data-theme="dark"] .alarm-count-select.open { border-color: rgba(185, 173, 255, .46); background: linear-gradient(135deg, rgba(109, 91, 208, .35), rgba(75, 151, 225, .23)); color: #ded9ff; }
+[data-theme="dark"] .alarm-count-select.disabled-reminded:disabled { border-color: rgba(148, 163, 184, .16); background: rgba(148, 163, 184, .12); color: #8f9aab; }
 [data-theme="dark"] .alarm-ring-menu { border-color: rgba(255, 255, 255, .14); background: linear-gradient(145deg, rgba(15, 23, 42, .985), rgba(21, 28, 50, .985) 52%, rgba(17, 33, 36, .985)); box-shadow: 0 12px 28px rgba(0, 0, 0, .45); }
 [data-theme="dark"] .alarm-ring-option.active { color: #c8beff; }
 [data-theme="dark"] .alarm-status.reminded { background: rgba(248, 113, 113, .16); color: #fca5a5; }

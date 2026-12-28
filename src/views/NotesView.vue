@@ -334,8 +334,8 @@ onBeforeUnmount(() => {
         </div>
         <div class="note-actions">
           <button type="button" class="note-text-action pin" :class="{ active: note.pinnedAt !== null }" :aria-label="note.pinnedAt !== null ? '取消置顶便签' : '置顶便签'" @pointerdown.stop @click.stop="togglePin(note)">{{ note.pinnedAt !== null ? '已置顶' : '置顶' }}</button>
+          <button type="button" class="note-text-action copy" aria-label="复制便签内容" @pointerdown.stop @click.stop="copyNote(note)">复制</button>
           <button type="button" class="note-text-action complete" aria-label="完成便签" @pointerdown.stop @click.stop="archiveCard(note)">完成</button>
-          <button type="button" class="note-action copy" aria-label="复制便签内容" title="复制便签内容" @pointerdown.stop @click.stop="copyNote(note)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2" /></svg></button>
         </div>
       </article>
     </div>
@@ -465,8 +465,8 @@ onBeforeUnmount(() => {
 .note-text-action { flex: none; height: 27px; padding: 0 8px; border: 1px solid var(--glass-border); border-radius: 999px; background: var(--control-bg); color: var(--color-muted); font-size: 11px; font-weight: 550; line-height: 1; cursor: pointer; transition: transform .15s ease, background .15s ease; }
 .note-text-action:active { transform: scale(.94); }
 .note-text-action.pin.active { background: rgba(79, 140, 255, .14); color: var(--accent); font-weight: 650; }
+.note-text-action.copy { border-color: rgba(79, 130, 247, .24); background: rgba(79, 130, 247, .11); color: var(--accent); font-weight: 650; }
 .note-text-action.complete { border-color: rgba(16, 155, 128, .25); background: rgba(16, 155, 128, .14); color: #0f9b82; font-weight: 650; }
-.note-action.copy { color: var(--accent); background: rgba(79, 110, 247, .11); }
 .note-action.delete { color: var(--danger); background: var(--danger-surface); }
 [data-theme="dark"] .note-text-action.complete { color: #6fd8c4; }
 .notes-fab { position: fixed; right: max(18px, calc((100vw - 760px) / 2 + 18px)); bottom: var(--fab-bottom); z-index: 20; display: grid; place-items: center; width: var(--fab-size); height: var(--fab-size); padding: 0; border: 1px solid var(--glass-border); border-radius: 50%; background: var(--glass-bg-strong); box-shadow: var(--glass-shadow-float), 0 10px 24px rgba(79, 110, 247, .16); color: var(--accent); cursor: pointer; backdrop-filter: blur(var(--glass-blur)) saturate(150%); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%); transition: transform .16s ease; }

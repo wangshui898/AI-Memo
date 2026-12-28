@@ -118,12 +118,12 @@ onMounted(() => { void Promise.all([loadLocalDirectory(), loadWebdavState()]); }
       <summary>
         <svg class="config-fold-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
         <span class="config-fold-icon">⚙️</span>
-        <span class="config-fold-copy"><strong>备份配置</strong><small>本地：{{ localDirectory }} · WebDAV：{{ webdavLabel }} · 点开修改</small></span>
+        <span class="config-fold-copy"><strong>备份配置</strong><small>{{ localDirectory }} · WebDAV：{{ webdavLabel }}</small></span>
       </summary>
       <div class="config-fold-body">
         <section class="directory-card glass-surface">
-          <div class="card-heading"><span class="card-icon">📁</span><div><h3>本地备份目录</h3><p>相对于设备 Downloads 目录，默认 {{ DEFAULT_LOCAL_BACKUP_DIRECTORY }}。</p></div></div>
-          <label class="directory-field"><span>目录名称（可包含多级子目录）</span><input v-model="directoryInput" type="text" maxlength="80" placeholder="AI-Memo" @keydown.enter.prevent="saveDirectory" /></label>
+          <div class="card-heading"><span class="card-icon">📁</span><div><h3>本地备份目录</h3><p>默认 {{ DEFAULT_LOCAL_BACKUP_DIRECTORY }}</p></div></div>
+          <label class="directory-field"><span>备份目录</span><input v-model="directoryInput" type="text" maxlength="80" placeholder="AI-Memo" @keydown.enter.prevent="saveDirectory" /></label>
           <div class="directory-hint"><span>实际位置</span><code>{{ directoryHint }}</code></div>
           <div class="directory-actions">
             <button type="button" class="small-button primary" :disabled="directoryBusy" @click="saveDirectory">{{ directoryBusy ? '保存中…' : '保存目录' }}</button>

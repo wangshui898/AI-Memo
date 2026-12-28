@@ -122,13 +122,14 @@ jobs:
           if [ -n "$MANUAL_RELEASE_NOTES" ]; then
             printf '%s\n' "$MANUAL_RELEASE_NOTES" > "$NOTES_FILE"
           else
+            HISTORY_FILE="$RUNNER_TEMP/ai-memo-commit-messages.txt"
             PREVIOUS_TAG="$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || true)"
             if [ -n "$PREVIOUS_TAG" ]; then
-              git log "$PREVIOUS_TAG..HEAD" --no-merges --pretty=format:'- %s' > "$NOTES_FILE"
+              git log "$PREVIOUS_TAG..HEAD" --no-merges --pretty=format:'%B%x1e' > "$HISTORY_FILE"
             else
-              git log -1 --no-merges --pretty=format:'- %s' > "$NOTES_FILE"
+              git log -1 --no-merges --pretty=format:'%B%x1e' > "$HISTORY_FILE"
             fi
-            printf '\n' >> "$NOTES_FILE"
+            node scripts/releaseNotes.mjs "$HISTORY_FILE" "$NOTES_FILE" "更新至 AI-Memo ${APP_VERSION_NAME}"
           fi
           if [ ! -s "$NOTES_FILE" ]; then
             printf '%s\n' "- 更新至 AI-Memo ${APP_VERSION_NAME}" > "$NOTES_FILE"

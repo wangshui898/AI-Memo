@@ -46,7 +46,7 @@
 
 - Release 签名使用 `KEYSTORE_BASE64/KEYSTORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD` Secrets。
 - `main` push 自动发布正式 Release、`update.json` 和版本化 Artifact；手动 workflow_dispatch 可填更新说明或关闭发布。
-- 每次提交标题使用简体中文概括本次更新；工作流会把上一正式 tag 后的提交摘要写入 Release notes、`update.json.notes` 和 APP 更新卡，不能只写英文 Conventional Commit 或无意义占位文案。
+- 每次提交标题使用简体中文概括本次更新，并在提交正文用 `1. 2. 3.` 整理面向用户的更新内容；`releaseNotes.mjs` 会把这些编号条目重排进 Release notes、`update.json.notes` 和 APP 更新卡。缺少正文编号时才退回提交标题编号，不能只写英文 Conventional Commit 或无意义占位文案。
 - 普通版本默认手动更新；只有用户明确指定为重大更新时，才在提交正文加入 `重大更新: true`（或使用 `[重大更新]` 标题/手动 `major_update`）。该参数写入 `update.json.majorUpdate` 并触发 APP 启动/回前台自动弹窗；不要默认开启。
 - 不可提交 keystore、密码、API Key、WebDAV 密码。
 

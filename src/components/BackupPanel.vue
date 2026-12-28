@@ -77,13 +77,13 @@ const nextIntervalTime = computed(() => {
 
 const automationStateText = computed(() => {
   const plan = automationPlan.value;
-  if (!hasAutomationTarget.value) return '尚未选择备份位置，自动备份暂不执行。请勾选本地备份或已连通的 WebDAV 备份。';
+  if (!hasAutomationTarget.value) return '请选择备份位置。';
   if (plan.mode === 'manual') return '手动模式不会自动创建备份。需要时使用下方本地或 WebDAV 按钮。';
   if (plan.mode === 'interval') {
     const next = nextIntervalTime.value;
-    return `每${intervalLabel(plan.interval)}自动备份${next ? `，下次约 ${formatAutomationTime(next)}` : ''}。应用未运行时将在下次启动或回到前台补做。`;
+    return `每${intervalLabel(plan.interval)}自动备份${next ? ` · 下次 ${formatAutomationTime(next)}` : ''}`;
   }
-  return automationRuntime.value?.dirty ? '已检测到新改动，约 2.5 秒后自动备份。' : '正在等待下一次自动触发；应用关闭期间的改动会在下次启动时补做。';
+  return automationRuntime.value?.dirty ? '检测到改动，即将自动备份。' : '等待下次自动备份。';
 });
 
 const webdavTargetHint = computed(() => {
@@ -318,7 +318,7 @@ async function restoreSelected() {
 <template>
   <section class="backup-panel">
     <section class="backup-card glass-surface automation-card">
-      <div class="mode-heading"><div><h3>{{ label }}模式</h3><small>配置备份和数据备份分别保存设置</small></div><span v-if="automationRunning" class="mode-running">备份中…</span></div>
+      <div class="mode-heading"><div><h3>{{ label }}模式</h3></div><span v-if="automationRunning" class="mode-running">备份中…</span></div>
       <div class="mode-grid" role="radiogroup" :aria-label="`${label}模式`">
         <button v-for="option in modeOptions" :key="option.mode" type="button" role="radio" :aria-checked="automationPlan.mode === option.mode" class="mode-option" :class="{ active: automationPlan.mode === option.mode }" :disabled="automationBusy" @click="chooseMode(option.mode)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path v-if="option.mode === 'manual'" d="M8 4.5v10.4l2.6-2.2 1.9 4.5 1.8-.8-1.9-4.5 3.5-.1L8 4.5Z" /><template v-else-if="option.mode === 'interval'"><circle cx="12" cy="12" r="8" /><path d="M12 7.5V12l3 1.8" /></template><template v-else><path d="M19 8a7 7 0 0 0-12-2L5 8M5 4v4h4M5 16a7 7 0 0 0 12 2l2-2M19 20v-4h-4" /></template></svg>
@@ -332,7 +332,7 @@ async function restoreSelected() {
           <button v-for="option in intervalOptions" :key="option.value" type="button" role="radio" :aria-checked="automationPlan.interval === option.value" class="interval-option" :class="{ active: automationPlan.interval === option.value }" :disabled="automationBusy" @click="chooseInterval(option.value)">{{ option.label }}</button>
         </div>
       </div>
-      <div class="target-heading"><strong>备份位置</strong><small>自动备份仅写入勾选位置，可多选</small></div>
+      <div class="target-heading"><strong>备份位置</strong><small>可多选</small></div>
       <div class="target-grid">
         <button type="button" class="target-option" :class="{ checked: automationTargets.local }" role="checkbox" :aria-checked="automationTargets.local" :disabled="automationBusy || Boolean(busy)" @click="toggleTarget('local')">
           <span class="target-check" aria-hidden="true"><svg v-if="automationTargets.local" viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 7" /></svg></span>
@@ -356,10 +356,8 @@ async function restoreSelected() {
         </template>
         <small v-else-if="automationRuntime.lastError" class="automation-error-line">失败信息：{{ automationRuntime.lastError }}</small>
       </div>
-      <p class="security-note">自动备份只写入上方勾选的位置；WebDAV 必须配置并连接成功后才能勾选。自动文件是未加密 JSON，本身不包含模型 API Key 或 WebDAV 密码；应用未运行时将在下次启动或回到前台补做。</p>
+      <p class="security-note">自动文件为未加密 JSON，不含 API Key 或 WebDAV 密码。</p>
     </section>
-
-    <p class="scope-intro">{{ isConfig ? '备份外观、头像、导航、APP 图标及快捷配置；不会包含备忘录、便签，也不会导出模型 API Key 或 WebDAV 密码。' : '备份备忘录、便签、分类、提醒、闹钟历史与对话等业务数据；外观、头像、模型和 WebDAV 配置保持不变。' }}</p>
 
     <div v-if="feedback" class="backup-feedback glass-surface" :class="feedback.tone" role="status">
       <button v-if="feedback.tone !== 'ok'" type="button" class="feedback-close" aria-label="关闭备份提示" @click="dismissFeedback">×</button>
@@ -368,23 +366,22 @@ async function restoreSelected() {
     </div>
 
     <section v-if="automationTargets.local" class="backup-card glass-surface">
-      <div class="card-heading"><span class="card-icon">📱</span><div><h3>本地导出与导入</h3><p>文件保存在本机，可自行复制或迁移。</p></div></div>
+      <div class="card-heading"><span class="card-icon">📱</span><div><h3>本地导出与导入</h3></div></div>
       <label class="glass-field"><span>加密密码（可选，至少 6 位）</span><input v-model="password" type="password" autocomplete="new-password" placeholder="留空则导出明文备份" /></label>
       <div class="format-hint"><span>文件名格式</span><code>{{ fileFormat }}</code></div>
       <div class="button-row">
         <button type="button" class="backup-button primary" :disabled="Boolean(busy)" @click="exportLocal">{{ busy === 'local-export' ? '导出中…' : `导出${label}` }}</button>
         <label class="backup-button" :class="{ disabled: Boolean(busy) }">导入{{ label }}<input type="file" accept=".json,application/json" hidden :disabled="Boolean(busy)" @change="importLocal" /></label>
       </div>
-      <p class="security-note">导出位置：{{ localBackupDirectoryHint(localDirectory) }}；导入时选择 JSON 文件。加密文件需要同一密码。</p>
+      <p class="security-note">{{ localBackupDirectoryHint(localDirectory) }}</p>
     </section>
 
     <section v-if="automationTargets.webdav && props.webdavReady" class="backup-card glass-surface">
-      <div class="card-heading"><span class="card-icon cloud">☁️</span><div><h3>WebDAV 云端备份与恢复</h3><p>{{ props.webdavReady ? 'WebDAV 已连接，可直接上传或拉取备份列表。' : `WebDAV ${webdavTargetHint}，配置并连接成功后才能使用。` }}</p></div></div>
+      <div class="card-heading"><span class="card-icon cloud">☁️</span><div><h3>WebDAV 云端备份与恢复</h3></div></div>
       <div class="button-row">
         <button type="button" class="backup-button primary" :disabled="Boolean(busy) || !props.webdavReady" @click="backupToWebdav">{{ busy === 'remote-backup' ? '上传中…' : 'WebDAV 备份' }}</button>
         <button type="button" class="backup-button" :disabled="Boolean(busy) || !props.webdavReady" @click="openRemoteRestore">{{ busy === 'remote-list' ? '拉取列表…' : 'WebDAV 恢复' }}</button>
       </div>
-      <p class="security-note">备份成功后显示实际文件名；恢复会先拉取匹配的备份列表，不会直接恢复最新文件。</p>
     </section>
 
     <div v-if="pickerOpen" class="backup-picker-layer" @click.self="pickerOpen = false">

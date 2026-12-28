@@ -30,7 +30,7 @@ AI 备忘录是一款 Android 优先、本地优先的智能记录应用，包�
 | --- | --- |
 | 前端 | Vue 3.5.48、Vue Router 5.7.7、Pinia 4.1.1、TypeScript 6.0.3、Vite 8.4.6 |
 | Android | Capacitor Core/Android/CLI 9.x、`@capacitor-community/sqlite` 9.0.0、Capacitor App 9.x |
-| 测试 | Vitest 5.1.2、vue-tsc 3.4.4；当前 29 个测试文件、161 个用例 |
+| 测试 | Vitest 5.1.2、vue-tsc 3.4.4；当前 30 个测试文件、163 个用例 |
 | 数据库 | SQLite 版本化迁移 v1-v15；业务、模型、会话、操作账本和设置均在本地数据库 |
 | 原生桥 | Java 插件：SQLite、安全存储、动态图标、系统栏、原生提醒、语音录音、WebDAV、本地备份、应用更新 |
 | CI/CD | GitHub Actions；Node.js 24、npm 12.2.3、Temurin JDK 25、Gradle 9.8.2、AGP 9.4.1、Android SDK 37 / Build Tools 37.0.0 |
@@ -110,7 +110,7 @@ SQLite 是结构化业务唯一来源；UI 与 AI 不直接拼写数据库，业
 - 计划与提醒不同且提醒 scheduled 时，仅提醒行使用柔和蓝文字加粗；不使用红色背景。
 - 底部为正常文档流 Flex 行：左侧分类下拉与优先级；右侧操作区把完成/重启放在最右，喇叭位于完成前，删除不再占用底栏。分类无论是否已分类都可下拉，菜单含未分类、所有启用分类和当前勾选，可清回未分类。
 - 喇叭开启时，其左侧动态显示提醒频率胶囊，数据来自该备忘录 reminder 的 `repeat_rule`；下拉可选“不重复、每天、每周、每月”，选择后按原提醒时间重新注册原生任务。点喇叭关闭后频率胶囊立即消失；重新开启沿用已保存频率。
-- 已过期卡片的喇叭无论数据库旧状态如何都动态显示为关闭样式，点击只提示“已过期不可开启”，不会重新注册闹钟，也不改变底层重复记录。
+- 已过期卡片的喇叭无论数据库旧状态如何都动态显示为关闭样式，点击只提示“已过期不可开启”，不会重新注册闹钟，也不改变底层重复记录。该提示使用 `position:fixed` 的顶部轻提示浮层，不占文档流、不推动或挤压任何卡片，约 2.6 秒自动消失。
 - 卡片高度随内容自动撑开；紧凑/标准/舒适高度通过 CSS 变量作用于玻璃卡片内边距。
 - 操作：0.6 秒主体长按进入拖动准备，移动超过 4px 后跟手；0.18 秒四点短按确认，确认前移动超过 8px 让原生滚动。拖动实时让位、松手乐观重排并持久化。
 - 分类菜单展开时，第一次点击任何外部/当前卡片区域只关闭菜单并消费点击；第二次才进入详情或触发按钮。
@@ -132,7 +132,7 @@ SQLite 是结构化业务唯一来源；UI 与 AI 不直接拼写数据库，业
 ## 6. 便签
 
 - 用于无时间的购物、想法、临时内容；支持分类、搜索、置顶、完成归档、复制、删除、拖拽。
-- 卡片点按进入独立 `/notes/:id` 详情；删除图标位于卡片右上角，避免与底栏高频操作误触；底栏一排只保留置顶、完成（文字）和复制图标，无左滑删除、无 2 秒复制手势。
+- 卡片点按进入独立 `/notes/:id` 详情；删除图标位于卡片右上角，避免与底栏高频操作误触；底栏一排只保留文字按钮，顺序为“置顶、复制、完成”，复制使用文字和浅蓝胶囊，无左滑删除、无 2 秒复制手势。
 - 左上角便签图标打开“便签记录”浮层：细长行，按分类筛选，分已完成/已删除；已完成可进入详情、重启回普通列表或删除；已删除可恢复并保留原归档状态；清空已完成只移入已删除，仍可恢复。
 - 已删除批量态只操作当前筛选可见集合，全选、删除均隔离普通/未选中项。
 - 长按/四点拖动规则与备忘录一致。
@@ -202,7 +202,7 @@ SQLite 是结构化业务唯一来源；UI 与 AI 不直接拼写数据库，业
 - Android 注册硬条件为精确闹钟能力；通知只影响通知/全屏体验。原生 `setAlarmClock`；BOOT_COMPLETED、TIME_SET、TIMEZONE_CHANGED、DATE_CHANGED 由 `ReminderRescheduleReceiver` 读 SharedPreferences 重排。
 - `ReminderRingService` 前台媒体播放服务使用系统默认闹钟铃声/震动，支持一次或连续三次、间隔和声音/震动模式；全屏 Activity 关闭/取消同步停铃。
 - `reminder.repeat_rule` 支持 `FREQ=DAILY`（每天）、`FREQ=WEEKLY`（每周）、`FREQ=MONTHLY`（每月）；月重复在内部保存 `FREQ=MONTHLY;BYMONTHDAY=N` 固定首次日号，保证 1/31→2/28→3/31 不漂移，UI 统一归一为“每月”。首次触发必须晚于当前时间；每次完成本轮一次/三次响铃后，原生 Receiver 按原计划时刻推进下一次并继续以同一 ID 注册 AlarmClock，历史按真实触发逐条写入 `reminder_fires`，同步回 SQLite 后保持 scheduled。
-- 卡片显示“一次/三次”可下单卡锁定；次数胶囊沿用备忘录频率胶囊的紫蓝渐变、圆角、右侧下拉箭头和同款不透明渐变菜单，当前项以紫色高亮。显式单独选择后胶囊加深并带轻微阴影表示锁定，关闭菜单后保持该风格；显式1/3跨重排/重启/备份保持。
+- 卡片显示“一次/三次”可下单卡锁定；次数胶囊沿用备忘录频率胶囊的紫蓝渐变、圆角、右侧下拉箭头和同款不透明渐变菜单，当前项以紫色高亮。显式单独选择后胶囊加深并带轻微阴影表示锁定，关闭菜单后保持该风格；显式1/3跨重排/重启/备份保持。状态变为 triggered“已提醒”后，次数胶囊立即置灰、禁用并取消展开能力，不能继续修改响铃次数。
 - 状态：未来 scheduled=待提醒蓝；真实回传 triggered=已提醒红；人为 cancelled=已关闭黑；到点尚未回传=待确认琥珀；failed=未注册；不设“已过期”正式状态。
 - 左上角闹钟记录按已提醒/已关闭/待确认/未注册分组；已提醒单条删除/清空只删历史。
 - 进入闹钟页先 sync 真实回传并并行显示设置/卡片/历史/权限；后台单飞 reconcile 仅补缺行与 failed。已有 scheduled 由原生/冷启动重排维护；备份恢复和权限返回才 includeScheduled 全量重建。
@@ -223,6 +223,7 @@ SQLite 是结构化业务唯一来源；UI 与 AI 不直接拼写数据库，业
 - “备份配置”位于备份页顶部，折叠标题左置右向 chevron，展开向下；包含本地目录（默认 `AI-Memo`，Downloads 下1～6级安全子目录）与 WebDAV。
 - 页签切换“配置备份与恢复 / 数据备份与恢复”；各自三种模式：手动、定时（每小时/每日/每周）、自动（配置改动/数据改动后约2.5秒去抖，30秒轮询与启动/回前台补做）。
 - 每 scope 独立选择本地/WebDAV 目标；WebDAV 必须配置完整且连接成功才可勾选，未连通灰显并提示原因。
+- 备份页只保留必要状态、文件名格式与操作反馈；目录/WebDAV 介绍、卡片副标题和自动模式长说明统一压缩为短句，避免说明文字长期占据主要空间。WebDAV 折叠区不再显示独立介绍卡，目录、密码与自动状态均用短语表达。
 - 导出/上传成功3秒自动消失；非成功和自动失败/部分完成可手动关闭。失败明细区分 local/webdav/prepare、模式与系统原因。
 - 本地文件名 `ai-memo-config|data-YYYYMMDD-HHmmss[-encrypted].json`，MediaStore 写 `Download/<目录>/`；WebDAV 原生 OkHttp PROPFIND/MKCOL/PUT/GET/DELETE/MOVE，恢复先列同 scope 文件、选择后确认。
 
@@ -235,7 +236,7 @@ SQLite 是结构化业务唯一来源；UI 与 AI 不直接拼写数据库，业
 
 ## 12. 应用更新与 GitHub Release
 
-- 仓库 `wangshui898/AI-Memo` 为公开仓库。`main` 分支每次 push 自动执行签名构建、生成 `update.json` 并创建 `v<versionName>` 正式 Release（`--latest`），无需手动打 Release；手动 `workflow_dispatch` 的 `publish_release` 默认 true，可填写 `release_notes`、勾选 `major_update` 或显式关闭发布只做验证。仓库提交标题统一用简体中文概括本次改动，工作流从上一个正式版本 tag 到当前 HEAD 的非合并提交生成 `- 中文摘要` 列表，作为 Release notes、`update.json.notes` 及 APP 更新卡中显示的更新内容；手动 `release_notes` 优先。
+- 仓库 `wangshui898/AI-Memo` 为公开仓库。`main` 分支每次 push 自动执行签名构建、生成 `update.json` 并创建 `v<versionName>` 正式 Release（`--latest`），无需手动打 Release；手动 `workflow_dispatch` 的 `publish_release` 默认 true，可填写 `release_notes`、勾选 `major_update` 或显式关闭发布只做验证。仓库提交标题统一用简体中文概括本次改动，提交正文的“更新内容”使用 `1. 2. 3.` 列出面向用户的改动；`releaseNotes.mjs` 从上一个正式版本 tag 到当前 HEAD 的非合并提交中提取这些编号条目并连续重排，作为 Release notes、`update.json.notes` 及 APP 更新卡内容。某次提交缺少正文编号时，该次提交改用中文标题作为一个条目；所有提交都无内容时才用版本兜底说明；手动 `release_notes` 优先。
 - **重大更新参数**：提交说明正文单独一行写 `重大更新: true`（也兼容 `重大更新: 是`、`Major-Update: true`，或标题以 `[重大更新]` 开头），或手动 workflow_dispatch 勾选 `major_update`，发布脚本才把 `update.json.majorUpdate` 写成 true；缺省与所有常规提交均为 false。普通版本默认只允许用户进入设置手动检查，不会主动弹窗。
 - 构建后始终复制 `build-output/AI-Memo_v<versionName>.apk`；Artifact 内 APK 即版本化文件。发布时脚本计算 size/SHA-256、生成包含 `versionCode/versionName/apkFile/sha256/size/publishedAt/notes/majorUpdate` 的 `update.json` 与 `release/release-notes.md`，`gh release create --notes-file` 上传版本化 APK 与清单；同一 commit 重跑因 `run_attempt` 递增也拥有不同版本号。
 - App 版本：`versionName=主.次.<run>[.<attempt>]`，`versionCode=run*1000+attempt`。
@@ -255,7 +256,7 @@ SQLite 是结构化业务唯一来源；UI 与 AI 不直接拼写数据库，业
 
 ## 14. 当前自动化与外部验收
 
-已自动验证：类型检查；29 个测试文件161用例；Vite 生产构建；Capacitor 同步。主要覆盖：数据库迁移 v1-v15、备份隔离/恢复/自动化、分类/统计/清理、语音/模型/无预置目录刷新/对话协议/修改撤回与5秒窗口/AI卡片、提醒日周月推进/月末锚点/频率标签与切换/reconcile、系统返回与双击退出窗口、拖拽让位、初始化、更新清单并发竞速/回退/持久化/失败重试/升级清旧状态、重大更新默认静默/自动弹窗/关闭/7天忽略及过期恢复、Memo 排序、版本与发布说明脚本。
+已自动验证：类型检查；30 个测试文件163用例；Vite 生产构建；Capacitor 同步。主要覆盖：数据库迁移 v1-v15、备份隔离/恢复/自动化、分类/统计/清理、语音/模型/无预置目录刷新/对话协议/修改撤回与5秒窗口/AI卡片、提醒日周月推进/月末锚点/频率标签与切换/reconcile、系统返回与双击退出窗口、拖拽让位、初始化、更新清单并发竞速/回退/持久化/失败重试/升级清旧状态、重大更新默认静默/自动弹窗/关闭/7天忽略及过期恢复、Memo 排序、版本与发布说明脚本、编号更新内容整理。
 
 必须在 GitHub Runner/真机/真实账号验收：签名 APK/Release/Artifact 内部名；Java 原生插件编译；真实模型语义稳定性与账号连通性；云端语音转写；系统精确闹钟/全屏通知/铃声/三次间隔/重启/时区/厂商后台限制；WebDAV 真实服务器；未知来源授权与 APK 覆盖安装；更新加速器网络可用性；不同厂商 IME 与真机视觉触控。
 

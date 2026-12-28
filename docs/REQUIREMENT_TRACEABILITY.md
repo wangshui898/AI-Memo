@@ -7,9 +7,9 @@
 | 产品/技术基线 | Vue3/TS/Vite/Pinia/Capacitor/SQLite；Android 8+；云端构建 | `package.json`、`android/`、`.github/workflows/` | typecheck/build/cap 通过；Java/Gradle 由 Runner |
 | 数据模型 | v15 迁移 16 表；业务/配置/密钥隔离 | `database/migrations.ts`、`services/` | 迁移/CRUD/备份隔离自动通过 |
 | 备忘录主页 | 六 smart view、分类 scope、缓存先显/后台刷新、四类历史清理、排序 | `MemoHomeView`、`MemoStore`、`memoSort.ts`、`memoService.ts` | 数据/排序/清理自动通过；真机视觉触控外部验收 |
-| 备忘录卡片 | 无摘要/创建；标题下偏移；淡蓝双时间；删除右上角；底栏分类/优先级/频率胶囊/喇叭/完成；不重复/每天/每周/每月；过期喇叭关闭；首击隔离 | `MemoCard.vue`、`MemoHomeView.vue`、`reminderRepeat.ts` | 类型/构建、频率标签/服务测试通过；触控与外观真机验收 |
+| 备忘录卡片 | 无摘要/创建；标题下偏移；淡蓝双时间；删除右上角；底栏分类/优先级/频率胶囊/喇叭/完成；不重复/每天/每周/每月；过期喇叭关闭；错误改固定顶部轻提示且不挤压卡片；首击隔离 | `MemoCard.vue`、`MemoHomeView.vue`、`reminderRepeat.ts` | 类型/构建、频率标签/服务测试通过；轻提示动画与外观真机验收 |
 | 备忘录编辑/详情 | 三行正文、自绘选择器、计划/提醒时间、重排/取消、正文仅详情 | `MemoEditorView`、`MemoDetailView`、`Glass*Picker` | 时间纯函数/集成通过；真机键盘/面板验收 |
-| 便签 | 分类、置顶、完成、复制、恢复/批量删除、详情、记录浮层；删除右上角、底栏仅置顶/完成/复制 | `NotesView`、`NoteDetailView`、`quickNoteService` | 服务/清理回归通过；真机手势/浮层/按钮位置验收 |
+| 便签 | 分类、置顶、复制、完成、恢复/批量删除、详情、记录浮层；删除右上角、底栏文字按钮依次置顶/复制/完成 | `NotesView`、`NoteDetailView`、`quickNoteService` | 服务/清理回归通过；真机手势/浮层/按钮位置验收 |
 | 分类/统计 | CRUD、转移/未分类、72 Emoji、收藏、分类与统计联动 | `CategoryManager`、`CategoryNav`、`StatisticsPanel` | 服务/统计用例通过；真机外观验收 |
 | 单一备忘录智能体 | 无路由、固定 JSON、时间/口语、日周月重复创建与首次过点顺延、候选、追问、幂等、回读、安全撤回 | `assistantProtocol.ts`、`chatService.ts`、`assistantOperationService.ts`、`promptService.ts` | 单测/集成通过；真实模型语义外部验收 |
 | AI 结果卡 | 回读构造 create/update/delete/duplicate/重复规则；修改立即生效，仅黄色“撤回本次修改”5秒后自动隐藏；旧confirmed只读兼容/reverted持久化 | `AssistantActionCard.vue`、`assistantCards.ts`、`assistant.ts`、`AssistantView.vue`、`assistantUndo.ts` | `assistantCards` 3用例、`assistantUndo` 2用例通过；真机视觉/撤回触控验收 |
@@ -18,16 +18,16 @@
 | 语音输入 | 内存 WAV、可配置云端转写、文字先落库后智能体 | `AudioRecorderPlugin`、`speechInputService`、`speechBridge` | 请求/门控测试通过；麦克风/真实转写真机验收 |
 | 提示词 | 内置硬协议优先；个性提示词；远程缓存/代理/兜底 | `assistantProtocol.ts`、`promptRemoteService.ts`、`prompts/` | 协议/远程单测通过；真实远程/模型效果外部验收 |
 | 原生提醒 | AlarmManager、全屏通知、铃声前台服务、一次/三次、每天/每周/每月周期推进与频率切换、重启/时区/冷启动重排 | 原生 reminder Java、`reminderService.ts`、`reminderRepeat.ts`、`AlarmView` | 数据/状态/周期/回退测试通过；真实响铃/权限/厂商限制真机验收 |
-| 闹钟页性能/样式 | 卡片先显示；单飞后台 reconcile；scheduled 不重复注册；一次/三次紫蓝渐变胶囊与同款菜单、锁定增强、Teleport 遮罩、下拉避让 | `AlarmView`、`reminderService`、`NativeReminderPlugin` | reminder 回归/构建通过；真机速度/触控/视觉验收 |
+| 闹钟页性能/样式 | 卡片先显示；单飞后台 reconcile；scheduled 不重复注册；一次/三次紫蓝渐变胶囊与同款菜单、锁定增强、已提醒置灰禁用并收起菜单、Teleport 遮罩、下拉避让 | `AlarmView`、`reminderService`、`NativeReminderPlugin` | reminder 回归/构建通过；真机速度/触控/视觉验收 |
 | 闹钟设置 | 默认开关/提醒方式/一次三次/间隔/主动权限入口 | `AlarmSettingsPanel`、`alarmSettingsService` | 参数/重排测试通过；真机行为验收 |
-| 备份恢复 | 配置/数据分区；本地/WebDAV；模式/目标/错误归因；加密；旧兼容 | `backupService`、`backupAutomationService`、原生桥、`BackupCenterPanel` | 备份测试/构建通过；Android IO/真实 WebDAV 外部验收 |
+| 备份恢复 | 配置/数据分区；本地/WebDAV；模式/目标/错误归因；加密；旧兼容；备份/初始化页面说明精简 | `backupService`、`backupAutomationService`、原生桥、`BackupCenterPanel`、`BackupPanel`、`WebdavConfigPanel`、`InitializationPanel` | 备份测试/构建通过；Android IO/真实 WebDAV 外部验收 |
 | 初始化 | 配置/数据初始化；5秒双确认；清密钥/配置/业务；失败保护 | `InitializationPanel`、`initializationService` | 3集成用例通过；原生密钥/图标/闹钟真机验收 |
-| 更新发布 | 中文提交摘要→Release notes/update.json.notes/更新卡；提交标记/手动dispatch可写majorUpdate；main push自动版本化Release/update.json/Artifact | workflow、`releaseMetadata.mjs`、`updateService.ts` | 清单字段/中文说明文件/发布脚本测试通过；Actions参数解析与自动Release外部验收 |
+| 更新发布 | 提交正文编号更新项→连续编号Release notes/update.json.notes/更新卡；缺正文时标题编号兜底；提交标记/手动dispatch可写majorUpdate；main push自动版本化Release/update.json/Artifact | workflow、`releaseNotes.mjs`、`releaseMetadata.mjs`、`updateService.ts` | `releaseNotes` 2用例、清单字段/说明文件/发布脚本通过；Actions参数解析与自动Release外部验收 |
 | App 内更新 | 默认手动；启动/回前台仅majorUpdate自动弹窗，可关闭或7天忽略；检查时加速/官方并行竞速+短超时；先验清单再下载，流式SHA最终校验；available不显示进度，点下载后才显示且无说明；后台持久化；失败重试；异步OkHttp不堵原生桥；系统安装器并关闭旧任务；新版本清旧提示 | `UpdateDialog`、`AboutPanel`、`updateStore`、`AppUpdaterPlugin`、`appUpdaterBridge`、`main.ts` | 并行竞速/回退/持久化/失败重试/升级清旧状态/普通更新静默/重大更新弹窗/忽略期通过；Java/真机下载安装与并发响应外部验收 |
 | UI/手势/IME/返回 | 玻璃主题、按压、六键拖动、四点180ms、防误触/防穿透、键盘贴底；系统返回逐层后退/弹层关闭/主界面2秒双击退出提示 | `styles/`、`useLongPressReorder`、`backHandler.ts`、`backNavigation.ts`、各 View/Component | 返回窗口纯函数通过；构建通过；真机观感/触控/IME/按键外部验收 |
 | 隐私/安全 | SecureStorage、无密钥备份、HTTPS 更新、系统签名/未知来源约束 | security/native/service | 自动代码路径验证；原生/厂商行为真机验收 |
 
 ## 当前验证
 
-- 本地：typecheck、29 文件161用例、Vite build、Cap sync。
+- 本地：typecheck、30 文件163用例、Vite build、Cap sync。
 - Runner/真机/外部账号：见 [PROJECT_STATUS](PROJECT_STATUS.md) 外部待验收。

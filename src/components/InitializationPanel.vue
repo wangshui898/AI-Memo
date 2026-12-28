@@ -91,16 +91,16 @@ onBeforeUnmount(() => {
   <section class="initialization-center" aria-labelledby="initialization-title">
     <header class="initialization-heading">
       <span class="heading-icon" aria-hidden="true">↺</span>
-      <div><h3 id="initialization-title">重置与初始化</h3><p>将应用恢复到初始状态。开始后需等待 5 秒，再确认执行。</p></div>
+      <div><h3 id="initialization-title">重置与初始化</h3><p>等待 5 秒后确认执行。</p></div>
     </header>
 
     <div class="initialization-cards">
       <article class="initialization-card glass-surface config">
-        <div class="card-head"><span aria-hidden="true">⚙️</span><div><strong>配置初始化</strong><p>恢复默认外观、APP 图标、模型与智能体、闹钟、语音、备份及 WebDAV 配置，并清除已保存的 API Key。</p></div></div>
+        <div class="card-head"><span aria-hidden="true">⚙️</span><div><strong>配置初始化</strong><p>恢复默认设置，清除 API Key。</p></div></div>
         <p class="keep-note">保留：备忘录、便签、分类和对话数据。</p>
         <div v-if="armedScope === 'config'" class="countdown-box" role="alert" aria-live="polite">
           <strong>{{ remainingSeconds > 0 ? `请等待 ${remainingSeconds} 秒` : '倒计时结束，请确认' }}</strong>
-          <p>{{ remainingSeconds > 0 ? '倒计时结束后才能确认，不会自动执行。' : '确认后将立即恢复默认配置，此操作无法撤销。' }}</p>
+          <p>{{ remainingSeconds > 0 ? '倒计时结束后可确认。' : '确认后立即恢复默认配置，无法撤销。' }}</p>
           <div class="confirm-actions">
             <button type="button" class="cancel-button" :disabled="busyScope === 'config'" @click="cancelArmed">取消</button>
             <button type="button" class="danger-button" :disabled="remainingSeconds > 0 || busyScope !== null" @click="confirmInitialization('config')">{{ remainingSeconds > 0 ? `${remainingSeconds} 秒后可确认` : '确认配置初始化' }}</button>
@@ -110,11 +110,11 @@ onBeforeUnmount(() => {
       </article>
 
       <article class="initialization-card glass-surface data">
-        <div class="card-head"><span aria-hidden="true">🧹</span><div><strong>数据初始化</strong><p>取消全部系统闹钟并清空备忘录、便签、分类、提醒记录、AI 对话与操作日志。</p></div></div>
+        <div class="card-head"><span aria-hidden="true">🧹</span><div><strong>数据初始化</strong><p>取消系统闹钟，清空业务数据。</p></div></div>
         <p class="keep-note">保留：外观、APP 图标、模型密钥、WebDAV 与备份配置。</p>
         <div v-if="armedScope === 'data'" class="countdown-box" role="alert" aria-live="polite">
           <strong>{{ remainingSeconds > 0 ? `请等待 ${remainingSeconds} 秒` : '倒计时结束，请确认' }}</strong>
-          <p>{{ remainingSeconds > 0 ? '倒计时结束后才能确认，不会自动执行。' : '确认后将立即清空全部业务数据，此操作无法撤销。' }}</p>
+          <p>{{ remainingSeconds > 0 ? '倒计时结束后可确认。' : '确认后立即清空业务数据，无法撤销。' }}</p>
           <div class="confirm-actions">
             <button type="button" class="cancel-button" :disabled="busyScope === 'data'" @click="cancelArmed">取消</button>
             <button type="button" class="danger-button" :disabled="remainingSeconds > 0 || busyScope !== null" @click="confirmInitialization('data')">{{ remainingSeconds > 0 ? `${remainingSeconds} 秒后可确认` : '确认数据初始化' }}</button>
