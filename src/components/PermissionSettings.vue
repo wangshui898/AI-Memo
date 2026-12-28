@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { reminderBridge } from '@/native/reminderBridge';
+import SettingInfo from '@/components/SettingInfo.vue';
 
 const checking = ref(false);
 const state = ref({ notification: true, exactAlarm: true, batteryOptimization: true, microphone: true });
@@ -42,7 +43,7 @@ onMounted(checkAll);
     <div class="permission-list">
       <div v-for="item in items" :key="item.key" class="permission-row">
         <span class="permission-icon">{{ item.icon }}</span>
-        <div class="permission-text"><strong>{{ item.title }}</strong><small>{{ item.desc }}</small></div>
+        <div class="permission-text"><span class="permission-title"><strong>{{ item.title }}</strong><SettingInfo :text="item.desc" /></span></div>
         <span class="status" :class="{ ok: state[item.key] }">{{ state[item.key] ? '已开启' : '未开启' }}</span>
         <button v-if="!state[item.key]" type="button" class="go-button" @click="openSetting(item.key)">去设置</button>
       </div>
@@ -57,6 +58,7 @@ onMounted(checkAll);
 .permission-row { display: flex; align-items: center; gap: 10px; padding: 12px 2px; border-bottom: 1px solid var(--color-line); }
 .permission-icon { font-size: 21px; }
 .permission-text { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
+.permission-title { display: flex; align-items: center; gap: 6px; }
 .permission-text strong { color: var(--color-ink); font-size: 14px; }
 .permission-text small { color: var(--color-muted); font-size: 10.5px; }
 .status { color: #b45309; font-size: 11px; }

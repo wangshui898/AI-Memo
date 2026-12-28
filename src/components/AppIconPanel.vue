@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import { APP_ICON_OPTIONS } from '@/constants/appIcons';
 import { iconBridge, type IconStyle } from '@/native/iconBridge';
+import SettingInfo from '@/components/SettingInfo.vue';
 
 const emit = defineEmits<{ (event: 'changed', style: IconStyle): void }>();
 const active = ref<IconStyle>(iconBridge.getStyle());
@@ -27,7 +28,7 @@ async function choose(style: IconStyle) {
 
 <template>
   <section class="app-icon-panel">
-    <h3>APP 图标</h3>
+    <h3>APP 图标 <SettingInfo text="点击图标即可切换。切换后桌面图标可能稍有延迟，请稍后回到桌面查看。" /></h3>
     <div class="app-icon-grid">
       <button v-for="option in APP_ICON_OPTIONS" :key="option.style" type="button" class="app-icon-option" :class="{ active: active === option.style }" :disabled="busy" :aria-label="option.label" :aria-pressed="active === option.style" :title="option.label" @click="choose(option.style)">
         <span class="app-icon-image"><img :src="option.url" alt="" draggable="false" /></span>
@@ -35,7 +36,6 @@ async function choose(style: IconStyle) {
         <span v-if="active === option.style" class="selected-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12 4 4 10-10" /></svg></span>
       </button>
     </div>
-    <p class="icon-note">点击图标即可切换，桌面图标可能稍有延迟，请稍后回到桌面查看。</p>
     <div v-if="message" class="icon-notice">{{ message }}</div>
   </section>
 </template>

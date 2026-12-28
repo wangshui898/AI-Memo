@@ -7,6 +7,7 @@ import { useUiStore } from '@/stores/ui';
 import { localBackupDirectoryHint, saveLocalBackupFile } from '@/native/localBackupBridge';
 import { backupFailureTargetLabel } from '@/services';
 import { backupFileNameFormat, type BackupScope } from '@/utils/backupNaming';
+import SettingInfo from '@/components/SettingInfo.vue';
 import type {
   BackupAutomationSnapshot, BackupInterval, BackupMode, WebdavBackupFile,
 } from '@/services';
@@ -318,21 +319,20 @@ async function restoreSelected() {
 <template>
   <section class="backup-panel">
     <section class="backup-card glass-surface automation-card">
-      <div class="mode-heading"><div><h3>{{ label }}模式</h3></div><span v-if="automationRunning" class="mode-running">备份中…</span></div>
+      <div class="mode-heading"><h3>{{ label }}模式 <SettingInfo :text="`手动：仅在点击操作按钮时执行；定时：按所选间隔自动执行；自动：${isConfig ? '修改配置' : '内容改动'}后约 2.5 秒自动执行，应用关闭期间会在下次启动或回前台补做。`" /></h3><span v-if="automationRunning" class="mode-running">备份中…</span></div>
       <div class="mode-grid" role="radiogroup" :aria-label="`${label}模式`">
         <button v-for="option in modeOptions" :key="option.mode" type="button" role="radio" :aria-checked="automationPlan.mode === option.mode" class="mode-option" :class="{ active: automationPlan.mode === option.mode }" :disabled="automationBusy" @click="chooseMode(option.mode)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path v-if="option.mode === 'manual'" d="M8 4.5v10.4l2.6-2.2 1.9 4.5 1.8-.8-1.9-4.5 3.5-.1L8 4.5Z" /><template v-else-if="option.mode === 'interval'"><circle cx="12" cy="12" r="8" /><path d="M12 7.5V12l3 1.8" /></template><template v-else><path d="M19 8a7 7 0 0 0-12-2L5 8M5 4v4h4M5 16a7 7 0 0 0 12 2l2-2M19 20v-4h-4" /></template></svg>
           <strong>{{ option.title }}</strong>
         </button>
       </div>
-      <p v-if="automationPlan.mode === 'on_change'" class="auto-mode-description">{{ isConfig ? '每次修改配置后自动触发备份。' : '每次内容改动自动触发备份。' }}</p>
       <div v-if="automationPlan.mode === 'interval'" class="interval-picker">
         <span>定时间隔</span>
         <div role="radiogroup" aria-label="定时备份间隔">
           <button v-for="option in intervalOptions" :key="option.value" type="button" role="radio" :aria-checked="automationPlan.interval === option.value" class="interval-option" :class="{ active: automationPlan.interval === option.value }" :disabled="automationBusy" @click="chooseInterval(option.value)">{{ option.label }}</button>
         </div>
       </div>
-      <div class="target-heading"><strong>备份位置</strong><small>可多选</small></div>
+      <div class="target-heading"><strong>备份位置</strong><SettingInfo text="自动备份只写入勾选的位置，可多选。自动文件为未加密 JSON，不含 API Key 或 WebDAV 密码。" /></div>
       <div class="target-grid">
         <button type="button" class="target-option" :class="{ checked: automationTargets.local }" role="checkbox" :aria-checked="automationTargets.local" :disabled="automationBusy || Boolean(busy)" @click="toggleTarget('local')">
           <span class="target-check" aria-hidden="true"><svg v-if="automationTargets.local" viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 7" /></svg></span>
@@ -356,7 +356,6 @@ async function restoreSelected() {
         </template>
         <small v-else-if="automationRuntime.lastError" class="automation-error-line">失败信息：{{ automationRuntime.lastError }}</small>
       </div>
-      <p class="security-note">自动文件为未加密 JSON，不含 API Key 或 WebDAV 密码。</p>
     </section>
 
     <div v-if="feedback" class="backup-feedback glass-surface" :class="feedback.tone" role="status">
@@ -366,7 +365,7 @@ async function restoreSelected() {
     </div>
 
     <section v-if="automationTargets.local" class="backup-card glass-surface">
-      <div class="card-heading"><span class="card-icon">📱</span><div><h3>本地导出与导入</h3></div></div>
+      <div class="card-heading"><span class="card-icon">📱</span><div class="card-title-line"><h3>本地导出与导入</h3><SettingInfo text="导出的 JSON 保存到配置的本地目录；导入时选择备份文件。填写至少 6 位密码可加密，加密文件恢复时需要同一密码。" /></div></div>
       <label class="glass-field"><span>加密密码（可选，至少 6 位）</span><input v-model="password" type="password" autocomplete="new-password" placeholder="留空则导出明文备份" /></label>
       <div class="format-hint"><span>文件名格式</span><code>{{ fileFormat }}</code></div>
       <div class="button-row">
@@ -377,7 +376,7 @@ async function restoreSelected() {
     </section>
 
     <section v-if="automationTargets.webdav && props.webdavReady" class="backup-card glass-surface">
-      <div class="card-heading"><span class="card-icon cloud">☁️</span><div><h3>WebDAV 云端备份与恢复</h3></div></div>
+      <div class="card-heading"><span class="card-icon cloud">☁️</span><div class="card-title-line"><h3>WebDAV 云端备份与恢复</h3><SettingInfo text="备份上传到 WebDAV 的当前配置目录；恢复前会先拉取同类型备份列表，选择具体文件后再恢复。" /></div></div>
       <div class="button-row">
         <button type="button" class="backup-button primary" :disabled="Boolean(busy) || !props.webdavReady" @click="backupToWebdav">{{ busy === 'remote-backup' ? '上传中…' : 'WebDAV 备份' }}</button>
         <button type="button" class="backup-button" :disabled="Boolean(busy) || !props.webdavReady" @click="openRemoteRestore">{{ busy === 'remote-list' ? '拉取列表…' : 'WebDAV 恢复' }}</button>
@@ -405,6 +404,7 @@ async function restoreSelected() {
 <style scoped>
 .backup-panel { display: flex; flex-direction: column; gap: 12px; }
 .scope-intro { margin: 0 2px 2px; color: var(--color-muted); font-size: 12px; line-height: 1.65; }
+.card-title-line { display: flex; align-items: center; gap: 6px; }
 .backup-feedback { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 11px 38px 11px 13px; border-radius: 17px; color: var(--color-muted); font-size: 11.5px; line-height: 1.5; overflow-wrap: anywhere; }
 .feedback-close { position: absolute; top: 7px; right: 8px; display: grid; place-items: center; width: 25px; height: 25px; padding: 0; border: 0; border-radius: 8px; background: var(--control-bg); color: var(--color-muted); font: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
 .feedback-close:active { transform: scale(.93); }
@@ -450,7 +450,7 @@ async function restoreSelected() {
 .interval-option { min-height: 28px; padding: 0 10px; border: 1px solid var(--glass-border); border-radius: 999px; background: var(--control-bg); color: var(--color-muted); font: inherit; font-size: 10.5px; font-weight: 650; cursor: pointer; }
 .interval-option.active { border-color: rgba(79, 140, 255, .3); background: rgba(79, 140, 255, .14); color: var(--accent); }
 .interval-option:disabled { opacity: .5; cursor: wait; }
-.target-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 1px; }
+.target-heading { display: flex; align-items: center; justify-content: flex-start; gap: 6px; margin-top: 1px; }
 .target-heading strong { color: var(--color-ink); font-size: 11.5px; font-weight: 700; }
 .target-heading small { color: var(--color-muted); font-size: 9.5px; }
 .target-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }

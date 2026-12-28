@@ -108,7 +108,9 @@ View/Service → OkHttp/Android 原生插件 → AlarmManager、通知、铃声�
 - AI 聊天自动贴底：按钮 footer 出现后按最终高度 nextTick+RAF；键盘 resize 同步 visualViewport。
 - Memo 卡片：无正文摘要/创建时间；红字偏移在标题下；淡蓝双时间卡；删除在右上角末位；正常流底栏分类/优先级 + 频率胶囊/喇叭/完成，完成最右。频率选项为“不重复/每天/每周/每月”；过期卡片喇叭视觉关闭，点击错误使用固定定位顶部 toast（z72、约2.6秒），不进入 error-banner 文档流。便签删除在右上角，底栏依次为置顶、复制（文字胶囊）、完成（文字胶囊）。
 - 闹钟次数：一次/三次胶囊与 Memo 频率胶囊共用紫蓝渐变、右侧 chevron、同款渐变菜单；锁定项增强渐变/阴影，Teleport 遮罩保证首击只关闭菜单。`status=triggered` 后按钮加 `disabled-reminded` 并 disabled，置灰不可点；菜单若正展开随状态刷新自动关闭。
-- 备份/初始化页面：说明文字只保留目录名、连接状态、模式、文件名和必要动态反馈；WebDAV 独立介绍卡移除，BackupPanel/InitializationPanel 标题说明压缩为短句，不改变任何备份、恢复或初始化逻辑。
+- 备份/初始化页面：说明文字只保留目录名、连接状态、模式、文件名和必要动态反馈；备份配置、本地目录、WebDAV、备份模式/位置、本地/WebDAV 操作、初始化标题与两张初始化卡的静态说明统一替换为 `SettingInfo`。
+- 设置说明：全局 `SettingInfo.vue` 为标题后 21px 圆形说明按钮，点击按按钮 rect 计算 fixed 浮层位置/宽度/最大高度；Teleport 透明遮罩 z80、说明卡 z81，支持滚动、外部首击、resize/scroll/系统返回关闭，深色模式与减少动态效果适配。该组件已用于闹钟、备份恢复、初始化、模型、智能体、关于、权限、头像、APP 图标、分类等静态说明；动态结果与错误保持可见。
+- `SettingsView` 当前顺序固定为：头像 → 分类 → 外观 → 模型 → 智能体 → 闹钟 → APP 图标 → 备份与恢复 → 统计 → 权限 → 关于；即闹钟紧邻 APP 图标上方、备份恢复紧邻统计上方。
 - 模型配置卡片：`ModelManager` 的 `.model-row` 不再被 `SettingsView` 的通用分隔线规则抹平，改为紧凑蓝紫青渐变玻璃卡，只保留标题区、当前模型下拉+图标刷新的一行和操作按钮一排。`model-select-trigger/menu/option` 实现自绘不透明渐变下拉与勾选项；`model-select-dismiss` Teleport 到 body，活动卡 z46 保证菜单可见且首击只收起。手动 `refreshModels` 的返回数量、失败与 `testConnection` 结果统一经固定定位 `model-toast` 轻提示约2.6秒，自动后台目录刷新不弹提示。
 - Android 返回：Confirm/弹层/下拉/历史抽屉先行消费；其余按 vue-router `history.state.back` 逐级后退，深层直达无历史才回父页；`/memo` 2 秒窗口双击退出，首次由 UI store 显示提示条。
 

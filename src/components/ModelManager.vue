@@ -5,6 +5,7 @@ import { getServiceRegistry } from '@/services/runtime';
 import { setBackHandler } from '@/utils/backHandler';
 import { useUiStore } from '@/stores/ui';
 import ModelBrandIcon from '@/components/ModelBrandIcon.vue';
+import SettingInfo from '@/components/SettingInfo.vue';
 import type { AiModel, ModelPurpose } from '@/types/models';
 import type { SpeechLanguage, SpeechMaxDuration } from '@/services';
 
@@ -146,7 +147,7 @@ function openCreate() {
 function openEdit(model: AiModel) {
   closeCatalogMenu();
   editingId.value = model.id;
-  Object.assign(formCatalog, { models: [], message: '点击刷新可重新获取厂商当前可用模型。', loading: false });
+  Object.assign(formCatalog, { models: [], message: '', loading: false });
   const provider = providerFor(model);
   Object.assign(form, {
     providerId: provider?.id ?? 'custom', name: model.name, purpose: model.purpose, baseUrl: model.baseUrl, modelName: model.modelName, apiType: model.apiType, apiKey: '',
@@ -334,7 +335,7 @@ onBeforeUnmount(() => {
 <template>
   <section class="model-manager">
     <div class="section-heading">
-      <div><h2>模型配置</h2><p>对话模型负责理解与整理，语音识别模型只负责把录音转成文字。</p></div>
+      <div class="heading-line"><h2>模型配置</h2><SettingInfo text="对话模型负责理解文字并整理参数；语音识别模型只负责把录音转成文字。两类模型分别保存默认项和 API Key。" /></div>
       <button type="button" class="button button-primary small" @click="openCreate">＋ 添加模型</button>
     </div>
 
@@ -408,8 +409,7 @@ onBeforeUnmount(() => {
 
     <section v-if="activePurpose === 'speech' && !loading" class="speech-input-settings">
       <div>
-        <h3>语音输入</h3>
-        <p>录音只作为临时音频发送给语音识别模型，识别文字会作为普通对话消息保存；音频不会写入历史、备份或日志。</p>
+        <div class="speech-title-line"><h3>语音输入</h3><SettingInfo text="录音只作为临时音频发送给语音识别模型；识别出的文字会作为普通对话消息保存。音频不写入历史、备份或日志。" /></div>
       </div>
       <div class="speech-setting-row">
         <label>
@@ -437,7 +437,7 @@ onBeforeUnmount(() => {
       <form class="modal-card model-form-card" @submit.prevent="save">
         <h3>{{ isEdit ? '编辑' : '添加' }}{{ form.purpose === 'speech' ? '语音识别模型' : '对话模型' }}</h3>
         <div class="modal-field">
-          <span>模型厂商 / 品牌图标</span>
+          <span class="modal-label-line">模型厂商 / 品牌图标<SettingInfo text="厂商模板只提供品牌、协议与默认接口地址；具体模型需要填写 API Key 后从当前厂商刷新获取。" /></span>
           <div class="provider-picker" role="radiogroup" aria-label="模型厂商与品牌图标">
             <button v-for="provider in presetList" :key="provider.id" type="button" class="provider-option" :class="{ active: form.providerId === provider.id }" :aria-checked="form.providerId === provider.id" role="radio" @click="selectProvider(provider.id)">
               <ModelBrandIcon :icon-id="provider.iconId" :label="provider.name" :size="26" />
@@ -449,7 +449,7 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </div>
-        <p v-if="selectedProvider" class="provider-desc">{{ selectedProvider.description }}<template v-if="selectedProvider.baseUrl"> · {{ selectedProvider.baseUrl }}</template></p>
+        <div v-if="selectedProvider" class="provider-desc-line"><code>{{ selectedProvider.baseUrl || '自定义接口地址' }}</code><SettingInfo :text="selectedProvider.description" /></div>
         <label class="modal-field">
           <span>API Key</span>
           <input v-model="form.apiKey" type="password" :placeholder="isEdit ? '留空则保留已保存的密钥' : '只需填入 API Key'" />
@@ -468,7 +468,7 @@ onBeforeUnmount(() => {
         </details>
         <div class="modal-field model-catalog-field">
           <div class="model-field-head">
-            <span>具体模型</span>
+            <span class="modal-label-line">具体模型<SettingInfo :text="isEdit ? '点击刷新可重新获取厂商当前可用模型。' : '先填写 API Key，再刷新厂商当前可用模型；应用不再显示内置预置模型。'" /></span>
             <button type="button" class="form-refresh-button" :disabled="!canRefreshFormCatalog" @click="refreshFormModels">{{ formCatalog.loading ? '刷新中…' : '刷新可用模型' }}</button>
           </div>
           <select v-if="formModelOptions.length" v-model="form.modelName">
@@ -476,7 +476,7 @@ onBeforeUnmount(() => {
             <option v-for="choice in formModelOptions" :key="choice.id" :value="choice.id">{{ choice.label }}</option>
           </select>
           <input v-else v-model="form.modelName" type="text" :placeholder="form.purpose === 'speech' ? '填写 Key 后刷新，或手动填写语音模型 ID' : selectedProvider?.id === 'doubao' ? '填写 Key 后刷新，或手动填写方舟接入点 ID' : '填写 Key 后刷新，或手动填写模型 ID'" />
-          <p class="form-catalog-message">{{ formCatalog.message || (isEdit ? '点击刷新可重新获取厂商当前可用模型。' : '先填写 API Key，再刷新厂商当前可用模型；应用不再显示内置预置模型。') }}</p>
+          <p v-if="formCatalog.message" class="form-catalog-message">{{ formCatalog.message }}</p>
         </div>
         <div v-if="error" class="notice error">{{ error }}</div>
         <div class="modal-actions">
@@ -490,6 +490,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .section-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 13px; }
+.heading-line, .speech-title-line, .modal-label-line, .provider-desc-line { display: flex; align-items: center; gap: 6px; }
 .section-heading h2 { margin: 0 0 3px; color: var(--color-ink); font-size: 18px; }
 .section-heading p { margin: 0; color: var(--color-muted); font-size: 12px; }
 .button { border: 1px solid transparent; border-radius: 14px; padding: 10px 16px; font-weight: 650; cursor: pointer; }
@@ -583,7 +584,7 @@ onBeforeUnmount(() => {
 [data-theme="dark"] .purpose-status.ready { color: #6ee7b7; }
 .speech-input-settings { margin-top: 15px; padding: 14px; border: 1px solid var(--color-line); border-radius: 16px; background: var(--glass-surface, var(--surface-tint)); }
 .speech-input-settings h3 { margin: 0 0 4px; color: var(--color-ink); font-size: 14px; }
-.speech-input-settings > div > p { margin: 0; color: var(--color-muted); font-size: 11px; line-height: 1.6; }
+.speech-title-line h3 { margin: 0; }
 .speech-setting-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 12px; }
 .speech-setting-row label { display: flex; flex-direction: column; gap: 5px; color: var(--color-muted); font-size: 10.5px; }
 .speech-setting-row select { width: 100%; min-width: 0; padding: 8px 9px; border: 1px solid var(--color-line); border-radius: 10px; background: var(--control-bg, #fff); color: var(--color-ink); font: inherit; font-size: 12px; }
@@ -599,7 +600,8 @@ onBeforeUnmount(() => {
 .provider-option:active { transform: scale(.97); }
 .provider-option.active { border-color: rgba(79, 110, 247, .55); background: rgba(79, 110, 247, .11); box-shadow: 0 0 0 2px rgba(79, 110, 247, .08); }
 .provider-option > span:last-child { flex: 1; min-width: 0; overflow: hidden; font-size: 11.5px; font-weight: 550; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
-.provider-desc { margin: -8px 0 13px; color: var(--color-muted); font-size: 11px; line-height: 1.5; }
+.provider-desc-line { margin: -8px 0 13px; color: var(--color-muted); font-size: 11px; line-height: 1.5; }
+.provider-desc-line code { min-width: 0; overflow: hidden; padding: 2px 6px; border-radius: 7px; background: var(--surface-tint); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .model-field-head { display: flex; align-items: center; justify-content: space-between; gap: 9px; }
 .form-refresh-button { min-height: 30px; padding: 0 10px; border: 1px solid rgba(79, 110, 247, .24); border-radius: 10px; background: rgba(79, 110, 247, .09); color: var(--accent); font: inherit; font-size: 11px; font-weight: 650; cursor: pointer; transition: transform .15s ease, opacity .15s ease, background .15s ease; }
 .form-refresh-button:active:not(:disabled) { transform: scale(.95); }

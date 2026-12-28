@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 import BackupPanel from '@/components/BackupPanel.vue';
 import InitializationPanel from '@/components/InitializationPanel.vue';
 import WebdavConfigPanel from '@/components/WebdavConfigPanel.vue';
+import SettingInfo from '@/components/SettingInfo.vue';
 import { getServiceRegistry } from '@/services/runtime';
 import { localBackupDirectoryHint } from '@/native/localBackupBridge';
 import { DEFAULT_LOCAL_BACKUP_DIRECTORY, normalizeLocalBackupDirectory } from '@/services';
@@ -118,11 +119,11 @@ onMounted(() => { void Promise.all([loadLocalDirectory(), loadWebdavState()]); }
       <summary>
         <svg class="config-fold-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
         <span class="config-fold-icon">⚙️</span>
-        <span class="config-fold-copy"><strong>备份配置</strong><small>{{ localDirectory }} · WebDAV：{{ webdavLabel }}</small></span>
+        <span class="config-fold-copy"><span class="config-fold-title"><strong>备份配置</strong><SettingInfo text="本地目录相对设备 Downloads；WebDAV 支持坚果云、Nextcloud、OwnCloud 等常见服务。密码保存在 Android 安全存储，远程目录不存在时会自动创建。" /></span><small>{{ localDirectory }} · WebDAV：{{ webdavLabel }}</small></span>
       </summary>
       <div class="config-fold-body">
         <section class="directory-card glass-surface">
-          <div class="card-heading"><span class="card-icon">📁</span><div><h3>本地备份目录</h3><p>默认 {{ DEFAULT_LOCAL_BACKUP_DIRECTORY }}</p></div></div>
+          <div class="card-heading"><span class="card-icon">📁</span><div class="card-title-line"><h3>本地备份目录</h3><SettingInfo text="可填写 Downloads 下的单级或多级子目录，最多 6 级；默认目录为 AI-Memo。" /></div></div>
           <label class="directory-field"><span>备份目录</span><input v-model="directoryInput" type="text" maxlength="80" placeholder="AI-Memo" @keydown.enter.prevent="saveDirectory" /></label>
           <div class="directory-hint"><span>实际位置</span><code>{{ directoryHint }}</code></div>
           <div class="directory-actions">
@@ -131,7 +132,7 @@ onMounted(() => { void Promise.all([loadLocalDirectory(), loadWebdavState()]); }
           </div>
           <p v-if="directoryFeedback" class="directory-feedback" :class="{ error: !directoryFeedback.ok }">{{ directoryFeedback.message }}</p>
         </section>
-        <div class="subsection-label">WebDAV 配置</div>
+        <div class="subsection-label"><span>WebDAV 配置</span><SettingInfo text="支持坚果云、Nextcloud、OwnCloud 等 WebDAV 服务，使用 Android 原生网络访问；密码保存在安全存储，不写入普通备份。" /></div>
         <WebdavConfigPanel @changed="loadWebdavState" />
       </div>
     </details>
@@ -152,6 +153,7 @@ onMounted(() => { void Promise.all([loadLocalDirectory(), loadWebdavState()]); }
 .config-fold > summary::-webkit-details-marker { display: none; }
 .config-fold-icon { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 12px; background: rgba(100, 116, 139, .12); font-size: 17px; }
 .config-fold-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
+.config-fold-title { display: flex; align-items: center; gap: 6px; }
 .config-fold-copy strong { font-size: 13px; font-weight: 700; }
 .config-fold-copy small { overflow: hidden; color: var(--color-muted); font-size: 10px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 .config-fold-chevron { flex: none; width: 17px; height: 17px; fill: none; stroke: var(--color-muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .18s ease; }
@@ -179,7 +181,8 @@ onMounted(() => { void Promise.all([loadLocalDirectory(), loadWebdavState()]); }
 .small-button:disabled { opacity: .45; cursor: default; }
 .directory-feedback { margin: 0; padding: 7px 9px; border-radius: 10px; background: rgba(16, 155, 128, .09); color: #0f8b74; font-size: 10.5px; line-height: 1.45; }
 .directory-feedback.error { background: var(--danger-surface); color: var(--danger-ink); }
-.subsection-label { margin: 5px 3px -2px; color: var(--color-muted); font-size: 10.5px; font-weight: 650; letter-spacing: .2px; }
+.subsection-label { display: flex; align-items: center; gap: 6px; margin: 5px 3px -2px; color: var(--color-muted); font-size: 10.5px; font-weight: 650; letter-spacing: .2px; }
+.card-title-line { display: flex; align-items: center; gap: 6px; }
 .backup-type-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; padding: 5px; border-radius: 19px; }
 .backup-type-tabs button { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 6px; min-width: 0; border: 1px solid transparent; border-radius: 14px; background: transparent; padding: 9px 8px; color: var(--color-muted); text-align: left; cursor: pointer; }
 .backup-type-tabs button > span { grid-row: span 2; font-size: 17px; }

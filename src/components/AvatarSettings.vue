@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import AvatarDisplay from '@/components/AvatarDisplay.vue';
 import { DEFAULT_AVATAR, SYSTEM_AVATARS } from '@/constants/avatars';
 import { usePreferencesStore } from '@/stores/preferences';
+import SettingInfo from '@/components/SettingInfo.vue';
 
 const preferences = usePreferencesStore();
 const input = ref<HTMLInputElement | null>(null);
@@ -52,8 +53,8 @@ function resizeImage(file: File, size: number): Promise<string> {
   <section class="avatar-settings">
     <input ref="input" type="file" accept="image/*" hidden @change="chooseImage" />
     <div class="avatar-card">
+      <div class="avatar-title-line"><h3>当前头像</h3><SettingInfo text="从相册选择图片后会自动裁剪为方形，并立即更新首页头像；也可以使用默认头像或下方备选头像。" /></div>
       <AvatarDisplay :avatar="preferences.avatar" :size="108" />
-      <p>从相册选择图片，更换后立即更新首页头像</p>
       <div class="avatar-buttons">
         <button type="button" class="primary" @click="input?.click()">从相册选择</button>
         <button type="button" class="secondary" @click="useDefault">使用默认头像</button>
@@ -72,8 +73,9 @@ function resizeImage(file: File, size: number): Promise<string> {
 <style scoped>
 .avatar-settings { display: flex; flex-direction: column; gap: 14px; }
 .avatar-card { display: flex; flex-direction: column; align-items: center; padding: 24px 18px 20px; border: 1px solid rgba(255,255,255,.8); border-radius: 28px; background: rgba(255,255,255,.5); box-shadow: 0 12px 32px rgba(75,98,140,.12); backdrop-filter: blur(24px); }
-.avatar-card p { margin: 16px 0 18px; color: var(--color-muted); font-size: 13px; text-align: center; }
-.avatar-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; }
+.avatar-title-line { display: flex; align-items: center; gap: 6px; margin-bottom: 15px; }
+.avatar-title-line h3 { margin: 0; }
+.avatar-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; margin-top: 16px; }
 .avatar-buttons button { border: 0; border-radius: 16px; padding: 13px 10px; font-size: 15px; font-weight: 600; cursor: pointer; }
 .avatar-buttons .primary { background: #5277f5; color: #fff; box-shadow: 0 8px 20px rgba(82,119,245,.24); }
 .avatar-buttons .secondary { background: rgba(190,201,220,.42); color: #20283a; }

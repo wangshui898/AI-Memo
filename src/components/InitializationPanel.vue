@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue';
 import { getServiceRegistry } from '@/services/runtime';
+import SettingInfo from '@/components/SettingInfo.vue';
 
 type InitializationScope = 'config' | 'data';
 
@@ -91,13 +92,12 @@ onBeforeUnmount(() => {
   <section class="initialization-center" aria-labelledby="initialization-title">
     <header class="initialization-heading">
       <span class="heading-icon" aria-hidden="true">↺</span>
-      <div><h3 id="initialization-title">重置与初始化</h3><p>等待 5 秒后确认执行。</p></div>
+      <div class="initialization-title-line"><h3 id="initialization-title">重置与初始化</h3><SettingInfo text="所有初始化操作都需等待 5 秒倒计时，再手动点击确认；执行后无法撤销。" /></div>
     </header>
 
     <div class="initialization-cards">
       <article class="initialization-card glass-surface config">
-        <div class="card-head"><span aria-hidden="true">⚙️</span><div><strong>配置初始化</strong><p>恢复默认设置，清除 API Key。</p></div></div>
-        <p class="keep-note">保留：备忘录、便签、分类和对话数据。</p>
+        <div class="card-head"><span aria-hidden="true">⚙️</span><div class="card-title-line"><strong>配置初始化</strong><SettingInfo text="恢复默认外观、APP 图标、模型与智能体、闹钟、语音、备份及 WebDAV 配置，并清除已保存的 API Key。备忘录、便签、分类和对话数据会保留。" /></div></div>
         <div v-if="armedScope === 'config'" class="countdown-box" role="alert" aria-live="polite">
           <strong>{{ remainingSeconds > 0 ? `请等待 ${remainingSeconds} 秒` : '倒计时结束，请确认' }}</strong>
           <p>{{ remainingSeconds > 0 ? '倒计时结束后可确认。' : '确认后立即恢复默认配置，无法撤销。' }}</p>
@@ -110,8 +110,7 @@ onBeforeUnmount(() => {
       </article>
 
       <article class="initialization-card glass-surface data">
-        <div class="card-head"><span aria-hidden="true">🧹</span><div><strong>数据初始化</strong><p>取消系统闹钟，清空业务数据。</p></div></div>
-        <p class="keep-note">保留：外观、APP 图标、模型密钥、WebDAV 与备份配置。</p>
+        <div class="card-head"><span aria-hidden="true">🧹</span><div class="card-title-line"><strong>数据初始化</strong><SettingInfo text="取消全部系统闹钟并清空备忘录、便签、分类、提醒记录、AI 对话与操作日志。外观、APP 图标、模型密钥、WebDAV 与备份配置会保留。" /></div></div>
         <div v-if="armedScope === 'data'" class="countdown-box" role="alert" aria-live="polite">
           <strong>{{ remainingSeconds > 0 ? `请等待 ${remainingSeconds} 秒` : '倒计时结束，请确认' }}</strong>
           <p>{{ remainingSeconds > 0 ? '倒计时结束后可确认。' : '确认后立即清空业务数据，无法撤销。' }}</p>
@@ -136,9 +135,11 @@ onBeforeUnmount(() => {
 .initialization-heading { display: flex; align-items: center; gap: 10px; padding: 4px 3px 0; }
 .heading-icon { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 12px; background: rgba(224, 98, 107, .12); color: var(--danger); font-size: 21px; font-weight: 700; }
 .initialization-heading h3 { margin: 0; color: var(--color-ink); font-size: 14px; }
+.initialization-title-line, .card-title-line { display: flex; align-items: center; gap: 6px; }
 .initialization-heading p { margin: 2px 0 0; color: var(--color-muted); font-size: 10.5px; line-height: 1.45; }
 .initialization-cards { display: flex; flex-direction: column; gap: 10px; }
 .initialization-card { padding: 13px; border-radius: 20px; }
+.initialization-card > .trigger-button, .initialization-card > .countdown-box { margin-top: 11px; }
 .card-head { display: flex; align-items: flex-start; gap: 9px; }
 .card-head > span { display: grid; place-items: center; flex: none; width: 31px; height: 31px; border-radius: 11px; font-size: 16px; }
 .initialization-card.config .card-head > span { background: rgba(217, 119, 6, .12); }

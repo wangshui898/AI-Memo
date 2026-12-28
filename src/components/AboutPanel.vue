@@ -6,6 +6,7 @@ import { iconBridge } from '@/native/iconBridge';
 import type { InstalledAppInfo } from '@/native/appUpdaterBridge';
 import { getServiceRegistry } from '@/services/runtime';
 import { useUpdateStore } from '@/stores/update';
+import SettingInfo from '@/components/SettingInfo.vue';
 
 const updateStore = useUpdateStore();
 const { phase, checkResult, error, progress } = storeToRefs(updateStore);
@@ -84,7 +85,7 @@ onMounted(async () => {
     </div>
 
     <section class="update-card glass-surface">
-      <div class="card-heading"><span class="heading-icon">↻</span><div><h3>检查更新</h3><p>从 GitHub Release 获取正式版本</p></div></div>
+      <div class="card-heading"><span class="heading-icon">↻</span><div><h3>检查更新 <SettingInfo text="从 GitHub Release 获取正式版本。普通版本仅在手动检查时提示；标记为重大更新的版本会在 APP 启动或回到前台时自动弹窗。" /></h3></div></div>
       <button v-if="['idle','latest'].includes(phase) || (phase === 'error' && !checkResult?.available)" type="button" class="primary-action" :disabled="!getServiceRegistry().updates.available" @click="checkForUpdate">{{ getServiceRegistry().updates.available ? '检查更新' : '仅在 Android 应用中可用' }}</button>
 
       <div v-if="phase === 'checking'" class="state-box info">正在读取最新 Release 信息…</div>
@@ -102,9 +103,8 @@ onMounted(async () => {
     <details class="source-card glass-surface">
       <summary><span>加速器配置</span><small>{{ savedAccelerator ? '正在使用自定义加速器' : '默认使用公共加速器 ghproxy.com' }}</small></summary>
       <div class="source-body">
-        <label for="update-accelerator">自定义加速器前缀（可选）</label>
+        <div class="source-field-head"><label for="update-accelerator">自定义加速器前缀（可选）</label><SettingInfo text="不配置时默认使用公共加速器 https://ghproxy.com/；配置后同时请求自定义加速地址和 GitHub 官方地址，使用先返回的有效清单。" /></div>
         <input id="update-accelerator" v-model="accelerator" type="url" maxlength="500" placeholder="https://ghproxy.com/" autocomplete="off" />
-        <p>不配置时默认使用公共加速器 <code>https://ghproxy.com/</code>；配置后优先使用配置项。加速器失败或清单无效时自动回退 GitHub 官方源。</p>
         <div class="source-actions">
           <button type="button" class="primary-action" :disabled="acceleratorBusy || busy" @click="saveAccelerator">{{ acceleratorBusy ? '保存中…' : '保存配置' }}</button>
           <button type="button" class="secondary-action" :disabled="acceleratorBusy || busy || !savedAccelerator" @click="resetAccelerator">恢复默认</button>
@@ -153,6 +153,7 @@ onMounted(async () => {
 .source-card summary small { color: var(--color-muted); font-size: 10.5px; }
 .source-body { display: flex; flex-direction: column; gap: 7px; padding: 12px 14px 14px; border-top: 1px solid var(--separator); }
 .source-body label { color: var(--color-ink); font-size: 11.5px; font-weight: 650; }
+.source-field-head { display: flex; align-items: center; gap: 6px; }
 .source-body input { width: 100%; min-height: 39px; border: 1px solid var(--glass-border); border-radius: 12px; outline: 0; background: var(--field-bg); padding: 0 11px; color: var(--color-ink); font: inherit; font-size: 12px; }
 .source-body input:focus { border-color: rgba(79, 140, 255, .5); box-shadow: 0 0 0 3px rgba(79, 140, 255, .1); }
 .source-body p { margin: 0; color: var(--color-muted); font-size: 10.5px; line-height: 1.5; }

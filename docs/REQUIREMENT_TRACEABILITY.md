@@ -20,11 +20,11 @@
 | 原生提醒 | AlarmManager、全屏通知、铃声前台服务、一次/三次、每天/每周/每月周期推进与频率切换、重启/时区/冷启动重排 | 原生 reminder Java、`reminderService.ts`、`reminderRepeat.ts`、`AlarmView` | 数据/状态/周期/回退测试通过；真实响铃/权限/厂商限制真机验收 |
 | 闹钟页性能/样式 | 卡片先显示；单飞后台 reconcile；scheduled 不重复注册；一次/三次紫蓝渐变胶囊与同款菜单、锁定增强、已提醒置灰禁用并收起菜单、Teleport 遮罩、下拉避让 | `AlarmView`、`reminderService`、`NativeReminderPlugin` | reminder 回归/构建通过；真机速度/触控/视觉验收 |
 | 闹钟设置 | 默认开关/提醒方式/一次三次/间隔/主动权限入口 | `AlarmSettingsPanel`、`alarmSettingsService` | 参数/重排测试通过；真机行为验收 |
-| 备份恢复 | 配置/数据分区；本地/WebDAV；模式/目标/错误归因；加密；旧兼容；备份/初始化页面说明精简 | `backupService`、`backupAutomationService`、原生桥、`BackupCenterPanel`、`BackupPanel`、`WebdavConfigPanel`、`InitializationPanel` | 备份测试/构建通过；Android IO/真实 WebDAV 外部验收 |
+| 备份恢复 | 配置/数据分区；本地/WebDAV；模式/目标/错误归因；加密；旧兼容；备份/初始化静态说明改标题后 SettingInfo 图标 | `backupService`、`backupAutomationService`、原生桥、`BackupCenterPanel`、`BackupPanel`、`WebdavConfigPanel`、`InitializationPanel`、`SettingInfo` | 备份测试/构建通过；说明图标弹层与 Android IO/真实 WebDAV 外部验收 |
 | 初始化 | 配置/数据初始化；5秒双确认；清密钥/配置/业务；失败保护 | `InitializationPanel`、`initializationService` | 3集成用例通过；原生密钥/图标/闹钟真机验收 |
 | 更新发布 | 提交正文编号更新项→连续编号Release notes/update.json.notes/更新卡；缺正文时标题编号兜底；提交标记/手动dispatch可写majorUpdate；main push自动版本化Release/update.json/Artifact | workflow、`releaseNotes.mjs`、`releaseMetadata.mjs`、`updateService.ts` | `releaseNotes` 2用例、清单字段/说明文件/发布脚本通过；Actions参数解析与自动Release外部验收 |
 | App 内更新 | 默认手动；启动/回前台仅majorUpdate自动弹窗，可关闭或7天忽略；检查时加速/官方并行竞速+短超时；先验清单再下载，流式SHA最终校验；available不显示进度，点下载后才显示且无说明；后台持久化；失败重试；异步OkHttp不堵原生桥；系统安装器并关闭旧任务；新版本清旧提示 | `UpdateDialog`、`AboutPanel`、`updateStore`、`AppUpdaterPlugin`、`appUpdaterBridge`、`main.ts` | 并行竞速/回退/持久化/失败重试/升级清旧状态/普通更新静默/重大更新弹窗/忽略期通过；Java/真机下载安装与并发响应外部验收 |
-| UI/手势/IME/返回 | 玻璃主题、按压、六键拖动、四点180ms、防误触/防穿透、键盘贴底；系统返回逐层后退/弹层关闭/主界面2秒双击退出提示 | `styles/`、`useLongPressReorder`、`backHandler.ts`、`backNavigation.ts`、各 View/Component | 返回窗口纯函数通过；构建通过；真机观感/触控/IME/按键外部验收 |
+| UI/手势/IME/返回 | 玻璃主题、按压、拖拽、防误触、键盘贴底；系统返回逐层/主界面双击；设置顺序与 SettingInfo 静态说明点击弹出 | `SettingsView`、`SettingInfo.vue`、`styles/`、`useLongPressReorder`、`backHandler.ts`、`backNavigation.ts`、各设置组件 | 返回窗口纯函数与构建通过；真机设置顺序/说明浮层/触控/IME/按键外部验收 |
 | 隐私/安全 | SecureStorage、无密钥备份、HTTPS 更新、系统签名/未知来源约束 | security/native/service | 自动代码路径验证；原生/厂商行为真机验收 |
 
 ## 当前验证

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { getServiceRegistry } from '@/services/runtime';
+import SettingInfo from '@/components/SettingInfo.vue';
 import { setBackHandler } from '@/utils/backHandler';
 import { useMemoStore } from '@/stores/memo';
 import type { Category } from '@/types/models';
@@ -253,8 +254,7 @@ onBeforeUnmount(() => disposeBack?.());
   <section class="category-manager">
     <div class="section-heading">
       <div>
-        <h2>分类管理</h2>
-        <p>启用的分类会显示在备忘录首页，可调整顺序、图标和颜色。</p>
+        <div class="heading-line"><h2>分类管理</h2><SettingInfo text="启用的分类会显示在备忘录首页和分类筛选中；可调整顺序、图标、颜色，停用或删除分类不会删除备忘录。" /></div>
       </div>
       <button type="button" class="button button-primary small" @click="openCreate">＋ 新增分类</button>
     </div>
@@ -319,7 +319,7 @@ onBeforeUnmount(() => disposeBack?.());
     <div v-if="iconPickerOpen" class="icon-picker-mask" @click.self="closeIconPicker">
       <div class="icon-picker-dialog" role="dialog" aria-modal="true" aria-label="选择分类图标">
         <div class="icon-picker-head">
-          <div><strong>选择分类图标</strong><small>自定义收藏排在最前，📁 为系统默认图标</small></div>
+          <div class="icon-dialog-title"><strong>选择分类图标</strong><SettingInfo text="自定义收藏排在最前，📁 为系统默认图标；点击关闭旁的 + 可以收藏一个自定义 emoji。" /></div>
           <div class="icon-picker-actions">
             <button type="button" class="icon-add-button" :class="{ active: addingCustomIcon }" :disabled="savingCustomIcons" :aria-expanded="addingCustomIcon" aria-label="添加自定义 emoji 图标" title="添加自定义 emoji" @click="toggleAddCustomIcon">＋</button>
             <button type="button" class="icon-close-button" :disabled="savingCustomIcons" aria-label="关闭图标选择" @click="closeIconPicker">×</button>

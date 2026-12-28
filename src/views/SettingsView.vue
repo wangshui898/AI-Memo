@@ -22,7 +22,7 @@ type Section = 'avatar' | 'categories' | 'style' | 'alarm' | 'icon' | 'backup' |
 const router = useRouter();
 const route = useRoute();
 const preferences = usePreferencesStore();
-const sectionIds: Section[] = ['avatar', 'categories', 'style', 'alarm', 'icon', 'backup', 'models', 'assistant', 'about', 'statistics', 'permissions'];
+const sectionIds: Section[] = ['avatar', 'categories', 'style', 'models', 'assistant', 'alarm', 'icon', 'backup', 'statistics', 'permissions', 'about'];
 const backupAliases = new Set(['backup', 'webdav', 'config-backup', 'data-backup']);
 const rawSection = typeof route.query.section === 'string' ? route.query.section : '';
 const requestedRaw = backupAliases.has(rawSection) ? 'backup' : route.query.section;
@@ -42,11 +42,11 @@ const rows: Array<{ id: Section; icon: string; title: string }> = [
   { id: 'avatar', icon: '👤', title: '用户头像' },
   { id: 'categories', icon: '🗂️', title: '分类管理' },
   { id: 'style', icon: '🎨', title: '外观与布局' },
-  { id: 'alarm', icon: '⏰', title: '闹钟设置' },
-  { id: 'backup', icon: '💾', title: '备份与恢复' },
   { id: 'models', icon: '🧠', title: '模型配置' },
   { id: 'assistant', icon: '🤖', title: '智能体设置' },
+  { id: 'alarm', icon: '⏰', title: '闹钟设置' },
   { id: 'icon', icon: '✨', title: 'APP 图标设置' },
+  { id: 'backup', icon: '💾', title: '备份与恢复' },
   { id: 'statistics', icon: '📊', title: '统计功能' },
   { id: 'permissions', icon: '🛡️', title: '权限检查' },
   { id: 'about', icon: 'ℹ️', title: '关于 AI-Memo' },

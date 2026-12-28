@@ -4,6 +4,7 @@ import { DEFAULT_ASSISTANT_PROMPT, SINGLE_ASSISTANT_ID, buildAssistantSystemProm
 import type { EffectivePrompt, RemotePromptCache, RemotePromptConfig, RemotePromptStatus } from '@/services';
 import { getServiceRegistry } from '@/services/runtime';
 import type { AiAgent, AiModel, AiPrompt } from '@/types/models';
+import SettingInfo from '@/components/SettingInfo.vue';
 
 const loading = ref(true);
 const saving = ref(false);
@@ -221,30 +222,25 @@ onMounted(load);
       <div class="intro-card glass-surface">
         <div class="assistant-badge">📝</div>
         <div class="intro-copy">
-          <h2>备忘录智能体</h2>
-          <p class="intro-duty">负责理解你的自然语言：有时间的事项整理成备忘录，只有内容的记忆放进便签；缺少信息时先追问，取消或查询时结合真实事项标题和时间完成操作。</p>
-          <div class="workflow-line"><span>工作流程</span><p>说明需求 → 提取参数 → 校验或追问 → 执行操作 → 核对并回复结果</p></div>
+          <div class="intro-title-line"><h2>备忘录智能体</h2><SettingInfo text="负责理解自然语言：有时间的事项整理成备忘录，只有内容的记忆放进便签；缺少信息时先追问，取消或查询时结合真实事项标题和时间完成操作。工作流程：说明需求 → 提取参数 → 校验或追问 → 执行操作 → 核对并回复结果。" /></div>
         </div>
       </div>
 
-      <label class="setting-field"><span>使用模型</span>
+      <label class="setting-field"><span>使用模型 <SettingInfo text="这里只选择理解自然语言的对话模型；API 地址、密钥和具体模型仍在“模型配置”中管理。" /></span>
         <select v-model="advanced.modelId">
           <option value="">跟随全局默认模型</option>
           <option v-for="model in models" :key="model.id" :value="model.id" :disabled="model.isEnabled !== 1">{{ model.name }} · {{ model.modelName }}</option>
         </select>
-        <small>这里只选择理解自然语言的模型；API 地址和密钥仍在“模型配置”里管理。</small>
       </label>
 
-      <label class="setting-field"><span>智能体提示词</span>
+      <label class="setting-field"><span>智能体提示词 <SettingInfo text="本地可编辑提示词，也是远程未启用或首次拉取失败时的兜底。不要写 JSON 格式或数据库规则；系统固定操作协议会自动附加且优先级更高。" /></span>
         <textarea v-model="editablePrompt" rows="7" maxlength="4000" placeholder="描述智能体的角色、语气和补充偏好"></textarea>
-        <small>本地可编辑提示词，也是远程未启用或首次拉取失败时的兜底。不要写 JSON 格式或数据库规则，系统的固定操作协议会自动附加且优先级更高。</small>
       </label>
 
       <section class="remote-prompt-card">
         <div class="remote-head">
           <div>
-            <strong>远程提示词拉取</strong>
-            <p>把提示词放在 GitHub Raw 文件，APP 每次启动在后台检查更新；远程不可用时继续使用本地或上次成功版本。</p>
+            <div class="remote-title-line"><strong>远程提示词拉取</strong><SettingInfo text="把提示词放在 GitHub Raw 或 HTTPS 文件，APP 每次启动和回前台在后台检查更新；远程不可用时继续使用本地或上次成功版本。" /></div>
           </div>
           <label class="remote-switch" aria-label="启用远程提示词拉取">
             <input v-model="remoteConfig.enabled" type="checkbox" />
@@ -254,9 +250,8 @@ onMounted(load);
         <label class="setting-field"><span>GitHub Raw / HTTPS 文件地址</span>
           <input v-model="remoteConfig.url" type="url" inputmode="url" placeholder="https://raw.githubusercontent.com/用户名/仓库/main/prompts/memo-agent.json" />
         </label>
-        <label class="setting-field"><span>代理前缀（可选）</span>
+        <label class="setting-field"><span>代理前缀（可选） <SettingInfo text="可填以 {url} 为占位符的代理模板，也可把已代理地址直接填入上方并留空此项。应用只接受 HTTPS。" /></span>
           <input v-model="remoteConfig.proxyPrefix" type="url" inputmode="url" placeholder="https://gh-proxy.com/" />
-          <small>可填以 <code>{url}</code> 为占位符的代理模板；也可直接把已代理地址填入上方，并将这里留空。应用只接受 HTTPS。</small>
         </label>
         <div class="remote-record">
           <div>
@@ -290,8 +285,7 @@ onMounted(load);
       </details>
 
       <details class="final-prompt">
-        <summary>查看实际发送给模型的最终提示词（只读）</summary>
-        <p>{{ finalPromptSource }} 下面实时组装 APP 固定协议 + 当前生效的智能体提示词 + 当前时间、分类等运行时信息。</p>
+        <summary>查看实际发送给模型的最终提示词（只读）<SettingInfo :text="finalPromptSource" /></summary>
         <pre>{{ finalPrompt }}</pre>
       </details>
 
@@ -308,6 +302,7 @@ onMounted(load);
 .intro-card { display: flex; align-items: flex-start; gap: 13px; padding: 15px; border-radius: 20px; }
 .assistant-badge { display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 15px; background: rgba(79,110,247,.13); font-size: 24px; }
 .intro-copy { flex: 1; min-width: 0; }
+.intro-title-line, .remote-title-line { display: flex; align-items: center; gap: 6px; }
 .intro-card h2 { margin: 0 0 3px; color: var(--color-ink); font-size: 17px; }
 .intro-card p { margin: 0; color: var(--color-muted); font-size: 12px; line-height: 1.65; }
 .workflow-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--separator); }
