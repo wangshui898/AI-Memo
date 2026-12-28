@@ -3,7 +3,7 @@ import { createServices, type ServiceRegistry } from '@/services';
 import { reminderBridge } from '@/native/reminderBridge';
 import { createTestDatabase, type SqlJsDriver } from './helpers/sqlJsTestDb';
 import type { DatabaseManager } from '@/database';
-import { encodeReminderRepeatRule, firstFutureReminderOccurrence, nextReminderOccurrence, normalizeReminderRepeatRule } from '@/utils/reminderRepeat';
+import { encodeReminderRepeatRule, firstFutureReminderOccurrence, nextReminderOccurrence, normalizeReminderRepeatRule, reminderRepeatLabel } from '@/utils/reminderRepeat';
 
 describe('reminder repeat rules', () => {
   it('rolls a past daily/weekly/monthly start forward to the next future occurrence', () => {
@@ -13,6 +13,7 @@ describe('reminder repeat rules', () => {
     expect(firstFutureReminderOccurrence(start, 'FREQ=WEEKLY', now)).toBe(new Date(2027, 0, 1, 17, 0, 0, 0).getTime());
     expect(firstFutureReminderOccurrence(start, 'FREQ=MONTHLY', now)).toBe(new Date(2027, 0, 25, 17, 0, 0, 0).getTime());
     expect(firstFutureReminderOccurrence(start, 'FREQ=YEARLY', now)).toBeNull();
+    expect(reminderRepeatLabel(null)).toBe('不重复');
   });
 
   it('keeps a month-end anchor across short months instead of drifting the day', () => {

@@ -1,7 +1,7 @@
 export type ReminderRepeatRule = 'FREQ=DAILY' | 'FREQ=WEEKLY' | 'FREQ=MONTHLY' | null;
 
 export const REMINDER_REPEAT_OPTIONS: Array<{ value: ReminderRepeatRule; label: string }> = [
-  { value: null, label: '一次' },
+  { value: null, label: '不重复' },
   { value: 'FREQ=DAILY', label: '每天' },
   { value: 'FREQ=WEEKLY', label: '每周' },
   { value: 'FREQ=MONTHLY', label: '每月' },
@@ -31,7 +31,7 @@ export function isSupportedReminderRepeatRule(value: unknown): boolean {
 
 export function reminderRepeatLabel(value: unknown): string {
   const rule = normalizeReminderRepeatRule(value);
-  return REMINDER_REPEAT_OPTIONS.find((item) => item.value === rule)?.label ?? '一次';
+  return REMINDER_REPEAT_OPTIONS.find((item) => item.value === rule)?.label ?? '不重复';
 }
 
 /** 月重复把首次日号写入规则，短月落到月末后仍能在下个月回到原日号（例如 1/31→2/28→3/31）。 */

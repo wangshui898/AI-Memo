@@ -18,4 +18,4 @@ export function prepareReleaseFiles(input: {
   notes?: string;
   outputDir?: string;
   publishedAt?: number;
-}): { apkFile: string; apkPath: string; manifestPath: string; manifest: UpdateManifestFile };
+}): { apkFile: string; apkPath: string; manifestPath: string; notesPath: string; manifest: UpdateManifestFile };

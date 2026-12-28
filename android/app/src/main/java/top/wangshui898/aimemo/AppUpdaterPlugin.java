@@ -47,6 +47,14 @@ public class AppUpdaterPlugin extends Plugin {
         .followRedirects(true)
         .followSslRedirects(true)
         .build();
+    /** 更新清单只有几 KB，使用独立短超时；避免慢加速源拖住整次检查。 */
+    private final OkHttpClient manifestClient = new OkHttpClient.Builder()
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(7, TimeUnit.SECONDS)
+        .writeTimeout(4, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .build();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final AtomicBoolean downloadInFlight = new AtomicBoolean(false);
     private volatile Call activeDownload;
@@ -111,7 +119,7 @@ public class AppUpdaterPlugin extends Plugin {
             .header("Accept", "application/json, text/plain, */*")
             .header("Cache-Control", "no-cache")
             .build();
-        client.newCall(request).enqueue(new Callback() {
+        manifestClient.newCall(request).enqueue(new Callback() {
             @Override
             public void onFailure(Call networkCall, IOException error) {
                 rejectOnMain(call, "读取更新清单失败：" + (error.getMessage() == null ? "网络错误" : error.getMessage()));

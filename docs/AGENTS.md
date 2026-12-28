@@ -46,6 +46,7 @@
 
 - Release 签名使用 `KEYSTORE_BASE64/KEYSTORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD` Secrets。
 - `main` push 自动发布正式 Release、`update.json` 和版本化 Artifact；手动 workflow_dispatch 可填更新说明或关闭发布。
+- 每次提交标题使用简体中文概括本次更新；工作流会把上一正式 tag 后的提交摘要写入 Release notes、`update.json.notes` 和 APP 更新卡，不能只写英文 Conventional Commit 或无意义占位文案。
 - 不可提交 keystore、密码、API Key、WebDAV 密码。
 
 ## 完成定义

@@ -128,24 +128,33 @@ export class DefaultUpdateService {
     const candidates: Array<{ source: 'accelerated' | 'official'; url: string }> = [];
     candidates.push({ source: 'accelerated', url: acceleratedUpdateUrl(acceleratorPrefix, UPDATE_OFFICIAL_MANIFEST_URL) });
     candidates.push({ source: 'official', url: UPDATE_OFFICIAL_MANIFEST_URL });
-    const failures: string[] = [];
-    for (const candidate of candidates) {
-      try {
-        const fetched = await this.transport.fetchText(candidate.url);
-        const manifest = parseUpdateManifest(fetched.body);
-        return {
-          current,
-          available: manifest.versionCode > current.versionCode,
-          manifest,
-          source: candidate.source,
-          manifestUrl: candidate.url,
-          acceleratorPrefix: candidate.source === 'accelerated' ? acceleratorPrefix : '',
-        };
-      } catch (error) {
-        failures.push(`${candidate.source === 'accelerated' ? '加速源' : '官方源'}：${errorMessage(error, '请求失败')}`);
-      }
-    }
-    throw new Error(`检查更新失败。${failures.join('；')}`);
+    return new Promise<UpdateCheckResult>((resolve, reject) => {
+      let settled = false;
+      let pending = candidates.length;
+      const failures = candidates.map(() => '');
+      candidates.forEach((candidate, index) => {
+        void this.transport.fetchText(candidate.url).then((fetched) => {
+          const manifest = parseUpdateManifest(fetched.body);
+          if (settled) return;
+          settled = true;
+          resolve({
+            current,
+            available: manifest.versionCode > current.versionCode,
+            manifest,
+            source: candidate.source,
+            manifestUrl: candidate.url,
+            acceleratorPrefix: candidate.source === 'accelerated' ? acceleratorPrefix : '',
+          });
+        }).catch((error) => {
+          failures[index] = `${candidate.source === 'accelerated' ? '加速源' : '官方源'}：${errorMessage(error, '请求失败')}`;
+          pending -= 1;
+          if (!settled && pending === 0) {
+            settled = true;
+            reject(new Error(`检查更新失败。${failures.filter(Boolean).join('；')}`));
+          }
+        });
+      });
+    });
   }
 
   async downloadUpdate(

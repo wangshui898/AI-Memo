@@ -26,6 +26,8 @@ jobs:
     steps:
       - name: 拉取代码
         uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: 安装 Node.js 24
         uses: actions/setup-node@v7.2.0
@@ -105,10 +107,31 @@ jobs:
           mkdir -p build-output
           cp android/app/build/outputs/apk/release/app-release.apk "build-output/AI-Memo_v${APP_VERSION_NAME}.apk"
 
+      - name: 生成中文更新说明
+        if: ${{ github.event_name == 'push' || inputs.publish_release == true }}
+        env:
+          MANUAL_RELEASE_NOTES: ${{ inputs.release_notes }}
+        run: |
+          NOTES_FILE="$RUNNER_TEMP/ai-memo-release-notes.md"
+          if [ -n "$MANUAL_RELEASE_NOTES" ]; then
+            printf '%s\n' "$MANUAL_RELEASE_NOTES" > "$NOTES_FILE"
+          else
+            PREVIOUS_TAG="$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || true)"
+            if [ -n "$PREVIOUS_TAG" ]; then
+              git log "$PREVIOUS_TAG..HEAD" --no-merges --pretty=format:'- %s' > "$NOTES_FILE"
+            else
+              git log -1 --no-merges --pretty=format:'- %s' > "$NOTES_FILE"
+            fi
+            printf '\n' >> "$NOTES_FILE"
+          fi
+          if [ ! -s "$NOTES_FILE" ]; then
+            printf '%s\n' "- 更新至 AI-Memo ${APP_VERSION_NAME}" > "$NOTES_FILE"
+          fi
+          echo "RELEASE_NOTES_FILE=$NOTES_FILE" >> "$GITHUB_ENV"
+
       - name: 生成版本化 APK 与更新清单
         if: ${{ github.event_name == 'push' || inputs.publish_release == true }}
         env:
-          RELEASE_NOTES: ${{ inputs.release_notes }}
           RELEASE_SOURCE_APK: build-output/AI-Memo_v${{ env.APP_VERSION_NAME }}.apk
         run: node scripts/releaseMetadata.mjs
 
@@ -116,16 +139,13 @@ jobs:
         if: ${{ github.event_name == 'push' || inputs.publish_release == true }}
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_NOTES: ${{ inputs.release_notes }}
         run: |
-          NOTES="$RELEASE_NOTES"
-          if [ -z "$NOTES" ]; then NOTES="$APP_RELEASE_NOTES"; fi
           gh release create "$APP_RELEASE_TAG" \
             "release/$APP_RELEASE_APK#Android 安装包" \
             "release/update.json#APP 更新清单" \
             --target "$GITHUB_SHA" \
             --title "AI-Memo v$APP_VERSION_NAME" \
-            --notes "$NOTES" \
+            --notes-file "$APP_RELEASE_NOTES_FILE" \
             --latest
 
       - name: 上传 Release APK

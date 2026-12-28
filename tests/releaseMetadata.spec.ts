@@ -22,6 +22,7 @@ describe('release APK metadata', () => {
     expect(prepared.manifest).toMatchObject({ versionCode: 142001, versionName: '1.0.142', apkFile: 'AI-Memo_v1.0.142.apk', notes: '修复同步问题' });
     expect(prepared.manifest.sha256).toMatch(/^[a-f0-9]{64}$/);
     expect(JSON.parse(readFileSync(prepared.manifestPath, 'utf8'))).toEqual(prepared.manifest);
+    expect(readFileSync(prepared.notesPath, 'utf8')).toBe('修复同步问题\n');
   });
 
   it('rejects mismatched names and invalid checksums', () => {

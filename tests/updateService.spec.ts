@@ -40,6 +40,7 @@ class FakeUpdateTransport implements AppUpdaterTransport {
   downloadCalls: Array<{ url: string; fileName: string; expectedSha256: string; expectedSize: number }> = [];
   fetchFailures = new Set<string>();
   downloadFailures = new Set<string>();
+  fetchGates = new Map<string, Promise<void>>();
   installed: InstalledAppInfo = { versionName: '1.0.100', versionCode: 100001 };
   installResult: UpdateInstallResult = { launched: true, requiresPermission: false };
   progressListener: ((progress: UpdateDownloadProgress) => void) | null = null;
@@ -48,6 +49,8 @@ class FakeUpdateTransport implements AppUpdaterTransport {
   async getInstalledInfo(): Promise<InstalledAppInfo> { return this.installed; }
   async fetchText(url: string) {
     this.fetchCalls.push(url);
+    const gate = this.fetchGates.get(url);
+    if (gate) await gate;
     if (this.fetchFailures.has(url)) throw new Error('network down');
     return { body: JSON.stringify(GOOD_MANIFEST), finalUrl: url };
   }
@@ -94,7 +97,7 @@ describe('app update manifest and transport', () => {
     expect(() => parseUpdateManifest(JSON.stringify({ ...GOOD_MANIFEST, sha256: 'bad' }))).toThrow('SHA-256');
   });
 
-  it('checks the accelerator first and falls back to the official manifest', async () => {
+  it('uses the official manifest when the accelerator request fails', async () => {
     const prefix = await service.saveAccelerator('https://mirror.example');
     expect(prefix).toBe('https://mirror.example/');
     transport.fetchFailures.add(`https://mirror.example/${UPDATE_OFFICIAL_MANIFEST_URL}`);
@@ -109,6 +112,28 @@ describe('app update manifest and transport', () => {
       UPDATE_OFFICIAL_MANIFEST_URL,
     ]);
     expect(await service.getAccelerator()).toBe('https://mirror.example/');
+  });
+
+  it('races accelerator and official manifests so a slow mirror cannot delay an official success', async () => {
+    await service.saveAccelerator('https://slow.example');
+    const slowUrl = `https://slow.example/${UPDATE_OFFICIAL_MANIFEST_URL}`;
+    let releaseSlow!: () => void;
+    transport.fetchGates.set(slowUrl, new Promise<void>((resolve) => { releaseSlow = resolve; }));
+    transport.fetchFailures.add(slowUrl);
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+    const timeout = new Promise<never>((_resolve, reject) => {
+      timeoutId = setTimeout(() => reject(new Error('并行检查等待超时')), 80);
+    });
+
+    const pending = service.checkForUpdate({ versionName: '1.0.100', versionCode: 100001 });
+    const result = await Promise.race([pending, timeout]);
+    if (timeoutId !== null) clearTimeout(timeoutId);
+
+    expect(result.source).toBe('official');
+    expect(result.acceleratorPrefix).toBe('');
+    expect(transport.fetchCalls).toEqual([slowUrl, UPDATE_OFFICIAL_MANIFEST_URL]);
+    releaseSlow();
+    await pending;
   });
 
   it('downloads through the accelerator, falls back on failure and reports progress', async () => {

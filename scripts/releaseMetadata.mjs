@@ -50,18 +50,22 @@ export function prepareReleaseFiles(input) {
   });
   const outputManifest = join(outputDir, 'update.json');
   writeFileSync(outputManifest, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
-  return { apkFile, apkPath: outputApk, manifestPath: outputManifest, manifest };
+  const outputNotes = join(outputDir, 'release-notes.md');
+  writeFileSync(outputNotes, `${manifest.notes}\n`, 'utf8');
+  return { apkFile, apkPath: outputApk, manifestPath: outputManifest, notesPath: outputNotes, manifest };
 }
 
 function main() {
   const versionCode = Number(process.env.APP_VERSION_CODE);
   const versionName = String(process.env.APP_VERSION_NAME ?? '').trim();
   const sourceApk = process.env.RELEASE_SOURCE_APK || 'android/app/build/outputs/apk/release/app-release.apk';
-  const notes = String(process.env.RELEASE_NOTES ?? '').trim() || `AI-Memo ${versionName} 自动发布更新。`;
+  const notesFile = String(process.env.RELEASE_NOTES_FILE ?? '').trim();
+  const fileNotes = notesFile ? readFileSync(notesFile, 'utf8').trim() : '';
+  const notes = String(process.env.RELEASE_NOTES ?? '').trim() || fileNotes || `AI-Memo ${versionName} 更新。`;
   const prepared = prepareReleaseFiles({ versionCode, versionName, sourceApk, notes, outputDir: process.env.RELEASE_OUTPUT_DIR || 'release' });
   const envFile = process.env.GITHUB_ENV;
   if (envFile) {
-    appendFileSync(envFile, `APP_RELEASE_APK=${prepared.apkFile}\nAPP_RELEASE_TAG=v${prepared.manifest.versionName}\nAPP_RELEASE_NOTES=${notes.replace(/[\r\n]+/g, ' ')}\n`);
+    appendFileSync(envFile, `APP_RELEASE_APK=${prepared.apkFile}\nAPP_RELEASE_TAG=v${prepared.manifest.versionName}\nAPP_RELEASE_NOTES_FILE=${prepared.notesPath}\n`);
   }
   const summary = `- Release tag: **v${prepared.manifest.versionName}**\n- APK: **${prepared.apkFile}**\n- Size: **${prepared.manifest.size} bytes**\n- SHA-256: \`${prepared.manifest.sha256}\`\n`;
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);

@@ -4,6 +4,15 @@
 
 ## [未发布] - 2026-12-26
 
+### 更新检查并行提速、中文发布说明与闹钟胶囊样式
+
+- 备忘录卡片提醒频率的空值标签从“一次”改为“不重复”，与新增/编辑页选择器保持一致；选项现为不重复、每天、每周、每月，AI 结果卡同步显示。
+- `DefaultUpdateService.checkForUpdate` 从先等加速源失败再请求官方源的串行策略改为**并行竞速**：同时请求加速 URL 与 GitHub 官方 URL，首个通过 `parseUpdateManifest` 的清单立即返回，慢源/无效 JSON/错误响应不会拖住可用源。检查时仍必须先验小清单：versionCode、versionName、APK 文件名、size、SHA-256、publishedAt；拒绝“先下载大 APK 再判断版本”的方案。APK 下载保持流式摘要，最终长度与 SHA-256 全量匹配后才可安装。
+- `AppUpdaterPlugin` 新增独立 `manifestClient`：清单连接超时4秒、读取超时7秒；APK 下载继续使用连接15秒/读取60秒客户端。两项请求仍为 OkHttp `enqueue` 异步，不占用共享原生桥。
+- GitHub Actions checkout 改取完整历史/tag，新增“生成中文更新说明”步骤：自动收集上一 `v*` tag 到 HEAD 的非合并提交标题，形成 `- 中文摘要` 列表；手动 dispatch 的 `release_notes` 优先。`releaseMetadata.mjs` 写 `release-notes.md`，同步把同一说明写入 `update.json.notes`，`gh release create --notes-file` 发布；APP 更新大卡直接显示这些本次更新内容。后续提交标题统一采用简体中文总结。
+- 闹钟卡片“一次/三次”控件改为与备忘录频率胶囊一致的紫蓝渐变、圆角、右侧下拉箭头和同款不透明渐变菜单；锁定单卡设置后增强渐变与阴影表示锁定。移除旧白底/浅灰锁定样式；遮罩通过 Teleport 挂到 body，首击只关闭菜单，点同卡空白也由行处理器收起。
+- `tests/updateService.spec.ts` 新增“慢加速源挂起时官方源仍快速完成”的并行竞速回归；`tests/releaseMetadata.spec.ts` 验证中文更新说明文件写出，提醒测试补充“不重复”标签。类型检查、Vitest 29 文件159用例、Vite 生产构建通过；Java短超时/并行请求、Actions tag 历史与更新卡展示由 Runner/用户真机验收。
+
 ### 周期提醒、更新链路与系统返回体验
 
 - **每天/每周/每月重复提醒**：固定协议解锁 `repeat_rule=FREQ=DAILY/WEEKLY/MONTHLY`；`ChatService` 创建备忘录时注册周期原生任务，首次时间已过由 `firstFutureReminderOccurrence` 按本地日历顺延下一次。手动自然语言表单同步支持合法周期与顺延；不支持的高级规则明确拒绝且不写库。`reminderRepeat.ts` 统一标签、规范化、推进和未来时间计算；月重复内部带 `BYMONTHDAY=N` 锚点，短月落到月末后下月恢复原日号，原生 Rescheduler 与 JS 推进保持一致。`ReminderService` 新增 `setRepeatRule` 并保留原提醒时间/次数。

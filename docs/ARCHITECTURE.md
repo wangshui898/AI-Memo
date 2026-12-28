@@ -94,10 +94,10 @@ View/Service → OkHttp/Android 原生插件 → AlarmManager、通知、铃声�
 
 ## 8. 更新
 
-- `.github/workflows/android-build.yml` 在 `main` push 时自动生成版本化 APK、`update.json` 与 `v<versionName>` Release；手动 dispatch 可通过 `publish_release` 关闭发布。`releaseMetadata.mjs` 生成 `AI-Memo_v<versionName>.apk` 与 `update.json`；字段 versionCode/versionName/apkFile/sha256/size/publishedAt/notes。
-- `DefaultUpdateService` 默认 ghproxy、配置优先；官方 manifest `releases/latest/download/update.json`；APK URL 由 repo+tag+file 构造。
+- `.github/workflows/android-build.yml` 在 `main` push 时自动生成版本化 APK、`update.json`、`release-notes.md` 与 `v<versionName>` Release；checkout 取完整历史/tag，从上一 `v*` tag 到 HEAD 的非合并提交生成中文摘要作为更新说明，手动 dispatch 可通过 `release_notes` 覆盖或 `publish_release` 关闭发布。`releaseMetadata.mjs` 生成 `AI-Memo_v<versionName>.apk`、`update.json` 与 `release-notes.md`；字段 versionCode/versionName/apkFile/sha256/size/publishedAt/notes。
+- `DefaultUpdateService` 默认 ghproxy、配置优先；官方 manifest `releases/latest/download/update.json`；检查时加速源与官方源并行，首个通过 `parseUpdateManifest` 校验的结果即返回，慢/失败源不阻塞。APK URL 由 repo+tag+file 构造。
 - `useUpdateStore` 全局后台状态并持久化 `update.state.v1`；中断状态 hydrate 成可重试反馈，`reconcileInstalled` 在已安装 versionCode 追平清单后清除旧弹窗/错误，下载失败可由 error 状态重试。`AboutPanel` 用居中不透明渐变大卡片展示版本路线、说明、进度、错误与操作。
-- AppUpdaterPlugin fetch/download 均采用 OkHttp 异步 `enqueue`，网络回调不占 Capacitor 原生桥线程，JS 进度/结果统一投递 Android 主线程；expectedSize 用 `call.getData().optLong` 兼容小整数 Integer/Long。下载先写 `.part`，SHA/长度通过后改名；安装预检后 FileProvider 启动系统安装器；成功启动后主线程 `finishAndRemoveTask` 关闭旧 APP，新版本重启自动清旧提示。
+- AppUpdaterPlugin fetch/download 均采用 OkHttp 异步 `enqueue`，网络回调不占 Capacitor 原生桥线程，JS 进度/结果统一投递 Android 主线程；manifestClient 短超时（连接4s/读取7s），下载 client 保持连接15s/读取60s；expectedSize 用 `call.getData().optLong` 兼容小整数 Integer/Long。下载先写 `.part`，边写边算 SHA-256，最终校验长度与摘要后改名；安装预检后 FileProvider 启动系统安装器；成功启动后主线程 `finishAndRemoveTask` 关闭旧 APP，新版本重启自动清旧提示。
 
 ## 9. UI 交互不变量
 
@@ -105,11 +105,12 @@ View/Service → OkHttp/Android 原生插件 → AlarmManager、通知、铃声�
 - 卡片拖动：主体 600ms 长按，四点 180ms；确认前 8px 移动让滚动，确认后 4px 起步；排序模式禁用拖拽。
 - 所有菜单关闭第一击由遮罩/根 click capture 完整消费；避免 pointerdown 先删遮罩造成 click 穿透。
 - AI 聊天自动贴底：按钮 footer 出现后按最终高度 nextTick+RAF；键盘 resize 同步 visualViewport。
-- Memo 卡片：无正文摘要/创建时间；红字偏移在标题下；淡蓝双时间卡；删除在右上角末位；正常流底栏分类/优先级 + 频率胶囊/喇叭/完成，完成最右。过期卡片喇叭视觉关闭。便签删除在右上角，底栏只放置顶/完成/复制。
+- Memo 卡片：无正文摘要/创建时间；红字偏移在标题下；淡蓝双时间卡；删除在右上角末位；正常流底栏分类/优先级 + 频率胶囊/喇叭/完成，完成最右。频率选项为“不重复/每天/每周/每月”；过期卡片喇叭视觉关闭。便签删除在右上角，底栏只放置顶/完成/复制。
+- 闹钟次数：一次/三次胶囊与 Memo 频率胶囊共用紫蓝渐变、右侧 chevron、同款渐变菜单；锁定项增强渐变/阴影，Teleport 遮罩保证首击只关闭菜单。
 - Android 返回：Confirm/弹层/下拉/历史抽屉先行消费；其余按 vue-router `history.state.back` 逐级后退，深层直达无历史才回父页；`/memo` 2 秒窗口双击退出，首次由 UI store 显示提示条。
 
 ## 10. 自动验证与外部边界
 
-自动：vue-tsc、Vitest 29 文件158用例、Vite build、Cap sync。测试使用 SQL.js 真迁移库和 fake transport/bridge，验证业务边界。
+自动：vue-tsc、Vitest 29 文件159用例、Vite build、Cap sync。测试使用 SQL.js 真迁移库和 fake transport/bridge，验证业务边界。
 
 外部：Java/Gradle 编译，真实 Android AlarmManager/铃声/FGS/权限，SecureStorage/动态图标，IME，真实模型/云语音账号，WebDAV 服务，GitHub Release/Artifact，未知来源授权与 APK 覆盖升级。不得把单测等同于这些验收。
