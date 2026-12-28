@@ -89,14 +89,15 @@ View/Service → OkHttp/Android 原生插件 → AlarmManager、通知、铃声�
 ## 7. 文件与原生桥
 
 - 本地备份：LocalBackupPlugin MediaStore 写 Downloads/<配置目录>；WebDavPlugin OkHttp 支持 PROPFIND/MKCOL/PUT/GET/DELETE/MOVE，默认 remoteDir `ai-memo`。
-- 配置备份白名单见 `CONFIG_SETTING_KEYS`；`update.state.v1` 是运行状态，不进备份。
+- 配置备份白名单见 `CONFIG_SETTING_KEYS`；`update.state.v1` 与 `update.major_snooze_until` 是运行状态，不进备份，配置初始化清空后自然恢复默认手动行为。
 - FileProvider authority `${applicationId}.fileprovider`，cache-path 包含更新 APK/临时文件。
 
 ## 8. 更新
 
-- `.github/workflows/android-build.yml` 在 `main` push 时自动生成版本化 APK、`update.json`、`release-notes.md` 与 `v<versionName>` Release；checkout 取完整历史/tag，从上一 `v*` tag 到 HEAD 的非合并提交生成中文摘要作为更新说明，手动 dispatch 可通过 `release_notes` 覆盖或 `publish_release` 关闭发布。`releaseMetadata.mjs` 生成 `AI-Memo_v<versionName>.apk`、`update.json` 与 `release-notes.md`；字段 versionCode/versionName/apkFile/sha256/size/publishedAt/notes。
+- `.github/workflows/android-build.yml` 在 `main` push 时自动生成版本化 APK、`update.json`、`release-notes.md` 与 `v<versionName>` Release；checkout 取完整历史/tag，从上一 `v*` tag 到 HEAD 的非合并提交生成中文摘要作为更新说明，手动 dispatch 可通过 `release_notes` 覆盖、`major_update` 标重大更新或 `publish_release` 关闭发布。重大更新参数也可由提交正文的 `重大更新: true/是`、`Major-Update: true` 或标题 `[重大更新]` 触发。`releaseMetadata.mjs` 生成 `AI-Memo_v<versionName>.apk`、`update.json` 与 `release-notes.md`；字段 versionCode/versionName/apkFile/sha256/size/publishedAt/notes/majorUpdate。
 - `DefaultUpdateService` 默认 ghproxy、配置优先；官方 manifest `releases/latest/download/update.json`；检查时加速源与官方源并行，首个通过 `parseUpdateManifest` 校验的结果即返回，慢/失败源不阻塞。APK URL 由 repo+tag+file 构造。
-- `useUpdateStore` 全局后台状态并持久化 `update.state.v1`；中断状态 hydrate 成可重试反馈，`reconcileInstalled` 在已安装 versionCode 追平清单后清除旧弹窗/错误，下载失败可由 error 状态重试。`AboutPanel` 用居中不透明渐变大卡片展示版本路线、说明、进度、错误与操作。
+- `useUpdateStore` 全局后台状态并持久化 `update.state.v1`；中断状态 hydrate 成可重试反馈，`reconcileInstalled` 在已安装 versionCode 追平清单后清除旧弹窗/错误，下载失败可由 error 状态重试。普通检查不持久化弹窗展开状态，重进关于页只更新摘要；`checkMajorUpdateOnLaunch` 在原生启动/回前台静默检查（5分钟节流、单飞），只有 `available && majorUpdate && !snooze` 才设置 `dialogKind='major'` 并打开全局弹窗。`snoozeMajorUpdate` 写 `update.major_snooze_until=Now+7天` 并关闭；`dialogOpen/dialogKind` 只存在内存。
+- `AboutPanel` 负责版本、检查、持久化摘要与加速器；全局 `UpdateDialog` 负责手动/重大更新共用大卡。`phase=available` 时只渲染版本路线和更新内容，不渲染进度框；`phase` 进入 downloading/ready/installing/permission/installer/error 后才显示进度条，进度区只留字节数，不再输出准备下载说明。重大更新可点右上角仅关本次，或点“7天内不再提醒”；返回键等同普通关闭。
 - AppUpdaterPlugin fetch/download 均采用 OkHttp 异步 `enqueue`，网络回调不占 Capacitor 原生桥线程，JS 进度/结果统一投递 Android 主线程；manifestClient 短超时（连接4s/读取7s），下载 client 保持连接15s/读取60s；expectedSize 用 `call.getData().optLong` 兼容小整数 Integer/Long。下载先写 `.part`，边写边算 SHA-256，最终校验长度与摘要后改名；安装预检后 FileProvider 启动系统安装器；成功启动后主线程 `finishAndRemoveTask` 关闭旧 APP，新版本重启自动清旧提示。
 
 ## 9. UI 交互不变量
@@ -111,6 +112,6 @@ View/Service → OkHttp/Android 原生插件 → AlarmManager、通知、铃声�
 
 ## 10. 自动验证与外部边界
 
-自动：vue-tsc、Vitest 29 文件159用例、Vite build、Cap sync。测试使用 SQL.js 真迁移库和 fake transport/bridge，验证业务边界。
+自动：vue-tsc、Vitest 29 文件161用例、Vite build、Cap sync。测试使用 SQL.js 真迁移库和 fake transport/bridge，验证业务边界。
 
 外部：Java/Gradle 编译，真实 Android AlarmManager/铃声/FGS/权限，SecureStorage/动态图标，IME，真实模型/云语音账号，WebDAV 服务，GitHub Release/Artifact，未知来源授权与 APK 覆盖升级。不得把单测等同于这些验收。

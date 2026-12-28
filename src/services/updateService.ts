@@ -11,6 +11,8 @@ import { DefaultSettingsService } from './settingsService';
 
 export const UPDATE_ACCELERATOR_SETTING_KEY = 'update.accelerator_prefix';
 export const UPDATE_STATE_SETTING_KEY = 'update.state.v1';
+export const UPDATE_MAJOR_SNOOZE_SETTING_KEY = 'update.major_snooze_until';
+export const UPDATE_MAJOR_SNOOZE_DAYS = 7;
 export const UPDATE_REPOSITORY = 'wangshui898/AI-Memo';
 export const UPDATE_OFFICIAL_MANIFEST_URL = `https://github.com/${UPDATE_REPOSITORY}/releases/latest/download/update.json`;
 export const DEFAULT_UPDATE_ACCELERATOR = 'https://ghproxy.com/';
@@ -26,6 +28,7 @@ export interface UpdateManifest {
   size: number;
   publishedAt: number;
   notes: string;
+  majorUpdate: boolean;
 }
 
 export interface UpdateCheckResult {
@@ -74,13 +77,15 @@ export function parseUpdateManifest(raw: string): UpdateManifest {
   const size = Number(record.size);
   const publishedAt = Number(record.publishedAt);
   const notes = typeof record.notes === 'string' ? record.notes.trim().slice(0, MAX_UPDATE_NOTES_LENGTH) : '';
+  if (record.majorUpdate !== undefined && typeof record.majorUpdate !== 'boolean') throw new Error('更新清单的 majorUpdate 无效。');
+  const majorUpdate = record.majorUpdate === true;
   if (!Number.isSafeInteger(versionCode) || versionCode <= 0) throw new Error('更新清单的 versionCode 无效。');
   if (!VERSION_PATTERN.test(versionName)) throw new Error('更新清单的 versionName 无效。');
   if (apkFile !== `AI-Memo_v${versionName}.apk`) throw new Error('更新清单的 APK 文件名与版本不一致。');
   if (!SHA256_PATTERN.test(sha256)) throw new Error('更新清单的 SHA-256 无效。');
   if (!Number.isSafeInteger(size) || size <= 0) throw new Error('更新清单的 APK 大小无效。');
   if (!Number.isFinite(publishedAt) || publishedAt <= 0) throw new Error('更新清单的发布时间无效。');
-  return { versionCode, versionName, apkFile, sha256: sha256.toLowerCase(), size, publishedAt: Math.round(publishedAt), notes };
+  return { versionCode, versionName, apkFile, sha256: sha256.toLowerCase(), size, publishedAt: Math.round(publishedAt), notes, majorUpdate };
 }
 
 export function updateAssetUrl(manifest: UpdateManifest): string {

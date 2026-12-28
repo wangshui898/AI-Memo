@@ -15,6 +15,11 @@ on:
         required: false
         default: ''
         type: string
+      major_update:
+        description: '标记为重大更新（APP 启动时自动弹出更新卡）'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -107,10 +112,11 @@ jobs:
           mkdir -p build-output
           cp android/app/build/outputs/apk/release/app-release.apk "build-output/AI-Memo_v${APP_VERSION_NAME}.apk"
 
-      - name: 生成中文更新说明
+      - name: 生成中文更新说明与重大更新标记
         if: ${{ github.event_name == 'push' || inputs.publish_release == true }}
         env:
           MANUAL_RELEASE_NOTES: ${{ inputs.release_notes }}
+          MANUAL_MAJOR_UPDATE: ${{ inputs.major_update }}
         run: |
           NOTES_FILE="$RUNNER_TEMP/ai-memo-release-notes.md"
           if [ -n "$MANUAL_RELEASE_NOTES" ]; then
@@ -127,7 +133,15 @@ jobs:
           if [ ! -s "$NOTES_FILE" ]; then
             printf '%s\n' "- 更新至 AI-Memo ${APP_VERSION_NAME}" > "$NOTES_FILE"
           fi
+          COMMIT_MESSAGE="$(git log -1 --format=%B)"
+          MAJOR_UPDATE=false
+          if [ "$MANUAL_MAJOR_UPDATE" = "true" ] \
+            || printf '%s\n' "$COMMIT_MESSAGE" | grep -Eiq '^[[:space:]]*(重大更新|Major-Update)[[:space:]]*[:：][[:space:]]*(true|yes|1|是)[[:space:]]*$' \
+            || printf '%s\n' "$COMMIT_MESSAGE" | grep -Eiq '^\[(重大更新|Major)\]'; then
+            MAJOR_UPDATE=true
+          fi
           echo "RELEASE_NOTES_FILE=$NOTES_FILE" >> "$GITHUB_ENV"
+          echo "MAJOR_UPDATE=$MAJOR_UPDATE" >> "$GITHUB_ENV"
 
       - name: 生成版本化 APK 与更新清单
         if: ${{ github.event_name == 'push' || inputs.publish_release == true }}

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
+import UpdateDialog from '@/components/UpdateDialog.vue';
 import OnboardingOverlay from '@/components/OnboardingOverlay.vue';
 import { usePreferencesStore } from '@/stores/preferences';
 import { useUiStore } from '@/stores/ui';
@@ -14,6 +15,7 @@ const ui = useUiStore();
     <RouterView />
     <OnboardingOverlay v-if="!preferences.onboardingDone" />
     <ConfirmDialog />
+    <UpdateDialog />
     <BottomNav />
     <Transition name="exit-hint">
       <div v-if="ui.exitHintVisible" class="exit-hint" role="status" aria-live="polite">{{ ui.exitHintText }}</div>

@@ -20,12 +20,14 @@ export function buildUpdateManifest(input) {
   const size = Number(input.size);
   const publishedAt = Number(input.publishedAt);
   const notes = String(input.notes ?? '').trim().slice(0, 10_000);
+  if (input.majorUpdate !== undefined && typeof input.majorUpdate !== 'boolean') throw new Error('majorUpdate 必须是布尔值。');
+  const majorUpdate = input.majorUpdate === true;
   if (!Number.isSafeInteger(versionCode) || versionCode <= 0) throw new Error('versionCode 必须是正整数。');
   if (releaseApkFileName(versionName) !== apkFile) throw new Error('APK 文件名必须与版本号一致。');
   if (!SHA256_PATTERN.test(sha256)) throw new Error('SHA-256 格式不正确。');
   if (!Number.isSafeInteger(size) || size <= 0) throw new Error('APK 大小不正确。');
   if (!Number.isFinite(publishedAt) || publishedAt <= 0) throw new Error('发布时间不正确。');
-  return { versionCode, versionName, apkFile, sha256: sha256.toLowerCase(), size, publishedAt: Math.round(publishedAt), notes };
+  return { versionCode, versionName, apkFile, sha256: sha256.toLowerCase(), size, publishedAt: Math.round(publishedAt), notes, majorUpdate };
 }
 
 export function sha256File(path) {
@@ -47,6 +49,7 @@ export function prepareReleaseFiles(input) {
     size,
     publishedAt: input.publishedAt ?? Date.now(),
     notes: input.notes,
+    majorUpdate: input.majorUpdate === true,
   });
   const outputManifest = join(outputDir, 'update.json');
   writeFileSync(outputManifest, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
@@ -62,10 +65,11 @@ function main() {
   const notesFile = String(process.env.RELEASE_NOTES_FILE ?? '').trim();
   const fileNotes = notesFile ? readFileSync(notesFile, 'utf8').trim() : '';
   const notes = String(process.env.RELEASE_NOTES ?? '').trim() || fileNotes || `AI-Memo ${versionName} 更新。`;
-  const prepared = prepareReleaseFiles({ versionCode, versionName, sourceApk, notes, outputDir: process.env.RELEASE_OUTPUT_DIR || 'release' });
+  const majorUpdate = String(process.env.MAJOR_UPDATE ?? '').trim().toLowerCase() === 'true';
+  const prepared = prepareReleaseFiles({ versionCode, versionName, sourceApk, notes, majorUpdate, outputDir: process.env.RELEASE_OUTPUT_DIR || 'release' });
   const envFile = process.env.GITHUB_ENV;
   if (envFile) {
-    appendFileSync(envFile, `APP_RELEASE_APK=${prepared.apkFile}\nAPP_RELEASE_TAG=v${prepared.manifest.versionName}\nAPP_RELEASE_NOTES_FILE=${prepared.notesPath}\n`);
+    appendFileSync(envFile, `APP_RELEASE_APK=${prepared.apkFile}\nAPP_RELEASE_TAG=v${prepared.manifest.versionName}\nAPP_RELEASE_NOTES_FILE=${prepared.notesPath}\nAPP_MAJOR_UPDATE=${prepared.manifest.majorUpdate ? 'true' : 'false'}\n`);
   }
   const summary = `- Release tag: **v${prepared.manifest.versionName}**\n- APK: **${prepared.apkFile}**\n- Size: **${prepared.manifest.size} bytes**\n- SHA-256: \`${prepared.manifest.sha256}\`\n`;
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);

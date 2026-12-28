@@ -6,6 +6,7 @@ export interface UpdateManifestFile {
   size: number;
   publishedAt: number;
   notes: string;
+  majorUpdate: boolean;
 }
 
 export function releaseApkFileName(versionName: string): string;
@@ -16,6 +17,7 @@ export function prepareReleaseFiles(input: {
   versionName: string;
   sourceApk: string;
   notes?: string;
+  majorUpdate?: boolean;
   outputDir?: string;
   publishedAt?: number;
 }): { apkFile: string; apkPath: string; manifestPath: string; notesPath: string; manifest: UpdateManifestFile };

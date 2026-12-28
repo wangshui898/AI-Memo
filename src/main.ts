@@ -10,6 +10,7 @@ import { setServiceRegistry } from '@/services/runtime';
 import { useAppStore } from '@/stores/app';
 import { usePreferencesStore } from '@/stores/preferences';
 import { useUiStore } from '@/stores/ui';
+import { useUpdateStore } from '@/stores/update';
 import { consumeBack } from '@/utils/backHandler';
 import { hasInAppHistory, shouldExitAfterSecondBack } from '@/utils/backNavigation';
 import { iconBridge } from '@/native/iconBridge';
@@ -83,6 +84,7 @@ async function bootstrap(): Promise<void> {
     await services.agents.ensureBuiltinAgents();
     setServiceRegistry(services);
     appStore.setDatabaseReady(true);
+    if (Capacitor.isNativePlatform()) void useUpdateStore(pinia).checkMajorUpdateOnLaunch();
     // 远程提示词在后台静默同步；失败只记录状态，始终保留本地/上次成功版本兜底。
     void services.promptRemote.syncOnOpen();
     void services.backupAutomation.start().catch((error) => console.warn('自动备份调度启动失败', error));
@@ -91,6 +93,7 @@ async function bootstrap(): Promise<void> {
       void reminderBridge.rescheduleStored().catch((error) => console.warn('恢复系统闹钟失败', error));
       void CapacitorApp.addListener('appStateChange', ({ isActive }) => {
         if (isActive) {
+          if (Capacitor.isNativePlatform()) void useUpdateStore(pinia).checkMajorUpdateOnLaunch();
           void services.promptRemote.syncOnOpen();
           void services.backupAutomation.handleResume().catch((error) => console.warn('自动备份补做失败', error));
         }

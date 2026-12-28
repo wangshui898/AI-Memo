@@ -15,6 +15,7 @@ import {
   DefaultUpdateService,
   DEFAULT_UPDATE_ACCELERATOR,
   UPDATE_STATE_SETTING_KEY,
+  UPDATE_MAJOR_SNOOZE_SETTING_KEY,
   UPDATE_OFFICIAL_MANIFEST_URL,
   acceleratedUpdateUrl,
   normalizeUpdateAccelerator,
@@ -32,6 +33,7 @@ const GOOD_MANIFEST: UpdateManifest = {
   size: 12345,
   publishedAt: 1_790_000_000_000,
   notes: '更新说明',
+  majorUpdate: false,
 };
 
 class FakeUpdateTransport implements AppUpdaterTransport {
@@ -42,6 +44,7 @@ class FakeUpdateTransport implements AppUpdaterTransport {
   downloadFailures = new Set<string>();
   fetchGates = new Map<string, Promise<void>>();
   installed: InstalledAppInfo = { versionName: '1.0.100', versionCode: 100001 };
+  manifest: UpdateManifest = { ...GOOD_MANIFEST };
   installResult: UpdateInstallResult = { launched: true, requiresPermission: false };
   progressListener: ((progress: UpdateDownloadProgress) => void) | null = null;
   progressRemoved = false;
@@ -52,7 +55,7 @@ class FakeUpdateTransport implements AppUpdaterTransport {
     const gate = this.fetchGates.get(url);
     if (gate) await gate;
     if (this.fetchFailures.has(url)) throw new Error('network down');
-    return { body: JSON.stringify(GOOD_MANIFEST), finalUrl: url };
+    return { body: JSON.stringify(this.manifest), finalUrl: url };
   }
   async download(input: { url: string; fileName: string; expectedSha256: string; expectedSize: number }): Promise<DownloadedUpdate> {
     this.downloadCalls.push(input);
@@ -95,6 +98,10 @@ describe('app update manifest and transport', () => {
     expect(() => normalizeUpdateAccelerator('http://mirror.example/')).toThrow('https://');
     expect(() => parseUpdateManifest(JSON.stringify({ ...GOOD_MANIFEST, apkFile: 'app-release.apk' }))).toThrow('APK 文件名');
     expect(() => parseUpdateManifest(JSON.stringify({ ...GOOD_MANIFEST, sha256: 'bad' }))).toThrow('SHA-256');
+    expect(() => parseUpdateManifest(JSON.stringify({ ...GOOD_MANIFEST, majorUpdate: 'yes' }))).toThrow('majorUpdate');
+    expect(parseUpdateManifest(JSON.stringify({ ...GOOD_MANIFEST, majorUpdate: true })).majorUpdate).toBe(true);
+    const { majorUpdate: _omitted, ...legacyManifest } = GOOD_MANIFEST;
+    expect(parseUpdateManifest(JSON.stringify(legacyManifest)).majorUpdate).toBe(false);
   });
 
   it('uses the official manifest when the accelerator request fails', async () => {
@@ -166,6 +173,8 @@ describe('app update manifest and transport', () => {
     await store.checkForUpdate({ versionName: '1.0.100', versionCode: 100001 });
 
     expect(store.phase).toBe('available');
+    expect(store.dialogOpen).toBe(true);
+    expect(store.dialogKind).toBe('manual');
     expect(store.checkResult?.manifest.versionCode).toBe(GOOD_MANIFEST.versionCode);
     const persisted = JSON.parse(String(await registry.settings.get(UPDATE_STATE_SETTING_KEY)));
     expect(persisted).toMatchObject({ phase: 'available', checkResult: { manifest: GOOD_MANIFEST } });
@@ -175,6 +184,61 @@ describe('app update manifest and transport', () => {
     await restored.hydrate();
     expect(restored.phase).toBe('available');
     expect(restored.checkResult?.manifest).toEqual(GOOD_MANIFEST);
+    expect(restored.dialogOpen).toBe(false);
+  });
+
+  it('keeps regular updates manual and only auto-opens a manifest explicitly marked majorUpdate', async () => {
+    const registry = createServices(driver);
+    registry.updates = service;
+    setServiceRegistry(registry);
+    setActivePinia(createPinia());
+    const regularStore = useUpdateStore();
+    await regularStore.checkMajorUpdateOnLaunch();
+    expect(regularStore.lastMajorCheckAt).toBeGreaterThan(0);
+    expect(regularStore.dialogOpen).toBe(false);
+    expect(regularStore.checkResult).toBeNull();
+
+    transport.manifest = { ...GOOD_MANIFEST, majorUpdate: true };
+    setActivePinia(createPinia());
+    const majorStore = useUpdateStore();
+    await majorStore.checkMajorUpdateOnLaunch();
+    expect(majorStore.phase).toBe('available');
+    expect(majorStore.dialogOpen).toBe(true);
+    expect(majorStore.dialogKind).toBe('major');
+    expect(majorStore.checkResult?.manifest.majorUpdate).toBe(true);
+
+    majorStore.closeUpdateDialog();
+    expect(majorStore.dialogOpen).toBe(false);
+  });
+
+  it('suppresses major prompts for seven days after snooze and allows them again after expiry', async () => {
+    const registry = createServices(driver);
+    registry.updates = service;
+    setServiceRegistry(registry);
+    transport.manifest = { ...GOOD_MANIFEST, majorUpdate: true };
+    setActivePinia(createPinia());
+    const first = useUpdateStore();
+    await first.checkMajorUpdateOnLaunch();
+    expect(first.dialogOpen).toBe(true);
+
+    await first.snoozeMajorUpdate();
+    expect(first.dialogOpen).toBe(false);
+    const until = Number(await registry.settings.get(UPDATE_MAJOR_SNOOZE_SETTING_KEY));
+    expect(until).toBeGreaterThan(Date.now() + 6 * 86_400_000);
+
+    setActivePinia(createPinia());
+    const suppressed = useUpdateStore();
+    await suppressed.checkMajorUpdateOnLaunch();
+    expect(suppressed.lastMajorCheckAt).toBeGreaterThan(0);
+    expect(suppressed.dialogOpen).toBe(false);
+    expect(suppressed.checkResult).toBeNull();
+
+    await registry.settings.set(UPDATE_MAJOR_SNOOZE_SETTING_KEY, '1');
+    setActivePinia(createPinia());
+    const afterExpiry = useUpdateStore();
+    await afterExpiry.checkMajorUpdateOnLaunch();
+    expect(afterExpiry.dialogOpen).toBe(true);
+    expect(afterExpiry.dialogKind).toBe('major');
   });
 
   it('clears a persisted available-update card after the installed version catches up', async () => {

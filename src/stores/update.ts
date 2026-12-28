@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia';
 import type { UpdateDownloadProgress } from '@/native/appUpdaterBridge';
 import { getServiceRegistry } from '@/services/runtime';
-import { UPDATE_STATE_SETTING_KEY, type UpdateCheckResult } from '@/services';
+import { UPDATE_MAJOR_SNOOZE_DAYS, UPDATE_MAJOR_SNOOZE_SETTING_KEY, UPDATE_STATE_SETTING_KEY, type UpdateCheckResult } from '@/services';
 
 export type UpdatePhase = 'idle' | 'checking' | 'latest' | 'available' | 'downloading' | 'ready' | 'installing' | 'permission' | 'installer' | 'error';
 
@@ -15,6 +15,7 @@ interface PersistedUpdateState {
 }
 
 const VALID_PHASES: UpdatePhase[] = ['idle', 'checking', 'latest', 'available', 'downloading', 'ready', 'installing', 'permission', 'installer', 'error'];
+const MAJOR_UPDATE_CHECK_THROTTLE_MS = 5 * 60_000;
 
 function validPersisted(raw: string | null): Partial<PersistedUpdateState> {
   if (!raw) return {};
@@ -32,6 +33,10 @@ export const useUpdateStore = defineStore('update', {
     progress: { downloaded: 0, total: 0, percent: 0 } as UpdateDownloadProgress,
     downloadedPath: '',
     hydrated: false,
+    dialogOpen: false,
+    dialogKind: 'manual' as 'manual' | 'major',
+    lastMajorCheckAt: 0,
+    majorCheckInFlight: false,
   }),
   actions: {
     snapshot(): PersistedUpdateState {
@@ -52,7 +57,10 @@ export const useUpdateStore = defineStore('update', {
       if (this.hydrated) return;
       const saved = validPersisted(await getServiceRegistry().settings.get(UPDATE_STATE_SETTING_KEY).catch(() => null));
       const phase = VALID_PHASES.includes(saved.phase as UpdatePhase) ? saved.phase as UpdatePhase : 'idle';
-      this.checkResult = saved.checkResult && typeof saved.checkResult === 'object' ? saved.checkResult : null;
+      const restoredResult = saved.checkResult && typeof saved.checkResult === 'object' ? saved.checkResult : null;
+      this.checkResult = restoredResult?.manifest
+        ? { ...restoredResult, manifest: { ...restoredResult.manifest, majorUpdate: restoredResult.manifest.majorUpdate === true } }
+        : null;
       this.error = typeof saved.error === 'string' ? saved.error : '';
       this.progress = saved.progress && typeof saved.progress === 'object'
         ? { downloaded: Number(saved.progress.downloaded) || 0, total: Number(saved.progress.total) || 0, percent: Math.max(0, Math.min(100, Number(saved.progress.percent) || 0)) }
@@ -79,6 +87,7 @@ export const useUpdateStore = defineStore('update', {
       this.phase = 'idle';
       this.checkResult = null;
       this.error = '';
+      this.dialogOpen = false;
       this.progress = { downloaded: 0, total: 0, percent: 0 };
       this.downloadedPath = '';
       await this.persist();
@@ -86,6 +95,8 @@ export const useUpdateStore = defineStore('update', {
     },
     async checkForUpdate(current: UpdateCheckResult['current']): Promise<void> {
       if (['checking', 'downloading', 'ready', 'installing'].includes(this.phase)) return;
+      this.dialogOpen = false;
+      this.dialogKind = 'manual';
       this.phase = 'checking';
       this.checkResult = null;
       this.error = '';
@@ -96,11 +107,55 @@ export const useUpdateStore = defineStore('update', {
         const result = await getServiceRegistry().updates.checkForUpdate(current);
         this.checkResult = result;
         this.phase = result.available ? 'available' : 'latest';
+        if (result.available) this.openUpdateDialog('manual');
       } catch (cause) {
         this.phase = 'error';
         this.error = cause instanceof Error ? cause.message : '检查更新失败。';
       }
       await this.persist();
+    },
+    openUpdateDialog(kind: 'manual' | 'major' = 'manual') {
+      if (!this.checkResult?.available) return;
+      this.dialogKind = kind;
+      this.dialogOpen = true;
+    },
+    closeUpdateDialog() {
+      this.dialogOpen = false;
+    },
+    async snoozeMajorUpdate(days = UPDATE_MAJOR_SNOOZE_DAYS): Promise<void> {
+      const until = Date.now() + Math.max(1, days) * 86_400_000;
+      try { await getServiceRegistry().settings.set(UPDATE_MAJOR_SNOOZE_SETTING_KEY, String(until)); }
+      catch { /* 忽略期写入失败时仍关闭本次卡片 */ }
+      finally { this.dialogOpen = false; }
+    },
+    /** 启动/回前台静默检查；只有服务端标记 majorUpdate 且不在短期忽略期才弹出。 */
+    async checkMajorUpdateOnLaunch(): Promise<void> {
+      if (this.majorCheckInFlight) return;
+      if (Date.now() - this.lastMajorCheckAt < MAJOR_UPDATE_CHECK_THROTTLE_MS) return;
+      const services = getServiceRegistry();
+      if (!services.updates.available) return;
+      if (['checking', 'downloading', 'ready', 'installing', 'permission', 'installer'].includes(this.phase)) return;
+      this.majorCheckInFlight = true;
+      this.lastMajorCheckAt = Date.now();
+      try {
+        const current = await services.updates.getInstalledInfo();
+        const result = await services.updates.checkForUpdate(current);
+        if (!result.available || !result.manifest.majorUpdate) return;
+        if (this.dialogOpen || ['checking', 'downloading', 'ready', 'installing', 'permission', 'installer'].includes(this.phase)) return;
+        const snoozedUntil = Number(await services.settings.get(UPDATE_MAJOR_SNOOZE_SETTING_KEY)) || 0;
+        if (snoozedUntil > Date.now()) return;
+        this.checkResult = result;
+        this.phase = 'available';
+        this.error = '';
+        this.progress = { downloaded: 0, total: result.manifest.size, percent: 0 };
+        this.downloadedPath = '';
+        this.openUpdateDialog('major');
+        await this.persist();
+      } catch {
+        // 重大更新后台检查失败保持静默，常规更新仍由用户手动检查。
+      } finally {
+        this.majorCheckInFlight = false;
+      }
     },
     async cancelDownload(): Promise<void> {
       if (this.phase !== 'downloading') return;
@@ -160,6 +215,8 @@ export const useUpdateStore = defineStore('update', {
       this.error = '';
       this.downloadedPath = '';
       this.progress = { downloaded: 0, total: 0, percent: 0 };
+      this.dialogOpen = false;
+      this.dialogKind = 'manual';
       await this.persist();
     },
   },

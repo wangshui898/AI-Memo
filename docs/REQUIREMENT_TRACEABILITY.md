@@ -22,12 +22,12 @@
 | 闹钟设置 | 默认开关/提醒方式/一次三次/间隔/主动权限入口 | `AlarmSettingsPanel`、`alarmSettingsService` | 参数/重排测试通过；真机行为验收 |
 | 备份恢复 | 配置/数据分区；本地/WebDAV；模式/目标/错误归因；加密；旧兼容 | `backupService`、`backupAutomationService`、原生桥、`BackupCenterPanel` | 备份测试/构建通过；Android IO/真实 WebDAV 外部验收 |
 | 初始化 | 配置/数据初始化；5秒双确认；清密钥/配置/业务；失败保护 | `InitializationPanel`、`initializationService` | 3集成用例通过；原生密钥/图标/闹钟真机验收 |
-| 更新发布 | 中文提交摘要→Release notes/update.json.notes/更新卡；main push自动版本化Release/update.json/Artifact；手动dispatch可选 | workflow、`releaseMetadata.mjs`、`updateService.ts` | 清单/中文说明文件/发布脚本测试通过；Actions自动Release外部验收 |
-| App 内更新 | 检查时加速/官方并行竞速+清单短超时；先验清单再下载，流式SHA最终校验；关于页大号更新卡；后台持久化；失败重试；异步OkHttp不堵原生桥；系统安装器并关闭旧任务；新版本清旧提示 | `AboutPanel`、`updateStore`、`AppUpdaterPlugin`、`appUpdaterBridge` | 清单并行竞速/回退/持久化/失败重试/升级清旧状态通过；Java/真机下载安装与并发响应外部验收 |
+| 更新发布 | 中文提交摘要→Release notes/update.json.notes/更新卡；提交标记/手动dispatch可写majorUpdate；main push自动版本化Release/update.json/Artifact | workflow、`releaseMetadata.mjs`、`updateService.ts` | 清单字段/中文说明文件/发布脚本测试通过；Actions参数解析与自动Release外部验收 |
+| App 内更新 | 默认手动；启动/回前台仅majorUpdate自动弹窗，可关闭或7天忽略；检查时加速/官方并行竞速+短超时；先验清单再下载，流式SHA最终校验；available不显示进度，点下载后才显示且无说明；后台持久化；失败重试；异步OkHttp不堵原生桥；系统安装器并关闭旧任务；新版本清旧提示 | `UpdateDialog`、`AboutPanel`、`updateStore`、`AppUpdaterPlugin`、`appUpdaterBridge`、`main.ts` | 并行竞速/回退/持久化/失败重试/升级清旧状态/普通更新静默/重大更新弹窗/忽略期通过；Java/真机下载安装与并发响应外部验收 |
 | UI/手势/IME/返回 | 玻璃主题、按压、六键拖动、四点180ms、防误触/防穿透、键盘贴底；系统返回逐层后退/弹层关闭/主界面2秒双击退出提示 | `styles/`、`useLongPressReorder`、`backHandler.ts`、`backNavigation.ts`、各 View/Component | 返回窗口纯函数通过；构建通过；真机观感/触控/IME/按键外部验收 |
 | 隐私/安全 | SecureStorage、无密钥备份、HTTPS 更新、系统签名/未知来源约束 | security/native/service | 自动代码路径验证；原生/厂商行为真机验收 |
 
 ## 当前验证
 
-- 本地：typecheck、29 文件159用例、Vite build、Cap sync。
+- 本地：typecheck、29 文件161用例、Vite build、Cap sync。
 - Runner/真机/外部账号：见 [PROJECT_STATUS](PROJECT_STATUS.md) 外部待验收。

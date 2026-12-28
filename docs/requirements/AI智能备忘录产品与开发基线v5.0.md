@@ -30,7 +30,7 @@ AI 备忘录是一款 Android 优先、本地优先的智能记录应用，包�
 | --- | --- |
 | 前端 | Vue 3.5.48、Vue Router 5.7.7、Pinia 4.1.1、TypeScript 6.0.3、Vite 8.4.6 |
 | Android | Capacitor Core/Android/CLI 9.x、`@capacitor-community/sqlite` 9.0.0、Capacitor App 9.x |
-| 测试 | Vitest 5.1.2、vue-tsc 3.4.4；当前 29 个测试文件、159 个用例 |
+| 测试 | Vitest 5.1.2、vue-tsc 3.4.4；当前 29 个测试文件、161 个用例 |
 | 数据库 | SQLite 版本化迁移 v1-v15；业务、模型、会话、操作账本和设置均在本地数据库 |
 | 原生桥 | Java 插件：SQLite、安全存储、动态图标、系统栏、原生提醒、语音录音、WebDAV、本地备份、应用更新 |
 | CI/CD | GitHub Actions；Node.js 24、npm 12.2.3、Temurin JDK 25、Gradle 9.8.2、AGP 9.4.1、Android SDK 37 / Build Tools 37.0.0 |
@@ -80,7 +80,7 @@ SQLite 是结构化业务唯一来源；UI 与 AI 不直接拼写数据库，业
 - `operation_logs`：手动业务操作的 before/after 与撤销信息。
 - `assistant_operations`：AI 操作账本、待补充状态、候选列表、updateArgs、操作 payload/result/error。
 - `usage_events`：模型请求/旧路由统计。
-- `app_settings`：JSON/字符串设置，包括备份、闹钟、语音、分类权重、远程提示词、手动排序、更新加速器和更新状态。
+- `app_settings`：JSON/字符串设置，包括备份、闹钟、语音、分类权重、远程提示词、手动排序、更新加速器、更新状态和重大更新短期忽略截止时间。
 
 ### 4.2 迁移摘要
 
@@ -235,11 +235,13 @@ SQLite 是结构化业务唯一来源；UI 与 AI 不直接拼写数据库，业
 
 ## 12. 应用更新与 GitHub Release
 
-- 仓库 `wangshui898/AI-Memo` 为公开仓库。`main` 分支每次 push 自动执行签名构建、生成 `update.json` 并创建 `v<versionName>` 正式 Release（`--latest`），无需手动打 Release；手动 `workflow_dispatch` 的 `publish_release` 默认 true，可填写 `release_notes` 或显式关闭发布只做验证。仓库提交标题统一用简体中文概括本次改动，工作流从上一个正式版本 tag 到当前 HEAD 的非合并提交生成 `- 中文摘要` 列表，作为 Release notes、`update.json.notes` 及 APP 更新卡中显示的更新内容；手动 `release_notes` 优先。
-- 构建后始终复制 `build-output/AI-Memo_v<versionName>.apk`；Artifact 内 APK 即版本化文件。发布时脚本计算 size/SHA-256、生成 `update.json` 与 `release/release-notes.md`，`gh release create --notes-file` 上传版本化 APK 与清单；同一 commit 重跑因 `run_attempt` 递增也拥有不同版本号。
+- 仓库 `wangshui898/AI-Memo` 为公开仓库。`main` 分支每次 push 自动执行签名构建、生成 `update.json` 并创建 `v<versionName>` 正式 Release（`--latest`），无需手动打 Release；手动 `workflow_dispatch` 的 `publish_release` 默认 true，可填写 `release_notes`、勾选 `major_update` 或显式关闭发布只做验证。仓库提交标题统一用简体中文概括本次改动，工作流从上一个正式版本 tag 到当前 HEAD 的非合并提交生成 `- 中文摘要` 列表，作为 Release notes、`update.json.notes` 及 APP 更新卡中显示的更新内容；手动 `release_notes` 优先。
+- **重大更新参数**：提交说明正文单独一行写 `重大更新: true`（也兼容 `重大更新: 是`、`Major-Update: true`，或标题以 `[重大更新]` 开头），或手动 workflow_dispatch 勾选 `major_update`，发布脚本才把 `update.json.majorUpdate` 写成 true；缺省与所有常规提交均为 false。普通版本默认只允许用户进入设置手动检查，不会主动弹窗。
+- 构建后始终复制 `build-output/AI-Memo_v<versionName>.apk`；Artifact 内 APK 即版本化文件。发布时脚本计算 size/SHA-256、生成包含 `versionCode/versionName/apkFile/sha256/size/publishedAt/notes/majorUpdate` 的 `update.json` 与 `release/release-notes.md`，`gh release create --notes-file` 上传版本化 APK 与清单；同一 commit 重跑因 `run_attempt` 递增也拥有不同版本号。
 - App 版本：`versionName=主.次.<run>[.<attempt>]`，`versionCode=run*1000+attempt`。
-- 设置最后一项“关于 AI-Memo”：App 图标、当前版本/构建、检查更新（说明只留“从 GitHub Release 获取正式版本”）、结果、取消/继续安装、加速器配置。发现新版本后弹出居中大卡片，卡内同时显示当前→最新版本、APK 大小、可滚动更新内容、百分比进度条、已下载/总量、阶段说明、失败原因与操作按钮；关闭后可从小型更新摘要重新打开。
-- 检查读取 `releases/latest/download/update.json`，严格验证 versionCode/versionName/apkFile/size/SHA/time、APK 文件名与版本一致后再判断更新；整数 versionCode 比较。清单必须先行校验，不能先下载大型 APK 再判断版本；APK 本身仍在流式下载中计算大小与 SHA-256，完整下载后最终核验。加速器默认 `https://ghproxy.com/`，自定义 HTTPS 前缀优先；检查时加速 URL 与 GitHub 官方 URL **并行请求，首个有效清单立即返回**，互不等待。清单使用独立短超时 OkHttpClient（连接4秒/读取7秒），APK 下载仍保持长超时客户端；APK URL 由 repo+tag+filename 构造。
+- 设置最后一项“关于 AI-Memo”：App 图标、当前版本/构建、检查更新（说明只留“从 GitHub Release 获取正式版本”）、结果、取消/继续安装、加速器配置。发现新版本后弹出居中大卡片，卡内同时显示当前→最新版本、APK 大小和可滚动更新内容；**检查完成时只显示版本与更新内容，不显示进度框或说明文字，点击“下载并安装更新”后才出现百分比进度条、已下载/总量**。关闭后可从小型更新摘要重新打开。
+- 全局 `UpdateDialog` 同时承载手动检查和重大更新自动弹窗。重大更新在原生 APP 启动及回前台时静默检查（5分钟节流、单飞）：`majorUpdate=false` 完全不弹；仅 `available && majorUpdate=true` 且未处于忽略期时自动打开，标题显示“重要更新”。右上角关闭只关闭当前弹窗，下次启动/回前台仍可提醒；当次处于可更新状态时底栏提供“7天内不再提醒”，把 `update.major_snooze_until=Now+7天` 写入运行时设置并关闭，期间所有自动重大更新提醒静默；正常手动检查仍可查看。
+- 检查读取 `releases/latest/download/update.json`，严格验证 versionCode/versionName/apkFile/size/SHA/time、`majorUpdate` 为可选布尔值、APK 文件名与版本一致后再判断更新；旧清单缺省 `majorUpdate=false`，非布尔值拒绝。整数 versionCode 比较。清单必须先行校验，不能先下载大型 APK 再判断版本；APK 本身仍在流式下载中计算大小与 SHA-256，完整下载后最终核验。加速器默认 `https://ghproxy.com/`，自定义 HTTPS 前缀优先；检查时加速 URL 与 GitHub 官方 URL **并行请求，首个有效清单立即返回**，互不等待。清单使用独立短超时 OkHttpClient（连接4秒/读取7秒），APK 下载仍保持长超时客户端；APK URL 由 repo+tag+filename 构造。
 - `useUpdateStore` 全局持有状态并持久化到 `app_settings['update.state.v1']`；切页后台继续，返回/重启恢复，中断任务提示重试。
 - 清单请求和 APK 下载全部使用 OkHttp `enqueue` 异步回调并在主线程投递进度/结果，禁止占用 Capacitor 共享原生桥线程；因此检查/下载期间闹钟、便签及其他 SQLite 原生调用保持响应。下载到私有 `cacheDir/updates`，支持进度事件、取消、Content-Length/实际大小/SHA 校验；安装前验证缓存路径、APK 包名和更高 versionCode。下载失败保留版本卡并支持重新下载。
 - 首次无未知来源权限时打开系统设置，授权后返回点击继续安装；授权完成时 FileProvider 调起系统安装器，随后 `finishAndRemoveTask` 关闭旧版 APP 任务，避免旧页面停留。用户按系统确认安装后重新打开即为新版本；新版本启动会对比本机 versionCode 与持久化清单，并清除已经过期的“发现新版本”提示。普通 App 不能绕过系统确认，相同签名升级保留数据。
@@ -253,7 +255,7 @@ SQLite 是结构化业务唯一来源；UI 与 AI 不直接拼写数据库，业
 
 ## 14. 当前自动化与外部验收
 
-已自动验证：类型检查；29 个测试文件159用例；Vite 生产构建；Capacitor 同步。主要覆盖：数据库迁移 v1-v15、备份隔离/恢复/自动化、分类/统计/清理、语音/模型/无预置目录刷新/对话协议/修改撤回与5秒窗口/AI卡片、提醒日周月推进/月末锚点/频率标签与切换/reconcile、系统返回与双击退出窗口、拖拽让位、初始化、更新清单并发竞速/回退/持久化/失败重试/升级清旧状态、Memo 排序、版本与发布说明脚本。
+已自动验证：类型检查；29 个测试文件161用例；Vite 生产构建；Capacitor 同步。主要覆盖：数据库迁移 v1-v15、备份隔离/恢复/自动化、分类/统计/清理、语音/模型/无预置目录刷新/对话协议/修改撤回与5秒窗口/AI卡片、提醒日周月推进/月末锚点/频率标签与切换/reconcile、系统返回与双击退出窗口、拖拽让位、初始化、更新清单并发竞速/回退/持久化/失败重试/升级清旧状态、重大更新默认静默/自动弹窗/关闭/7天忽略及过期恢复、Memo 排序、版本与发布说明脚本。
 
 必须在 GitHub Runner/真机/真实账号验收：签名 APK/Release/Artifact 内部名；Java 原生插件编译；真实模型语义稳定性与账号连通性；云端语音转写；系统精确闹钟/全屏通知/铃声/三次间隔/重启/时区/厂商后台限制；WebDAV 真实服务器；未知来源授权与 APK 覆盖安装；更新加速器网络可用性；不同厂商 IME 与真机视觉触控。
 

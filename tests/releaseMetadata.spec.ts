@@ -19,7 +19,7 @@ describe('release APK metadata', () => {
       versionCode: 142001, versionName: '1.0.142', sourceApk: source, outputDir: join(directory, 'release'), notes: '修复同步问题', publishedAt: 1_790_000_000_000,
     });
     expect(prepared.apkFile).toBe('AI-Memo_v1.0.142.apk');
-    expect(prepared.manifest).toMatchObject({ versionCode: 142001, versionName: '1.0.142', apkFile: 'AI-Memo_v1.0.142.apk', notes: '修复同步问题' });
+    expect(prepared.manifest).toMatchObject({ versionCode: 142001, versionName: '1.0.142', apkFile: 'AI-Memo_v1.0.142.apk', notes: '修复同步问题', majorUpdate: false });
     expect(prepared.manifest.sha256).toMatch(/^[a-f0-9]{64}$/);
     expect(JSON.parse(readFileSync(prepared.manifestPath, 'utf8'))).toEqual(prepared.manifest);
     expect(readFileSync(prepared.notesPath, 'utf8')).toBe('修复同步问题\n');
@@ -30,5 +30,7 @@ describe('release APK metadata', () => {
     expect(() => releaseApkFileName('v1.34')).toThrow('版本号');
     expect(() => buildUpdateManifest({ versionCode: 1, versionName: '1.0.1', apkFile: 'wrong.apk', sha256: 'a'.repeat(64), size: 10, publishedAt: 1 })).toThrow('文件名');
     expect(() => buildUpdateManifest({ versionCode: 1, versionName: '1.0.1', apkFile: 'AI-Memo_v1.0.1.apk', sha256: 'bad', size: 10, publishedAt: 1 })).toThrow('SHA-256');
+    expect(() => buildUpdateManifest({ versionCode: 1, versionName: '1.0.1', apkFile: 'AI-Memo_v1.0.1.apk', sha256: 'a'.repeat(64), size: 10, publishedAt: 1, majorUpdate: 'yes' as unknown as boolean })).toThrow('majorUpdate');
+    expect(buildUpdateManifest({ versionCode: 1, versionName: '1.0.1', apkFile: 'AI-Memo_v1.0.1.apk', sha256: 'a'.repeat(64), size: 10, publishedAt: 1, majorUpdate: true }).majorUpdate).toBe(true);
   });
 });
