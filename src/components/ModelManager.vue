@@ -21,7 +21,9 @@ const showForm = ref(false);
 const editingId = ref<string | null>(null);
 const saving = ref(false);
 const testingId = ref<string | null>(null);
-const testResult = ref<Record<string, string>>({});
+const openCatalogId = ref<string | null>(null);
+const modelToast = ref<{ message: string; tone: 'ok' | 'error' } | null>(null);
+let modelToastTimer: number | null = null;
 const autoRefreshed = new Set<string>();
 const activePurpose = ref<ModelPurpose>('chat');
 const formCatalog = reactive<CatalogState>({ models: [], message: '', loading: false });
@@ -97,7 +99,7 @@ function autoRefreshCatalogs() {
   for (const model of models.value) {
     if (model.purpose !== 'chat' || model.isEnabled !== 1 || !hasKey.value[model.id] || autoRefreshed.has(model.id)) continue;
     autoRefreshed.add(model.id);
-    void refreshModels(model);
+    void refreshModels(model, false);
   }
 }
 
@@ -109,6 +111,7 @@ async function load() {
       getServiceRegistry().speechInput.getSettings(),
     ]);
     models.value = loadedModels;
+    openCatalogId.value = null;
     Object.assign(speechSettings, savedSpeechSettings);
     const keys: Record<string, boolean> = {};
     const nextCatalogs: Record<string, CatalogState> = { ...catalogs.value };
@@ -134,12 +137,14 @@ function resetForm(purpose: ModelPurpose = activePurpose.value) {
 }
 
 function openCreate() {
+  closeCatalogMenu();
   editingId.value = null;
   resetForm();
   showForm.value = true;
 }
 
 function openEdit(model: AiModel) {
+  closeCatalogMenu();
   editingId.value = model.id;
   Object.assign(formCatalog, { models: [], message: '点击刷新可重新获取厂商当前可用模型。', loading: false });
   const provider = providerFor(model);
@@ -173,6 +178,8 @@ function selectProvider(id: string) {
 
 function switchPurpose(purpose: ModelPurpose) {
   if (activePurpose.value === purpose) return;
+  closeCatalogMenu();
+  clearModelToast();
   activePurpose.value = purpose;
   error.value = '';
   speechNotice.value = '';
@@ -205,10 +212,54 @@ async function save() {
   } finally { saving.value = false; }
 }
 
-async function refreshModels(model: AiModel) {
+function showModelToast(message: string, tone: 'ok' | 'error' = 'ok') {
+  modelToast.value = { message, tone };
+  if (modelToastTimer !== null) window.clearTimeout(modelToastTimer);
+  modelToastTimer = window.setTimeout(() => {
+    modelToast.value = null;
+    modelToastTimer = null;
+  }, 2600);
+}
+
+function clearModelToast() {
+  if (modelToastTimer !== null) window.clearTimeout(modelToastTimer);
+  modelToastTimer = null;
+  modelToast.value = null;
+}
+
+function catalogOptions(model: AiModel): string[] {
+  return [...new Set([model.modelName, ...(catalogs.value[model.id]?.models ?? [])].filter(Boolean))];
+}
+
+function closeCatalogMenu() {
+  openCatalogId.value = null;
+}
+
+function toggleCatalogMenu(model: AiModel) {
+  openCatalogId.value = openCatalogId.value === model.id ? null : model.id;
+}
+
+function onModelCardClickCapture(event: MouseEvent, model: AiModel) {
+  if (openCatalogId.value !== model.id) return;
+  const target = event.target instanceof Element ? event.target : null;
+  if (target?.closest('.model-select-menu, .model-select-trigger')) return;
+  event.preventDefault();
+  event.stopPropagation();
+  closeCatalogMenu();
+}
+
+async function refreshModels(model: AiModel, notify = true) {
+  closeCatalogMenu();
   catalogs.value[model.id] = { ...(catalogs.value[model.id] ?? { models: [], message: '' }), loading: true, message: '正在更新模型列表…' };
-  const result = await service().fetchAvailableModels(model.id);
-  catalogs.value[model.id] = { models: result.models, message: result.message, loading: false };
+  try {
+    const result = await service().fetchAvailableModels(model.id);
+    catalogs.value[model.id] = { models: result.models, message: result.message, loading: false };
+    if (notify) showModelToast(result.source === 'remote' ? `已刷新 ${result.models.length} 个可用模型` : result.message, result.source === 'remote' ? 'ok' : 'error');
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : '刷新模型列表失败。';
+    catalogs.value[model.id] = { models: [], message, loading: false };
+    if (notify) showModelToast(message, 'error');
+  }
 }
 
 async function refreshFormModels() {
@@ -227,8 +278,9 @@ async function refreshFormModels() {
   }
 }
 
-async function changeModelName(model: AiModel, event: Event) {
-  const value = (event.target as HTMLSelectElement).value;
+async function changeModelName(model: AiModel, value: string) {
+  closeCatalogMenu();
+  if (value === model.modelName) return;
   try {
     await service().update(model.id, { modelName: value });
     await load();
@@ -256,19 +308,27 @@ async function removeModel(model: AiModel) {
 
 async function test(model: AiModel) {
   testingId.value = model.id;
-  testResult.value[model.id] = '测试中…';
   try {
     const result = await service().testConnection(model.id);
-    testResult.value[model.id] = `${result.latencyMs}ms · ${result.message}`;
+    showModelToast(`${result.message} · ${result.latencyMs}ms`, result.ok ? 'ok' : 'error');
+  } catch (cause) {
+    showModelToast(cause instanceof Error ? cause.message : '连接测试失败。', 'error');
   } finally { testingId.value = null; }
 }
 
 let disposeBack: (() => void) | null = null;
 onMounted(() => {
-  disposeBack = setBackHandler(() => { if (showForm.value) { showForm.value = false; return true; } return false; });
+  disposeBack = setBackHandler(() => {
+    if (openCatalogId.value) { closeCatalogMenu(); return true; }
+    if (showForm.value) { showForm.value = false; return true; }
+    return false;
+  });
   void load();
 });
-onBeforeUnmount(() => disposeBack?.());
+onBeforeUnmount(() => {
+  disposeBack?.();
+  if (modelToastTimer !== null) window.clearTimeout(modelToastTimer);
+});
 </script>
 
 <template>
@@ -293,7 +353,7 @@ onBeforeUnmount(() => disposeBack?.());
     <div v-else-if="visibleModels.length === 0" class="empty-card">还没有{{ activePurposeLabel }}。点击“添加模型”，选择厂商并填入 API Key。</div>
 
     <div v-else class="model-list">
-      <article v-for="model in visibleModels" :key="model.id" class="model-row" :class="{ disabled: model.isEnabled !== 1, 'is-default': model.isDefault === 1 }">
+      <article v-for="model in visibleModels" :key="model.id" class="model-row" :class="{ disabled: model.isEnabled !== 1, 'is-default': model.isDefault === 1, 'menu-open': openCatalogId === model.id }" @click.capture="onModelCardClickCapture($event, model)">
         <header class="model-card-head">
           <span class="model-brand-wrap">
             <ModelBrandIcon :icon-id="providerFor(model)?.iconId" :label="providerFor(model)?.name ?? model.name" :size="38" />
@@ -309,24 +369,25 @@ onBeforeUnmount(() => disposeBack?.());
         </header>
 
         <div class="model-picker-row">
-          <label class="model-select-field">
-            <span>当前模型</span>
-            <span class="model-select-control">
-              <select class="row-model-select" :value="model.modelName" aria-label="切换具体模型" @change="changeModelName(model, $event)">
-                <option v-for="name in [...new Set([model.modelName, ...(catalogs[model.id]?.models ?? [])])]" :key="name" :value="name">{{ name }}</option>
-              </select>
+          <div class="model-select-control">
+            <button type="button" class="model-select-trigger" :class="{ open: openCatalogId === model.id }" :aria-expanded="openCatalogId === model.id" aria-haspopup="listbox" :aria-label="`切换具体模型，当前：${model.modelName}`" @click.stop="toggleCatalogMenu(model)">
+              <span>{{ model.modelName }}</span>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
-            </span>
-          </label>
-          <button type="button" class="refresh-button" :disabled="catalogs[model.id]?.loading" @click="refreshModels(model)">
+            </button>
+            <Teleport to="body"><div v-if="openCatalogId === model.id" class="model-select-dismiss" aria-hidden="true" @click.stop="closeCatalogMenu"></div></Teleport>
+            <Transition name="model-menu-pop">
+              <div v-if="openCatalogId === model.id" class="model-select-menu" role="listbox" aria-label="可用模型" @click.stop>
+                <button v-for="name in catalogOptions(model)" :key="name" type="button" class="model-select-option" :class="{ active: name === model.modelName }" role="option" :aria-selected="name === model.modelName" @click.stop.prevent="changeModelName(model, name)">
+                  <span>{{ name }}</span>
+                  <svg v-if="name === model.modelName" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.2 4.2L19 7" /></svg>
+                </button>
+                <p v-if="catalogOptions(model).length === 1" class="model-select-empty">点击右侧刷新获取更多模型</p>
+              </div>
+            </Transition>
+          </div>
+          <button type="button" class="refresh-button" :disabled="catalogs[model.id]?.loading" :aria-label="catalogs[model.id]?.loading ? '正在刷新可用模型' : '刷新可用模型'" :title="catalogs[model.id]?.loading ? '正在刷新可用模型' : '刷新可用模型'" @click.stop="refreshModels(model)">
             <svg :class="{ spinning: catalogs[model.id]?.loading }" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 8a7.5 7.5 0 1 0 .4 7M19 4v4h-4" /></svg>
-            <span>{{ catalogs[model.id]?.loading ? '刷新中…' : '刷新模型' }}</span>
           </button>
-        </div>
-
-        <div class="model-meta">
-          <p class="catalog-message" :title="model.baseUrl">{{ catalogs[model.id]?.message || model.baseUrl }}</p>
-          <span v-if="testResult[model.id]" class="test-result">{{ testResult[model.id] }}</span>
         </div>
 
         <footer class="model-actions">
@@ -338,6 +399,12 @@ onBeforeUnmount(() => disposeBack?.());
         </footer>
       </article>
     </div>
+
+    <Teleport to="body">
+      <Transition name="model-toast">
+        <div v-if="modelToast" class="model-toast" :class="modelToast.tone" role="status" aria-live="polite">{{ modelToast.message }}</div>
+      </Transition>
+    </Teleport>
 
     <section v-if="activePurpose === 'speech' && !loading" class="speech-input-settings">
       <div>
@@ -434,14 +501,14 @@ onBeforeUnmount(() => disposeBack?.());
 .notice.error { background: #fff3f2; color: #b42318; }
 .empty-card { padding: 24px 16px; border: 1px dashed var(--color-line); border-radius: 12px; color: var(--color-muted); text-align: center; font-size: 13px; }
 .model-list { display: flex; flex-direction: column; gap: 12px; }
-.model-row { position: relative; display: flex; flex-direction: column; gap: 12px; padding: 15px !important; overflow: hidden; border: 1px solid rgba(255, 255, 255, .78) !important; border-radius: 22px !important; background: linear-gradient(145deg, rgba(248, 251, 255, .93) 0%, rgba(243, 246, 255, .86) 52%, rgba(237, 249, 247, .91) 100%) !important; box-shadow: 0 12px 30px rgba(38, 52, 96, .11) !important; backdrop-filter: blur(22px) saturate(145%) !important; -webkit-backdrop-filter: blur(22px) saturate(145%) !important; transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease, opacity .18s ease; }
+.model-row { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 14px !important; border: 1px solid rgba(255, 255, 255, .78) !important; border-radius: 22px !important; background: linear-gradient(145deg, rgba(248, 251, 255, .93) 0%, rgba(243, 246, 255, .86) 52%, rgba(237, 249, 247, .91) 100%) !important; box-shadow: 0 10px 26px rgba(38, 52, 96, .1) !important; backdrop-filter: blur(22px) saturate(145%) !important; -webkit-backdrop-filter: blur(22px) saturate(145%) !important; transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease, opacity .18s ease; }
+.model-row.menu-open { z-index: 46; }
 .model-row::before { position: absolute; top: 18px; bottom: 18px; left: 0; width: 3px; border-radius: 0 4px 4px 0; background: linear-gradient(180deg, #4f8cff, #7568df 55%, #3bbfa6); content: ""; opacity: .76; }
-.model-row::after { position: absolute; top: -34px; right: -26px; width: 120px; height: 120px; border-radius: 50%; background: radial-gradient(circle, rgba(103, 174, 238, .18), transparent 68%); content: ""; pointer-events: none; }
 .model-row.is-default { border-color: rgba(79, 140, 255, .32) !important; box-shadow: 0 14px 34px rgba(79, 140, 255, .14) !important; }
 .model-row.disabled { opacity: .66; }
-.model-card-head, .model-picker-row, .model-meta, .model-actions { position: relative; z-index: 1; }
+.model-card-head, .model-picker-row, .model-actions { position: relative; z-index: 1; }
 .model-card-head { display: flex; align-items: center; gap: 11px; }
-.model-brand-wrap { display: grid; flex: 0 0 auto; place-items: center; width: 46px; height: 46px; border: 1px solid rgba(255, 255, 255, .9); border-radius: 15px; background: linear-gradient(145deg, rgba(255, 255, 255, .82), rgba(239, 244, 255, .64)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .85), 0 6px 14px rgba(48, 72, 126, .1); }
+.model-brand-wrap { display: grid; flex: 0 0 auto; place-items: center; width: 42px; height: 42px; border: 1px solid rgba(255, 255, 255, .9); border-radius: 14px; background: linear-gradient(145deg, rgba(255, 255, 255, .82), rgba(239, 244, 255, .64)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .85), 0 6px 14px rgba(48, 72, 126, .1); }
 .model-identity { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4px; }
 .model-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .model-title strong { overflow: hidden; color: var(--color-ink); font-size: 15.5px; font-weight: 750; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
@@ -453,21 +520,29 @@ onBeforeUnmount(() => disposeBack?.());
 .key-state i { width: 6px; height: 6px; border-radius: 50%; background: #18a384; box-shadow: 0 0 0 2px rgba(24, 163, 132, .12); }
 .key-state.missing { color: #a16207; }
 .key-state.missing i { background: #d99a1b; box-shadow: 0 0 0 2px rgba(217, 154, 27, .13); }
-.model-picker-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
-.model-select-field { display: flex; min-width: 0; flex-direction: column; gap: 4px; color: var(--color-muted); font-size: 9.5px; font-weight: 650; letter-spacing: .18px; }
-.model-select-control { position: relative; display: block; }
-.row-model-select { width: 100%; height: 40px; min-width: 0; padding: 0 34px 0 11px; appearance: none; -webkit-appearance: none; border: 1px solid rgba(79, 110, 247, .2); border-radius: 13px; outline: 0; background: rgba(255, 255, 255, .58); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .65); color: var(--color-ink); font: inherit; font-size: 12px; font-weight: 650; text-overflow: ellipsis; cursor: pointer; transition: border-color .16s ease, box-shadow .16s ease, background .16s ease; }
-.row-model-select:focus { border-color: rgba(79, 140, 255, .55); background: rgba(255, 255, 255, .78); box-shadow: 0 0 0 3px rgba(79, 140, 255, .1); }
-.model-select-control svg { position: absolute; top: 50%; right: 11px; width: 14px; height: 14px; fill: none; stroke: #65739a; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; transform: translateY(-50%); }
-.refresh-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 40px; padding: 0 11px; border: 1px solid rgba(79, 110, 247, .25); border-radius: 13px; background: linear-gradient(135deg, rgba(79, 140, 255, .13), rgba(100, 112, 220, .1)); color: #3d6ecb; font: inherit; font-size: 11.5px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: transform .15s ease, background .15s ease, opacity .15s ease; }
-.refresh-button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.model-picker-row { display: grid; grid-template-columns: minmax(0, 1fr) 40px; align-items: center; gap: 8px; }
+.model-select-control { position: relative; min-width: 0; }
+.model-select-trigger { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 40px; min-width: 0; padding: 0 11px 0 12px; border: 1px solid rgba(79, 110, 247, .2); border-radius: 13px; outline: 0; background: rgba(255, 255, 255, .58); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .65); color: var(--color-ink); font: inherit; font-size: 12px; font-weight: 650; text-align: left; cursor: pointer; transition: border-color .16s ease, box-shadow .16s ease, background .16s ease; }
+.model-select-trigger span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-select-trigger > svg { flex: none; width: 14px; height: 14px; fill: none; stroke: #65739a; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .16s ease; }
+.model-select-trigger.open, .model-select-trigger:focus-visible { border-color: rgba(79, 140, 255, .55); background: rgba(255, 255, 255, .78); box-shadow: 0 0 0 3px rgba(79, 140, 255, .1); }
+.model-select-trigger.open > svg { transform: rotate(180deg); }
+.model-select-dismiss { position: fixed; inset: 0; z-index: 44; background: transparent; touch-action: none; }
+.model-select-menu { position: absolute; top: calc(100% + 6px); right: 0; left: 0; z-index: 47; display: flex; flex-direction: column; gap: 2px; max-height: 218px; padding: 5px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid rgba(255, 255, 255, .76); border-radius: 14px; background: linear-gradient(145deg, #eef4ff 0%, #f6f2ff 52%, #eaf8f7 100%); box-shadow: 0 16px 36px rgba(30, 45, 82, .24); }
+.model-select-option { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 35px; padding: 6px 9px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--color-ink); font: inherit; font-size: 11.5px; font-weight: 600; text-align: left; cursor: pointer; transition: background .14s ease, color .14s ease, transform .14s ease; }
+.model-select-option span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-select-option:active { transform: scale(.985); }
+.model-select-option.active { border-color: rgba(109, 91, 208, .24); background: rgba(109, 91, 208, .12); color: #6554bf; font-weight: 750; }
+.model-select-option svg { flex: none; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.model-select-empty { margin: 2px 5px 5px; color: var(--color-muted); font-size: 10px; line-height: 1.45; text-align: center; }
+.model-menu-pop-enter-active, .model-menu-pop-leave-active { transition: opacity .13s ease, transform .15s ease; transform-origin: top center; }
+.model-menu-pop-enter-from, .model-menu-pop-leave-to { opacity: 0; transform: translateY(-4px) scale(.98); }
+.refresh-button { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: 1px solid rgba(79, 110, 247, .25); border-radius: 13px; background: linear-gradient(135deg, rgba(79, 140, 255, .13), rgba(100, 112, 220, .1)); color: #3d6ecb; cursor: pointer; transition: transform .15s ease, background .15s ease, opacity .15s ease; }
+.refresh-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .refresh-button svg.spinning { animation: modelRefreshSpin .85s linear infinite; }
 .refresh-button:active:not(:disabled) { transform: scale(.95); }
 .refresh-button:disabled { opacity: .55; cursor: wait; }
-.model-meta { display: flex; flex-direction: column; gap: 6px; padding: 9px 10px; border: 1px solid rgba(79, 110, 247, .1); border-radius: 13px; background: rgba(255, 255, 255, .35); }
-.catalog-message { overflow: hidden; margin: 0; color: var(--color-muted); font-size: 10px; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
-.test-result { width: fit-content; max-width: 100%; padding: 4px 7px; border-radius: 8px; background: rgba(16, 155, 128, .1); color: #177a67; font-size: 10px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
-.model-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; padding-top: 10px; border-top: 1px solid var(--separator); }
+.model-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; padding-top: 8px; border-top: 1px solid var(--separator); }
 .text-action { display: inline-flex; align-items: center; justify-content: center; min-height: 29px; padding: 0 10px; border: 1px solid var(--glass-border); border-radius: 999px; background: var(--control-bg); color: var(--color-muted); font: inherit; font-size: 11px; font-weight: 650; line-height: 1; cursor: pointer; transition: transform .15s ease, background .15s ease, color .15s ease, opacity .15s ease; }
 .text-action:active:not(:disabled) { transform: scale(.94); }
 .text-action:disabled { opacity: .48; cursor: wait; }
@@ -481,14 +556,21 @@ onBeforeUnmount(() => disposeBack?.());
 [data-theme="dark"] .tag.default { color: #a9c4ff; }
 [data-theme="dark"] .key-state { color: #6fd8c4; }
 [data-theme="dark"] .key-state.missing { color: #f0b66c; }
-[data-theme="dark"] .row-model-select { border-color: rgba(127, 166, 255, .17); background: rgba(255, 255, 255, .07); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06); }
-[data-theme="dark"] .row-model-select:focus { background: rgba(255, 255, 255, .1); }
-[data-theme="dark"] .model-select-control svg { stroke: #a8b6d2; }
+[data-theme="dark"] .model-select-trigger { border-color: rgba(127, 166, 255, .17); background: rgba(255, 255, 255, .07); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06); }
+[data-theme="dark"] .model-select-trigger.open, [data-theme="dark"] .model-select-trigger:focus-visible { background: rgba(255, 255, 255, .1); }
+[data-theme="dark"] .model-select-trigger > svg { stroke: #a8b6d2; }
+[data-theme="dark"] .model-select-menu { border-color: rgba(255, 255, 255, .14); background: linear-gradient(145deg, #0f172a 0%, #151c32 52%, #112124 100%); box-shadow: 0 16px 36px rgba(0, 0, 0, .46); }
+[data-theme="dark"] .model-select-option { color: #edf2f7; }
+[data-theme="dark"] .model-select-option.active { border-color: rgba(185, 173, 255, .25); background: rgba(109, 91, 208, .2); color: #c8beff; }
 [data-theme="dark"] .refresh-button { border-color: rgba(127, 166, 255, .24); background: linear-gradient(135deg, rgba(79, 140, 255, .18), rgba(100, 112, 220, .14)); color: #a9c8ff; }
-[data-theme="dark"] .model-meta { border-color: rgba(255, 255, 255, .07); background: rgba(255, 255, 255, .04); }
-[data-theme="dark"] .test-result { background: rgba(16, 155, 128, .16); color: #7de4cf; }
 [data-theme="dark"] .text-action.test { color: #6fd8c4; }
 [data-theme="dark"] .text-action.set-default { color: #a9c8ff; }
+.model-toast { position: fixed; top: calc(var(--safe-top) + 72px); left: 50%; z-index: 82; width: max-content; max-width: calc(100vw - 32px); padding: 9px 15px; border: 1px solid rgba(255, 255, 255, .82); border-radius: 999px; background: linear-gradient(145deg, rgba(238, 244, 255, .985), rgba(246, 242, 255, .985) 52%, rgba(234, 248, 247, .985)); box-shadow: 0 12px 30px rgba(38, 52, 96, .22); color: #16866f; font-size: 12px; font-weight: 650; line-height: 1.45; text-align: center; pointer-events: none; transform: translateX(-50%); }
+.model-toast.error { color: #b42318; }
+[data-theme="dark"] .model-toast { border-color: rgba(255, 255, 255, .14); background: linear-gradient(145deg, rgba(15, 23, 42, .985), rgba(21, 28, 50, .985) 52%, rgba(17, 33, 36, .985)); box-shadow: 0 12px 30px rgba(0, 0, 0, .42); color: #7de4cf; }
+[data-theme="dark"] .model-toast.error { color: #ffb4b9; }
+.model-toast-enter-active, .model-toast-leave-active { transition: opacity .18s ease, transform .2s cubic-bezier(.2, .8, .2, 1); }
+.model-toast-enter-from, .model-toast-leave-to { opacity: 0; transform: translate(-50%, -8px) scale(.96); }
 @keyframes modelRefreshSpin { to { transform: rotate(360deg); } }
 .model-purpose-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 9px; padding: 4px; border: 1px solid var(--color-line); border-radius: 15px; background: var(--surface-tint); }
 .model-purpose-tabs button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 9px 10px; border: 1px solid transparent; border-radius: 11px; background: transparent; color: var(--color-muted); text-align: left; cursor: pointer; }
@@ -531,12 +613,10 @@ onBeforeUnmount(() => disposeBack?.());
 @media (max-width: 420px) { .provider-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 420px) {
   .model-row { padding: 14px !important; }
-  .model-picker-row { grid-template-columns: minmax(0, 1fr); }
-  .refresh-button { width: 100%; }
   .model-actions { justify-content: flex-start; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .model-row, .refresh-button, .text-action { transition: none; }
+  .model-row, .model-select-trigger, .model-select-trigger > svg, .model-menu-pop-enter-active, .model-menu-pop-leave-active, .refresh-button, .text-action, .model-toast-enter-active, .model-toast-leave-active { transition: none; }
   .refresh-button svg.spinning { animation: none; }
 }
 </style>
