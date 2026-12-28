@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { formatDateTime } from '@/utils/format';
 import type { AssistantActionCard, AssistantActionCardItem } from '@/types/assistantCards';
+import { reminderRepeatLabel } from '@/utils/reminderRepeat';
 
 const props = withDefaults(defineProps<{
   card: AssistantActionCard;
@@ -36,6 +37,7 @@ const primaryTimeLabel = computed(() => {
 });
 
 function reminderLabel(action: AssistantActionCard['action'], status: string | undefined): string {
+  if (status === 'scheduled') return '已开启';
   if (status === 'disabled') return action === 'update' ? '已关闭' : '未开启';
   return '未开启';
 }
@@ -65,7 +67,8 @@ function reminderOffsetLabel(item: AssistantActionCardItem): string {
           <div v-if="card.action !== 'create'"><dt>{{ primaryTimeLabel }}</dt><dd>{{ formatDateTime(card.occurredAt) }}</dd></div>
           <div v-if="(card.action === 'create' || card.action === 'update') && item.scheduledAt"><dt>计划时间</dt><dd>{{ formatDateTime(item.scheduledAt) }}</dd></div>
           <div v-if="item.reminderAt" class="reminder-time-row"><dt>提醒时间</dt><dd><span>{{ formatDateTime(item.reminderAt) }}</span><em v-if="card.action === 'create' || card.action === 'update'" class="reminder-offset">{{ reminderOffsetLabel(item) }}</em></dd></div>
-          <div v-else-if="card.action === 'create' && item.reminderStatus"><dt>提醒</dt><dd>{{ reminderLabel(card.action, item.reminderStatus) }}</dd></div>
+          <div v-if="item.repeatRule"><dt>提醒频率</dt><dd>{{ reminderRepeatLabel(item.repeatRule) }}</dd></div>
+          <div v-if="card.action === 'create' && item.reminderStatus"><dt>提醒</dt><dd>{{ reminderLabel(card.action, item.reminderStatus) }}</dd></div>
           <div v-else-if="card.action === 'update' && item.reminderStatus === 'disabled'"><dt>提醒</dt><dd>{{ reminderLabel(card.action, item.reminderStatus) }}</dd></div>
         </dl>
       </section>

@@ -12,6 +12,7 @@ import type { AlarmSettings, VoiceMemoDraft } from '@/services';
 import { buildMemoCreatedActionCard, serializeAssistantActionCard } from '@/types/assistantCards';
 import { formatDateTime, fromDateTimeLocal, resolveTimezone, toDateTimeLocal } from '@/utils/format';
 import { reminderTriggerAt } from '@/utils/reminderTime';
+import { normalizeReminderRepeatRule } from '@/utils/reminderRepeat';
 
 const route = useRoute();
 const router = useRouter();
@@ -158,6 +159,7 @@ async function persistAiDraftConversation(saved: Memo, draft: VoiceMemoDraft, re
     reminderScheduled,
     reminderDisabled,
     reminderWarning,
+    repeatRule: form.repeatRule === 'none' ? null : form.repeatRule,
   });
   const conversation = await services.conversations.create({
     title: `自然语言识别：${saved.title.slice(0, 20)}`,
@@ -264,7 +266,7 @@ onMounted(async () => {
       form.remindAfterMinutes = memo.remindAfterMinutes;
       const reminder = await getServiceRegistry().reminder.findByMemoId(memo.id);
       form.reminderEnabled = reminder?.status === 'scheduled';
-      form.repeatRule = reminder?.repeatRule ?? 'none';
+      form.repeatRule = normalizeReminderRepeatRule(reminder?.repeatRule) ?? 'none';
       form.priority = memo.priority;
     }
   } catch (cause) {

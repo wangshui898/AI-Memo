@@ -12,7 +12,9 @@ import { useUiStore } from '@/stores/ui';
 import { audioRecorderBridge } from '@/native/audioRecorderBridge';
 import { getServiceRegistry } from '@/services/runtime';
 import { providerForModelRecord } from '@/constants/modelPresets';
+import { ASSISTANT_UNDO_VISIBLE_MS, isAssistantUndoVisible } from '@/utils/assistantUndo';
 import { assistantModelWarning, modelRuntimeWarning } from '@/utils/assistantAvailability';
+import { setBackHandler } from '@/utils/backHandler';
 import type { AiConversation } from '@/types/models';
 
 const store = useAssistantStore();
@@ -39,6 +41,9 @@ const chatStream = ref<HTMLElement | null>(null);
 const historyOpen = ref(false);
 const modelMenuOpen = ref(false);
 const storeReady = ref(false);
+const undoClock = ref(Date.now());
+let undoExpiryTimer: number | null = null;
+let disposeBack: (() => void) | null = null;
 const selectingModelId = ref<string | null>(null);
 const historyLoading = ref(false);
 const historyConversations = ref<AiConversation[]>([]);
@@ -88,10 +93,12 @@ const voiceAriaLabel = computed(() => {
   if (voicePhase.value === 'transcribing') return '正在识别语音';
   return '语音输入';
 });
+const latestPendingUpdate = computed(() =>
+  [...store.messages].reverse().find((message) => message.role === 'assistant' && message.card?.action === 'update' && message.card.feedback === 'pending') ?? null,
+);
 const actionableActionCardId = computed(() => {
-  if (store.streaming) return null;
-  const latestUpdate = [...store.messages].reverse().find((message) => message.role === 'assistant' && message.card?.action === 'update');
-  return latestUpdate?.card?.feedback === 'pending' ? latestUpdate.id : null;
+  const message = latestPendingUpdate.value;
+  return message && isAssistantUndoVisible(message.card, undoClock.value, store.streaming) ? message.id : null;
 });
 const messageTimeFormatter = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
 const historyTimeFormatter = new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
@@ -335,6 +342,23 @@ function scrollToLatest(behavior: ScrollBehavior) {
   if (container) container.scrollTo({ top: container.scrollHeight, behavior });
 }
 
+watch(
+  () => [latestPendingUpdate.value?.id ?? null, latestPendingUpdate.value?.card?.occurredAt ?? 0, store.streaming] as const,
+  () => {
+    if (undoExpiryTimer !== null) window.clearTimeout(undoExpiryTimer);
+    undoExpiryTimer = null;
+    undoClock.value = Date.now();
+    const card = latestPendingUpdate.value?.card;
+    if (store.streaming || !card || !isAssistantUndoVisible(card, undoClock.value)) return;
+    const remaining = card.occurredAt + ASSISTANT_UNDO_VISIBLE_MS - undoClock.value;
+    undoExpiryTimer = window.setTimeout(() => {
+      undoExpiryTimer = null;
+      undoClock.value = Date.now();
+    }, Math.max(1, remaining + 20));
+  },
+  { immediate: true },
+);
+
 function syncAssistantViewportHeight() {
   const height = window.visualViewport?.height ?? window.innerHeight;
   if (Number.isFinite(height) && height > 0) assistantViewportHeight.value = Math.round(height);
@@ -410,6 +434,11 @@ watch(
   },
 );
 onMounted(async () => {
+  disposeBack = setBackHandler(() => {
+    if (historyOpen.value) { historyOpen.value = false; return true; }
+    if (modelMenuOpen.value) { modelMenuOpen.value = false; return true; }
+    return false;
+  });
   syncAssistantViewportHeight();
   window.visualViewport?.addEventListener('resize', onAssistantViewportChange);
   window.addEventListener('resize', onAssistantViewportChange);
@@ -425,11 +454,14 @@ onActivated(async () => {
 });
 onBeforeUnmount(() => {
   disposed = true;
+  disposeBack?.();
   window.visualViewport?.removeEventListener('resize', onAssistantViewportChange);
   window.removeEventListener('resize', onAssistantViewportChange);
   if (keyboardBottomFrame !== null) window.cancelAnimationFrame(keyboardBottomFrame);
   keyboardBottomFrame = null;
   clearKeyboardBottomTimers();
+  if (undoExpiryTimer !== null) window.clearTimeout(undoExpiryTimer);
+  undoExpiryTimer = null;
   clearAutoStopTimer();
   clearSpeechNotice();
   if (voicePhase.value === 'recording') {

@@ -12,7 +12,6 @@ import androidx.core.content.ContextCompat;
 
 import org.json.JSONObject;
 
-import java.util.Calendar;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -62,8 +61,8 @@ public class ReminderReceiver extends BroadcastReceiver {
 
         if (repeatRule != null && !repeatRule.isEmpty()) {
             long now = System.currentTimeMillis();
-            long next = nextTriggerTime(originalTriggerAt, repeatRule);
-            for (int guard = 0; next > 0 && next <= now && guard < 1000; guard += 1) next = nextTriggerTime(next, repeatRule);
+            long next = ReminderRescheduler.nextTriggerTime(originalTriggerAt, repeatRule);
+            for (int guard = 0; next > 0 && next <= now && guard < 10_000; guard += 1) next = ReminderRescheduler.nextTriggerTime(next, repeatRule);
             if (next > 0) {
                 scheduleNext(context, id, title, body, repeatRule, next, next, 0, ringCount, intervalMs, soundEnabled, vibrateEnabled);
                 storePending(context, id, title, body, next, next, repeatRule, 0, ringCount, intervalMs, soundEnabled, vibrateEnabled);
@@ -125,18 +124,4 @@ public class ReminderReceiver extends BroadcastReceiver {
         } catch (Exception ignored) {}
     }
 
-    private long nextTriggerTime(long lastTrigger, String repeatRule) {
-        try {
-            Calendar calendar = Calendar.getInstance();
-            calendar.setTimeInMillis(lastTrigger);
-            String rule = repeatRule.toUpperCase();
-            if (rule.contains("FREQ=DAILY")) calendar.add(Calendar.DAY_OF_YEAR, 1);
-            else if (rule.contains("FREQ=WEEKLY")) calendar.add(Calendar.WEEK_OF_YEAR, 1);
-            else if (rule.contains("FREQ=MONTHLY")) calendar.add(Calendar.MONTH, 1);
-            else return -1;
-            return calendar.getTimeInMillis();
-        } catch (Exception ignored) {
-            return -1;
-        }
-    }
 }

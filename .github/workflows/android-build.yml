@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_release:
-        description: '构建成功后发布为 GitHub 正式 Release（APP 检查更新可见）'
+        description: '构建成功后发布为 GitHub 正式 Release（main 分支 push 会自动发布）'
         required: false
         default: true
         type: boolean
@@ -106,14 +106,14 @@ jobs:
           cp android/app/build/outputs/apk/release/app-release.apk "build-output/AI-Memo_v${APP_VERSION_NAME}.apk"
 
       - name: 生成版本化 APK 与更新清单
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release }}
+        if: ${{ github.event_name == 'push' || inputs.publish_release == true }}
         env:
           RELEASE_NOTES: ${{ inputs.release_notes }}
           RELEASE_SOURCE_APK: build-output/AI-Memo_v${{ env.APP_VERSION_NAME }}.apk
         run: node scripts/releaseMetadata.mjs
 
       - name: 发布 GitHub Release
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release }}
+        if: ${{ github.event_name == 'push' || inputs.publish_release == true }}
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_NOTES: ${{ inputs.release_notes }}

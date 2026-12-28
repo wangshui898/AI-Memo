@@ -8,6 +8,7 @@ import { reminderBridge } from '@/native/reminderBridge';
 import { useUiStore } from '@/stores/ui';
 import type { ReminderFireItem, ReminderListItem } from '@/services';
 import { formatDateTime } from '@/utils/format';
+import { setBackHandler } from '@/utils/backHandler';
 
 type PermissionKey = 'notification' | 'exactAlarm' | 'fullScreenIntent' | 'batteryOptimization';
 
@@ -29,6 +30,7 @@ let reconcileTask: Promise<void> | null = null;
 let pendingScheduledReconcile = false;
 let reconcileAllOnNextLoad = false;
 let disposed = false;
+let disposeBack: (() => void) | null = null;
 const search = ref('');
 const RING_MENU_GAP = 8;
 const RING_MENU_ESTIMATED_HEIGHT = 84;
@@ -279,6 +281,11 @@ function onVisibilityChange() {
 }
 
 onMounted(() => {
+  disposeBack = setBackHandler(() => {
+    if (historyOpen.value) { historyOpen.value = false; return true; }
+    if (openRingMenuId.value !== null) { closeRingMenu(); return true; }
+    return false;
+  });
   document.addEventListener('visibilitychange', onVisibilityChange);
   window.addEventListener('resize', closeRingMenu, { passive: true });
   window.addEventListener('scroll', closeRingMenu, true);
@@ -287,6 +294,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   disposed = true;
+  disposeBack?.();
   document.removeEventListener('visibilitychange', onVisibilityChange);
   window.removeEventListener('resize', closeRingMenu);
   window.removeEventListener('scroll', closeRingMenu, true);

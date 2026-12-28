@@ -38,6 +38,7 @@ interface MemoListRow extends MemoRow {
   category_color: string | null;
   reminder_status: MemoListItem['reminderStatus'];
   reminder_at: number | null;
+  reminder_repeat_rule: string | null;
 }
 
 function mapRow(row: MemoRow): Memo {
@@ -71,6 +72,7 @@ function mapListRow(row: MemoListRow): MemoListItem {
     categoryColor: row.category_color,
     reminderStatus: row.reminder_status,
     reminderAt: row.reminder_at,
+    reminderRepeatRule: row.reminder_repeat_rule,
   };
 }
 
@@ -266,7 +268,7 @@ export class DefaultMemoService implements MemoService {
       : "CASE m.priority WHEN 'urgent' THEN 0 WHEN 'important' THEN 1 ELSE 2 END ASC, m.created_at ASC, m.rowid ASC";
     const rows = await this.driver.query<MemoListRow>(
       `SELECT m.*, c.name AS category_name, c.icon AS category_icon, c.color AS category_color,
-        r.status AS reminder_status, r.remind_at AS reminder_at
+        r.status AS reminder_status, r.remind_at AS reminder_at, r.repeat_rule AS reminder_repeat_rule
        FROM memo m
        LEFT JOIN category c ON c.id = m.category_id
        LEFT JOIN reminder r ON r.memo_id = m.id

@@ -30,11 +30,11 @@ AI 备忘录是一款 Android 优先、本地优先的智能记录应用，包�
 | --- | --- |
 | 前端 | Vue 3.5.48、Vue Router 5.7.7、Pinia 4.1.1、TypeScript 6.0.3、Vite 8.4.6 |
 | Android | Capacitor Core/Android/CLI 9.x、`@capacitor-community/sqlite` 9.0.0、Capacitor App 9.x |
-| 测试 | Vitest 5.1.2、vue-tsc 3.4.4；当前 27 个测试文件、147 个用例 |
+| 测试 | Vitest 5.1.2、vue-tsc 3.4.4；当前 29 个测试文件、158 个用例 |
 | 数据库 | SQLite 版本化迁移 v1-v15；业务、模型、会话、操作账本和设置均在本地数据库 |
 | 原生桥 | Java 插件：SQLite、安全存储、动态图标、系统栏、原生提醒、语音录音、WebDAV、本地备份、应用更新 |
 | CI/CD | GitHub Actions；Node.js 24、npm 12.2.3、Temurin JDK 25、Gradle 9.8.2、AGP 9.4.1、Android SDK 37 / Build Tools 37.0.0 |
-| 发布 | 普通 push 构建 Artifact；手动 dispatch 默认创建 `v<versionName>` GitHub Release，上传版本化 APK 与 `update.json` |
+| 发布 | `main` push 自动构建并创建 `v<versionName>` GitHub Release，同时上传版本化 APK、`update.json` 与 Actions Artifact；手动 dispatch 可填写说明或关闭发布 |
 | 最低系统 | Android 8.0+ |
 
 构建命令：`npm run typecheck`、`npm test`、`npm run build`、`npm run cap:sync`。本地不要求安装 Android SDK；签名 APK 由 GitHub Runner 构建。
@@ -58,6 +58,8 @@ AI 备忘录是一款 Android 优先、本地优先的智能记录应用，包�
 11. 关于 AI-Memo
 
 主要路由：`/memo`、`/memo/new`、`/memo/:id`、`/memo/:id/edit`、`/assistant`、`/alarm`、`/notes`、`/notes/:id`、`/settings`。
+
+Android 系统返回键先关闭确认框、弹层、历史抽屉、下拉菜单和选择器，再沿应用内真实页面栈逐级返回；冷启动直达无历史子页时才回落对应父页。根主界面 `/memo` 首次返回显示约 2 秒的“再按一次返回键退出 AI-Memo”，窗口内第二次返回才退出；离开主界面或超时不累计。
 
 ## 4. 数据模型与迁移
 
@@ -103,10 +105,12 @@ SQLite 是结构化业务唯一来源；UI 与 AI 不直接拼写数据库，业
 ### 5.2 卡片
 
 - 卡片不显示正文摘要和创建时间；点击卡片进入详情，正文只在详情完整展示。
-- 顶部显示标题、状态徽章、置顶/重启/恢复与四点手柄。
+- 顶部显示标题、状态徽章、置顶/重启/恢复与四点手柄，删除图标移到卡片右上角并排在该行最末。
 - 有 scheduledAt 时在标题下显示红色“提前 N 分钟提醒 / 延后 N 分钟提醒”，随后是一张淡蓝圆角时间卡：计划时间在上、提醒时间在下；提醒未开启显示“未开启”。
 - 计划与提醒不同且提醒 scheduled 时，仅提醒行使用柔和蓝文字加粗；不使用红色背景。
-- 底部为正常文档流 Flex 行，左侧分类下拉与优先级，右侧完成/重启、闹钟喇叭、删除。分类无论是否已分类都可下拉，菜单含未分类、所有启用分类和当前勾选，可清回未分类。
+- 底部为正常文档流 Flex 行：左侧分类下拉与优先级；右侧操作区把完成/重启放在最右，喇叭位于完成前，删除不再占用底栏。分类无论是否已分类都可下拉，菜单含未分类、所有启用分类和当前勾选，可清回未分类。
+- 喇叭开启时，其左侧动态显示提醒频率胶囊，数据来自该备忘录 reminder 的 `repeat_rule`；下拉可选一次、每天、每周、每月，选择后按原提醒时间重新注册原生任务。点喇叭关闭后频率胶囊立即消失；重新开启沿用已保存频率。
+- 已过期卡片的喇叭无论数据库旧状态如何都动态显示为关闭样式，点击只提示“已过期不可开启”，不会重新注册闹钟，也不改变底层重复记录。
 - 卡片高度随内容自动撑开；紧凑/标准/舒适高度通过 CSS 变量作用于玻璃卡片内边距。
 - 操作：0.6 秒主体长按进入拖动准备，移动超过 4px 后跟手；0.18 秒四点短按确认，确认前移动超过 8px 让原生滚动。拖动实时让位、松手乐观重排并持久化。
 - 分类菜单展开时，第一次点击任何外部/当前卡片区域只关闭菜单并消费点击；第二次才进入详情或触发按钮。
@@ -128,7 +132,7 @@ SQLite 是结构化业务唯一来源；UI 与 AI 不直接拼写数据库，业
 ## 6. 便签
 
 - 用于无时间的购物、想法、临时内容；支持分类、搜索、置顶、完成归档、复制、删除、拖拽。
-- 卡片点按进入独立 `/notes/:id` 详情；卡片操作区为置顶、完成（文字）、复制图标、删除图标，无左滑删除、无 2 秒复制手势。
+- 卡片点按进入独立 `/notes/:id` 详情；删除图标位于卡片右上角，避免与底栏高频操作误触；底栏一排只保留置顶、完成（文字）和复制图标，无左滑删除、无 2 秒复制手势。
 - 左上角便签图标打开“便签记录”浮层：细长行，按分类筛选，分已完成/已删除；已完成可进入详情、重启回普通列表或删除；已删除可恢复并保留原归档状态；清空已完成只移入已删除，仍可恢复。
 - 已删除批量态只操作当前筛选可见集合，全选、删除均隔离普通/未选中项。
 - 长按/四点拖动规则与备忘录一致。
@@ -152,17 +156,17 @@ SQLite 是结构化业务唯一来源；UI 与 AI 不直接拼写数据库，业
 模型只返回单个 JSON：
 
 - `action`: `create/delete/update/query/chat/cancel_pending`，兼容 `revert_update`。
-- create：标题、正文、分类名、`date_expr`（today/tomorrow/YYYY-MM-DD）、`time_expr`（HH:mm）、repeat、priority、scheduleRequested、三种互斥提醒分钟字段。模型不得返回时间戳或中文时间原串。
+- create：标题、正文、分类名、`date_expr`（today/tomorrow/YYYY-MM-DD）、`time_expr`（HH:mm）、`repeat_rule`（`FREQ=DAILY/WEEKLY/MONTHLY` 或 null）、priority、scheduleRequested、三种互斥提醒分钟字段。模型不得返回时间戳或中文时间原串；“每天晚上五点接孩子”这类口语由模型提取首次日期/时刻与日、周、月频率，APP 建备忘录、注册原生重复任务并以同一操作 UUID 回读。
 - delete/query：`target` 包含 query、terms、日期/时间/时段、kind auto/memo/note；支持候选序号与多选。
 - update：旧事项 target 与新字段分离；支持标题、正文、分类、日期/时刻、提前/延后/从现在起分钟、优先级、完成/重启、提醒开关、清空 schedule/content/category；一次一条。
 - 每次输出 `revert_previous` 布尔；模型理解撤回意图，APP 只按值调用安全回滚，不依赖固定关键词。
 - 待补充上下文：下一轮合并字段；用户取消返回 `cancel_pending`。
-- 不支持的重复规则、批量修改、清空全部输出 chat 并说明限制；候选列表“全部取消”属于多选删除，允许。
+- 不支持的重复规则（如每年、工作日、FREQ=YEARLY）、批量修改、清空全部不写业务并说明限制；候选列表“全部取消”属于多选删除，允许。已有提醒的重复频率可在备忘录卡片胶囊或编辑页修改。
 
 ### 8.3 时间理解
 
 - 固定协议内置中文日期/钟点/半刻/差几分/相对时长/跨午夜/儿化/改口/取消与关提醒区别。
-- 未写日期只给时刻默认 today；未写上下午时结合当前本地时间推断当天最近合理未来时刻（06:00～23:59）；推断时间已过去仍返回 today，由 APP 追问而不擅自改明天。
+- 未写日期只给时刻默认 today；未写上下午时结合当前本地时间推断当天最近合理未来时刻（06:00～23:59）；一次性事项推断时间已过去仍返回 today，由 APP 追问而不擅自改明天。带合法 `repeat_rule` 的周期事项若解析出的首次时间已过，APP 按本地日历顺延到下一次未来周期（如 18:00 说“每天 17:00”得到明天 17:00），再创建与注册。
 - 明确提前/延后/相对分钟由模型返回结构化整数；APP 另有 `applyExplicitAdvanceReminder` 对明确“提前/提早/早 N + 提醒”中文时长做确定性兜底并清除 title/content 泄漏。
 - 日程有 date/time 或明确提醒语义、或 `remind_in_minutes` 时创建备忘录；纯内容进入便签。明确要求安排但缺时间则追问。
 
@@ -173,7 +177,7 @@ SQLite 是结构化业务唯一来源；UI 与 AI 不直接拼写数据库，业
 - 删除按语义候选；多条列可选，唯一直接软删除；完成、删除、关提醒语义分开。
 - 修改保存 before/reminderBefore/updatePatch；安全撤销只恢复本次 AI 改过字段并重排提醒，不覆盖后续无关手动修改。
 - 结果卡由 APP 回读数据生成：新增绿、修改黄、删除红、重复/撤回中性；新增卡重点展示计划/提醒时间与提前/延后胶囊，不显示添加时间。
-- 修改成功默认立即生效，不再提供确认按钮；修改卡底部只提供黄色“撤回本次修改”，点击后安全回滚并更新原卡 reverted。仅最近一条待处理修改卡显示按钮；旧版 confirmed 卡片仅兼容读取。状态在 `ai_messages.metadata`，不进入模型上下文。
+- 修改成功默认立即生效，不再提供确认按钮；修改卡底部只提供黄色“撤回本次修改”，点击后安全回滚并更新原卡 reverted。按钮只在修改成功后显示 5 秒并自动隐藏；隐藏由操作时间计算，重开历史会话不会让过期按钮重新出现。仅最近一条待处理修改卡可显示按钮，旧版 confirmed 卡片仅兼容读取。状态在 `ai_messages.metadata`，不进入模型上下文。
 - 普通问答、追问、失败保持文字气泡；回复完成按钮出现后聊天区按最终高度贴底，键盘弹出也贴底。
 
 ### 8.5 提示词与远程补丁
@@ -186,9 +190,9 @@ SQLite 是结构化业务唯一来源；UI 与 AI 不直接拼写数据库，业
 ## 9. 模型与语音输入
 
 - 模型配置分“对话模型（必配）”和“语音识别模型（语音输入必配）”；`purpose=chat/speech` 独立默认/启停/Key。
-- 对话模型支持 OpenAI 兼容接口、27 个品牌 SVG、厂商预制、在线 `/models` 刷新、连接测试、温度/Token/超时等高级参数。
-- AI 助手模型下拉只列启用的对话模型具体名称，可在线刷新并选择；未配置/无 Key 时红字提示不可用但可手动添加备忘录。
-- 语音模型提供 OpenAI、硅基流动、智谱 GLM-ASR、Z.ai、Groq 与自定义 Whisper 兼容接口；只填 Key，另可配置最长 30/60/120 秒与识别语言。
+- 模型配置支持 OpenAI 兼容接口与 27 个品牌 SVG。厂商模板只提供品牌、接口协议和默认 Base URL，不再内置或回退静态模型名；新增对话/语音模型时先填写 API Key，再点“刷新可用模型”读取厂商 `/models` 的当前结果并选择具体模型，刷新失败显示原因而不展示已弃用的预置名称。确有特殊兼容接口时仍可手动填写模型 ID。
+- AI 助手模型下拉只列已配置模型自身和本次在线刷新得到的当前具体模型，不注入内置预置；未配置/无 Key 时红字提示不可用但可手动添加备忘录。
+- 语音模型提供 OpenAI、硅基流动、智谱 GLM-ASR、Z.ai、Groq 与自定义 Whisper 兼容接口；同样通过填写 Key 后刷新当前模型目录，另可配置最长 30/60/120 秒与识别语言。
 - 语音图标在 AI 输入框前；未配置时点击才提示、不点不提示。录音由原生 AudioRecord 在内存生成临时 WAV，停止后上传配置的语音服务，转写文字先保存为普通用户消息再交智能体；音频不落盘、不进历史/备份。
 - 手动新增页只提供文字“识别自然语言”输入条，不录音。
 
@@ -197,12 +201,13 @@ SQLite 是结构化业务唯一来源；UI 与 AI 不直接拼写数据库，业
 - reminder 与 active memo 1:1；保存顺序：memo → 检查能力 → 原生 register → 回读 status/notificationId；失败写 failed 保留 memo。
 - Android 注册硬条件为精确闹钟能力；通知只影响通知/全屏体验。原生 `setAlarmClock`；BOOT_COMPLETED、TIME_SET、TIMEZONE_CHANGED、DATE_CHANGED 由 `ReminderRescheduleReceiver` 读 SharedPreferences 重排。
 - `ReminderRingService` 前台媒体播放服务使用系统默认闹钟铃声/震动，支持一次或连续三次、间隔和声音/震动模式；全屏 Activity 关闭/取消同步停铃。
+- `reminder.repeat_rule` 支持 `FREQ=DAILY`（每天）、`FREQ=WEEKLY`（每周）、`FREQ=MONTHLY`（每月）；月重复在内部保存 `FREQ=MONTHLY;BYMONTHDAY=N` 固定首次日号，保证 1/31→2/28→3/31 不漂移，UI 统一归一为“每月”。首次触发必须晚于当前时间；每次完成本轮一次/三次响铃后，原生 Receiver 按原计划时刻推进下一次并继续以同一 ID 注册 AlarmClock，历史按真实触发逐条写入 `reminder_fires`，同步回 SQLite 后保持 scheduled。
 - 卡片显示一次/三次可下单卡锁定；未选择白底跟随全局，选择后收起为浅灰锁定；再次展开白底。显式1/3跨重排/重启/备份保持。
 - 状态：未来 scheduled=待提醒蓝；真实回传 triggered=已提醒红；人为 cancelled=已关闭黑；到点尚未回传=待确认琥珀；failed=未注册；不设“已过期”正式状态。
 - 左上角闹钟记录按已提醒/已关闭/待确认/未注册分组；已提醒单条删除/清空只删历史。
 - 进入闹钟页先 sync 真实回传并并行显示设置/卡片/历史/权限；后台单飞 reconcile 仅补缺行与 failed。已有 scheduled 由原生/冷启动重排维护；备份恢复和权限返回才 includeScheduled 全量重建。
 - 闹钟设置：默认开启/关闭、声音+震动/仅声音/仅震动/静音、默认一次/三次、连续间隔 1/3/5/10 分钟、原生提醒说明、权限入口。
-- 卡片喇叭开关只对未删除、未完成；开启要求未来计划时间并注册，关闭 cancelled 且从主列表隐藏。
+- 卡片喇叭开关只对未删除、未完成；开启要求未来计划时间并注册，关闭 cancelled 且从主列表隐藏。开启状态下附带 reminder 频率下拉；关闭后隐藏。已过期卡片即使旧 reminder 行仍为 scheduled，也只显示关闭喇叭并沿用“已过期不可开启”提示。
 
 ## 11. 备份、恢复、WebDAV 与初始化
 
@@ -230,14 +235,14 @@ SQLite 是结构化业务唯一来源；UI 与 AI 不直接拼写数据库，业
 
 ## 12. 应用更新与 GitHub Release
 
-- 仓库 `wangshui898/AI-Memo` 为公开仓库。普通 push 只构建并上传 Artifact；手动 `workflow_dispatch` 的 `publish_release` 默认 true，可填写 `release_notes`。
-- 构建后始终复制 `build-output/AI-Memo_v<versionName>.apk`；Artifact 内 APK 即版本化文件。发布时脚本计算 size/SHA-256、生成 `update.json`，`gh release create v<versionName> --latest` 上传 APK 与清单。
+- 仓库 `wangshui898/AI-Memo` 为公开仓库。`main` 分支每次 push 自动执行签名构建、生成 `update.json` 并创建 `v<versionName>` 正式 Release（`--latest`），无需手动打 Release；手动 `workflow_dispatch` 的 `publish_release` 默认 true，可填写 `release_notes` 或显式关闭发布只做验证。
+- 构建后始终复制 `build-output/AI-Memo_v<versionName>.apk`；Artifact 内 APK 即版本化文件。发布时脚本计算 size/SHA-256、生成 `update.json`，`gh release create` 上传版本化 APK 与清单；同一 commit 重跑因 `run_attempt` 递增也拥有不同版本号。
 - App 版本：`versionName=主.次.<run>[.<attempt>]`，`versionCode=run*1000+attempt`。
-- 设置最后一项“关于 AI-Memo”：App 图标、当前版本/构建、检查更新（说明只留“从 GitHub Release 获取正式版本”）、结果、下载进度、取消/继续安装、加速器配置。
+- 设置最后一项“关于 AI-Memo”：App 图标、当前版本/构建、检查更新（说明只留“从 GitHub Release 获取正式版本”）、结果、取消/继续安装、加速器配置。发现新版本后弹出居中大卡片，卡内同时显示当前→最新版本、APK 大小、可滚动更新内容、百分比进度条、已下载/总量、阶段说明、失败原因与操作按钮；关闭后可从小型更新摘要重新打开。
 - 检查读取 `releases/latest/download/update.json`，严格验证 versionCode/versionName/apkFile/size/SHA/time；整数 versionCode 比较。加速器默认 `https://ghproxy.com/`，自定义 HTTPS 前缀优先，加速失败/无效自动官方；APK URL 由 repo+tag+filename 构造。
 - `useUpdateStore` 全局持有状态并持久化到 `app_settings['update.state.v1']`；切页后台继续，返回/重启恢复，中断任务提示重试。
-- OkHttp 原生流式下载到私有 `cacheDir/updates`，进度事件、取消、Content-Length/实际大小/SHA 校验；安装前验证缓存路径、APK 包名和更高 versionCode。
-- 首次无未知来源权限时打开系统设置，授权后 FileProvider 调起系统安装器；普通 App 不能绕过系统确认。相同签名升级保留数据。
+- 清单请求和 APK 下载全部使用 OkHttp `enqueue` 异步回调并在主线程投递进度/结果，禁止占用 Capacitor 共享原生桥线程；因此检查/下载期间闹钟、便签及其他 SQLite 原生调用保持响应。下载到私有 `cacheDir/updates`，支持进度事件、取消、Content-Length/实际大小/SHA 校验；安装前验证缓存路径、APK 包名和更高 versionCode。下载失败保留版本卡并支持重新下载。
+- 首次无未知来源权限时打开系统设置，授权后返回点击继续安装；授权完成时 FileProvider 调起系统安装器，随后 `finishAndRemoveTask` 关闭旧版 APP 任务，避免旧页面停留。用户按系统确认安装后重新打开即为新版本；新版本启动会对比本机 versionCode 与持久化清单，并清除已经过期的“发现新版本”提示。普通 App 不能绕过系统确认，相同签名升级保留数据。
 
 ## 13. 权限、隐私与安全
 
@@ -248,7 +253,7 @@ SQLite 是结构化业务唯一来源；UI 与 AI 不直接拼写数据库，业
 
 ## 14. 当前自动化与外部验收
 
-已自动验证：类型检查；27 个测试文件147用例；Vite 生产构建；Capacitor 同步。主要覆盖：数据库迁移 v1-v15、备份隔离/恢复/自动化、分类/统计/清理、语音/模型/对话协议/修改撤回/AI卡片、提醒调度数据与 reconcile、拖拽让位、初始化、更新清单/回退/持久化、Memo 排序、版本与发布脚本。
+已自动验证：类型检查；29 个测试文件158用例；Vite 生产构建；Capacitor 同步。主要覆盖：数据库迁移 v1-v15、备份隔离/恢复/自动化、分类/统计/清理、语音/模型/无预置目录刷新/对话协议/修改撤回与5秒窗口/AI卡片、提醒日周月推进/月末锚点与频率切换/reconcile、系统返回与双击退出窗口、拖拽让位、初始化、更新清单/回退/持久化/失败重试/已安装版本清理、Memo 排序、版本与发布脚本。
 
 必须在 GitHub Runner/真机/真实账号验收：签名 APK/Release/Artifact 内部名；Java 原生插件编译；真实模型语义稳定性与账号连通性；云端语音转写；系统精确闹钟/全屏通知/铃声/三次间隔/重启/时区/厂商后台限制；WebDAV 真实服务器；未知来源授权与 APK 覆盖安装；更新加速器网络可用性；不同厂商 IME 与真机视觉触控。
 
@@ -265,7 +270,7 @@ SQLite 是结构化业务唯一来源；UI 与 AI 不直接拼写数据库，业
 
 ## 16. 明确限制
 
-- AI 不支持批量修改、修改重复规则、AI 创建重复提醒、清空全部；相关请求明确说明。
+- AI 创建支持每天、每周、每月重复提醒；不支持每年/工作日等高级 RRULE、AI 批量修改、AI 修改已有重复规则或清空全部，频率调整走卡片下拉或编辑页。
 - 不写入手机厂商自带时钟、不读系统日历。
 - 更新不能静默安装，必须由系统安装器确认。
 - GitHub Release 方案适合开源/独立 APK 分发；若仓库转私有，需要另设公开 Release、HTTPS 镜像或更换分发后端。

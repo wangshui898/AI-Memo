@@ -3,6 +3,30 @@ import { createServices, type ServiceRegistry } from '@/services';
 import { reminderBridge } from '@/native/reminderBridge';
 import { createTestDatabase, type SqlJsDriver } from './helpers/sqlJsTestDb';
 import type { DatabaseManager } from '@/database';
+import { encodeReminderRepeatRule, firstFutureReminderOccurrence, nextReminderOccurrence, normalizeReminderRepeatRule } from '@/utils/reminderRepeat';
+
+describe('reminder repeat rules', () => {
+  it('rolls a past daily/weekly/monthly start forward to the next future occurrence', () => {
+    const now = new Date(2026, 11, 25, 18, 0, 0, 0).getTime();
+    const start = new Date(2026, 11, 25, 17, 0, 0, 0).getTime();
+    expect(firstFutureReminderOccurrence(start, 'FREQ=DAILY', now)).toBe(new Date(2026, 11, 26, 17, 0, 0, 0).getTime());
+    expect(firstFutureReminderOccurrence(start, 'FREQ=WEEKLY', now)).toBe(new Date(2027, 0, 1, 17, 0, 0, 0).getTime());
+    expect(firstFutureReminderOccurrence(start, 'FREQ=MONTHLY', now)).toBe(new Date(2027, 0, 25, 17, 0, 0, 0).getTime());
+    expect(firstFutureReminderOccurrence(start, 'FREQ=YEARLY', now)).toBeNull();
+  });
+
+  it('keeps a month-end anchor across short months instead of drifting the day', () => {
+    const january = new Date(2027, 0, 31, 8, 30, 0, 0).getTime();
+    const rule = encodeReminderRepeatRule('FREQ=MONTHLY', january);
+    expect(rule).toBe('FREQ=MONTHLY;BYMONTHDAY=31');
+    expect(normalizeReminderRepeatRule(rule)).toBe('FREQ=MONTHLY');
+    const february = nextReminderOccurrence(january, rule) as number;
+    expect(new Date(february).getDate()).toBe(28);
+    const march = nextReminderOccurrence(february, rule) as number;
+    expect(new Date(march).getDate()).toBe(31);
+    expect(new Date(march).getMonth()).toBe(2);
+  });
+});
 
 describe('native reminder scheduling chain', () => {
   let manager: DatabaseManager;
@@ -105,6 +129,20 @@ describe('native reminder scheduling chain', () => {
     expect(updated?.remindAt).toBeGreaterThan(Date.now());
     expect(await services.reminder.triggeredHistory()).toHaveLength(1);
     expect((await services.reminder.triggeredHistory())[0]).toMatchObject({ title: '每日吃药', repeatRule: 'FREQ=DAILY' });
+  });
+
+  it('changes an active reminder between daily, weekly, monthly and once without losing its schedule', async () => {
+    const remindAt = Date.now() + 3_600_000;
+    const memo = await services.memo.create({ title: '周期切换', scheduledAt: remindAt });
+    await services.reminder.schedule(memo.id, remindAt, 'FREQ=DAILY');
+    expect((await services.reminder.setRepeatRule(memo.id, 'FREQ=WEEKLY')).repeatRule).toBe('FREQ=WEEKLY');
+    const monthly = await services.reminder.setRepeatRule(memo.id, 'FREQ=MONTHLY');
+    expect(normalizeReminderRepeatRule(monthly.repeatRule)).toBe('FREQ=MONTHLY');
+    expect(monthly.repeatRule).toMatch(/^FREQ=MONTHLY;BYMONTHDAY=\d{1,2}$/);
+    const once = await services.reminder.setRepeatRule(memo.id, null);
+    expect(once.repeatRule).toBeNull();
+    expect(once.remindAt).toBe(remindAt);
+    expect((await services.memo.list()).find((item) => item.id === memo.id)?.reminderRepeatRule).toBeNull();
   });
 
   it('passes configured notification mode and three-ring cadence to the native scheduler', async () => {

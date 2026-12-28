@@ -72,6 +72,18 @@ export const useUpdateStore = defineStore('update', {
       }
       this.hydrated = true;
     },
+    /** 已成功覆盖安装后清掉旧版留下的待更新提示，避免新版本仍显示“发现新版本”。 */
+    async reconcileInstalled(installed: UpdateCheckResult['current']): Promise<boolean> {
+      const manifest = this.checkResult?.manifest;
+      if (!manifest || !this.checkResult?.available || installed.versionCode < manifest.versionCode) return false;
+      this.phase = 'idle';
+      this.checkResult = null;
+      this.error = '';
+      this.progress = { downloaded: 0, total: 0, percent: 0 };
+      this.downloadedPath = '';
+      await this.persist();
+      return true;
+    },
     async checkForUpdate(current: UpdateCheckResult['current']): Promise<void> {
       if (['checking', 'downloading', 'ready', 'installing'].includes(this.phase)) return;
       this.phase = 'checking';
@@ -110,7 +122,7 @@ export const useUpdateStore = defineStore('update', {
     },
     async downloadAndInstall(): Promise<void> {
       const result = this.checkResult;
-      if (this.phase !== 'available' || !result?.available) return;
+      if (!['available', 'error'].includes(this.phase) || !result?.available) return;
       this.phase = 'downloading';
       this.error = '';
       this.progress = { downloaded: 0, total: result.manifest.size, percent: 0 };

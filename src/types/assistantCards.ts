@@ -17,6 +17,7 @@ export interface AssistantActionCardItem {
   reminderStatus?: AssistantReminderDisplayStatus;
   remindBeforeMinutes?: number;
   remindAfterMinutes?: number;
+  repeatRule?: string | null;
   changes?: string[];
 }
 
@@ -88,6 +89,7 @@ export interface MemoCreatedCardInput {
   reminderScheduled: boolean;
   reminderDisabled: boolean;
   reminderWarning: string | null;
+  repeatRule?: string | null;
 }
 
 /** AI 对话创建与手动页自然语言识别保存共用同一备忘录新增卡片结构。 */
@@ -106,7 +108,7 @@ export function buildMemoCreatedActionCard(input: MemoCreatedCardInput): Assista
       targetType: 'memo', title: input.title, content: input.content, scheduledAt: input.scheduledAt,
       reminderAt,
       reminderStatus: input.reminderScheduled ? 'scheduled' : input.reminderDisabled ? 'disabled' : 'failed',
-      remindBeforeMinutes: input.remindBeforeMinutes, remindAfterMinutes: input.remindAfterMinutes,
+      remindBeforeMinutes: input.remindBeforeMinutes, remindAfterMinutes: input.remindAfterMinutes, repeatRule: input.repeatRule ?? null,
     }],
   };
 }

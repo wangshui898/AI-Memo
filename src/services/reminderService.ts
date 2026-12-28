@@ -4,6 +4,7 @@ import { createId } from '@/utils/id';
 import { reminderBridge } from '@/native/reminderBridge';
 import { DefaultAlarmSettingsService } from './alarmSettingsService';
 import { reminderTriggerAt } from '@/utils/reminderTime';
+import { encodeReminderRepeatRule, nextReminderOccurrence, normalizeReminderRepeatRule, type ReminderRepeatRule } from '@/utils/reminderRepeat';
 
 interface ReminderRow {
   id: string;
@@ -82,6 +83,7 @@ export class DefaultReminderService {
     const id = existing[0]?.id ?? createId();
     const timezone = localTimezone();
     const now = Date.now();
+    const persistedRepeatRule = encodeReminderRepeatRule(repeatRule, remindAt);
     const alarmSettings = await this.alarmSettings.get();
     const existingRingCount = existing[0]?.ring_count === 1 || existing[0]?.ring_count === 3 ? existing[0].ring_count : null;
     const explicitRingCount = ringCountOverride === 1 || ringCountOverride === 3 ? ringCountOverride : existingRingCount;
@@ -92,7 +94,7 @@ export class DefaultReminderService {
     let notificationId: number | null = null;
     try {
       const result = await reminderBridge.schedule({
-        id, title: memo[0].title, body: memo[0].content || '', triggerAt: remindAt, repeatRule: repeatRule ?? null,
+        id, title: memo[0].title, body: memo[0].content || '', triggerAt: remindAt, repeatRule: persistedRepeatRule,
         ringCount, intervalMs, soundEnabled, vibrateEnabled,
       });
       if (!result.scheduled) throw new Error('系统未接受提醒注册。');
@@ -104,7 +106,7 @@ export class DefaultReminderService {
          VALUES (?, ?, ?, ?, ?, ?, NULL, 'failed', ?, ?)
          ON CONFLICT(id) DO UPDATE SET status = 'failed', remind_at = excluded.remind_at, timezone = excluded.timezone,
            repeat_rule = excluded.repeat_rule, ring_count = excluded.ring_count, notification_id = NULL, updated_at = excluded.updated_at`,
-        [id, memoId, remindAt, timezone, repeatRule ?? null, explicitRingCount, now, now],
+        [id, memoId, remindAt, timezone, persistedRepeatRule, explicitRingCount, now, now],
       );
       throw new Error(`提醒未成功注册：${reason}`);
     }
@@ -113,7 +115,7 @@ export class DefaultReminderService {
        VALUES (?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, ?)
        ON CONFLICT(id) DO UPDATE SET status = 'scheduled', remind_at = excluded.remind_at, timezone = excluded.timezone,
          repeat_rule = excluded.repeat_rule, ring_count = excluded.ring_count, notification_id = excluded.notification_id, updated_at = excluded.updated_at`,
-      [id, memoId, remindAt, timezone, repeatRule ?? null, explicitRingCount, notificationId, now, now],
+      [id, memoId, remindAt, timezone, persistedRepeatRule, explicitRingCount, notificationId, now, now],
     );
     return (await this.findByMemoId(memoId)) as ReminderListItem;
   }
@@ -166,6 +168,13 @@ export class DefaultReminderService {
       [memoId],
     );
     return rows[0] ? mapRow(rows[0]) : null;
+  }
+
+  async setRepeatRule(memoId: string, repeatRule: ReminderRepeatRule): Promise<ReminderListItem> {
+    const current = await this.findByMemoId(memoId);
+    if (!current || current.status !== 'scheduled') throw new Error('只有正在开启的闹钟可以修改提醒频率。');
+    const normalized = normalizeReminderRepeatRule(repeatRule);
+    return this.schedule(memoId, current.remindAt, normalized, current.ringCount);
   }
 
   /** 常规补偿只补缺失或 failed；已有 scheduled 由原生 AlarmManager 与开机/改时区广播维护。 */
@@ -238,7 +247,7 @@ export class DefaultReminderService {
       );
       if (row.repeat_rule) {
         let next = Number(row.remind_at);
-        for (let guard = 0; next <= now && guard < 1000; guard += 1) next = nextOccurrence(next, row.repeat_rule);
+        for (let guard = 0; next <= now && guard < 10_000; guard += 1) next = nextReminderOccurrence(next, row.repeat_rule) ?? -1;
         await this.driver.execute("UPDATE reminder SET status = 'scheduled', remind_at = ?, updated_at = ? WHERE id = ?", [next, now, row.id]);
       } else {
         await this.driver.execute("UPDATE reminder SET status = 'triggered', updated_at = ? WHERE id = ?", [now, row.id]);
@@ -292,14 +301,4 @@ export class DefaultReminderService {
       microphone,
     };
   }
-}
-
-function nextOccurrence(timestamp: number, repeatRule: string): number {
-  const next = new Date(timestamp);
-  const rule = repeatRule.toUpperCase();
-  if (rule.includes('FREQ=DAILY')) next.setDate(next.getDate() + 1);
-  else if (rule.includes('FREQ=WEEKLY')) next.setDate(next.getDate() + 7);
-  else if (rule.includes('FREQ=MONTHLY')) next.setMonth(next.getMonth() + 1);
-  else return -1;
-  return next.getTime();
 }

@@ -10,6 +10,7 @@ import type { DefaultReminderService } from './reminderService';
 import type { DefaultAlarmSettingsService } from './alarmSettingsService';
 import type { UpdateMemoInput } from './contracts';
 import { reminderTriggerAt } from '@/utils/reminderTime';
+import { normalizeReminderRepeatRule, reminderRepeatLabel, type ReminderRepeatRule } from '@/utils/reminderRepeat';
 
 export type AssistantOperationStatus = 'planned' | 'awaiting_input' | 'succeeded' | 'failed' | 'cancelled';
 export type AssistantTargetType = 'memo' | 'note';
@@ -94,6 +95,7 @@ export interface AssistantMemoDraft {
   timezone: string;
   remindBeforeMinutes?: number;
   remindAfterMinutes?: number;
+  repeatRule?: ReminderRepeatRule;
   priority: MemoPriority;
 }
 
@@ -339,12 +341,13 @@ export class AssistantOperationService {
       const reminder = await this.reminders.findByMemoId(existing[0].id);
       const scheduled = reminder?.status === 'scheduled';
       const disabledByDefault = !scheduled && (await this.alarmSettings?.get())?.defaultEnabled === false;
-      const result = this.memoCreatedResult(existing[0].title, existing[0].content ?? '', existing[0].scheduled_at, Number(existing[0].remind_before_minutes ?? 0), Number(existing[0].remind_after_minutes ?? 0), existing[0].id, false, scheduled, scheduled || disabledByDefault ? null : '提醒尚未成功注册', disabledByDefault, Number(existing[0].created_at), operationId);
+      const result = this.memoCreatedResult(existing[0].title, existing[0].content ?? '', existing[0].scheduled_at, Number(existing[0].remind_before_minutes ?? 0), Number(existing[0].remind_after_minutes ?? 0), normalizeReminderRepeatRule(reminder?.repeatRule), existing[0].id, false, scheduled, scheduled || disabledByDefault ? null : '提醒尚未成功注册', disabledByDefault, Number(existing[0].created_at), operationId);
       await this.markSucceeded(operationId, result);
       return result;
     }
     const beforeMinutes = draft.remindBeforeMinutes ?? 0;
     const afterMinutes = draft.remindAfterMinutes ?? 0;
+    const repeatRule = normalizeReminderRepeatRule(draft.repeatRule);
     const duplicate = await this.driver.query<{ id: string; title: string; content: string; scheduled_at: number; remind_before_minutes: number; remind_after_minutes: number; created_at: number }>(
       "SELECT id, title, content, scheduled_at, remind_before_minutes, remind_after_minutes, created_at FROM memo WHERE deleted_at IS NULL AND status = 'active' AND title = ? AND scheduled_at = ? ORDER BY created_at ASC LIMIT 1",
       [draft.title, draft.scheduledAt],
@@ -353,8 +356,8 @@ export class AssistantOperationService {
       if (Number(duplicate[0].remind_before_minutes ?? 0) !== beforeMinutes || Number(duplicate[0].remind_after_minutes ?? 0) !== afterMinutes) {
         await this.memos.update(duplicate[0].id, { remindBeforeMinutes: beforeMinutes, remindAfterMinutes: afterMinutes });
       }
-      const reminderState = await this.scheduleVerifiedReminder(duplicate[0].id, duplicate[0].scheduled_at, beforeMinutes, afterMinutes);
-      const result = this.memoCreatedResult(duplicate[0].title, duplicate[0].content ?? '', duplicate[0].scheduled_at, beforeMinutes, afterMinutes, duplicate[0].id, true, reminderState.scheduled, reminderState.warning, reminderState.disabled, Number(duplicate[0].created_at), operationId);
+      const reminderState = await this.scheduleVerifiedReminder(duplicate[0].id, duplicate[0].scheduled_at, beforeMinutes, afterMinutes, repeatRule);
+      const result = this.memoCreatedResult(duplicate[0].title, duplicate[0].content ?? '', duplicate[0].scheduled_at, beforeMinutes, afterMinutes, repeatRule, duplicate[0].id, true, reminderState.scheduled, reminderState.warning, reminderState.disabled, Number(duplicate[0].created_at), operationId);
       await this.markSucceeded(operationId, result);
       return result;
     }
@@ -381,19 +384,19 @@ export class AssistantOperationService {
         // Classification is an optional follow-up; a suggestion failure never changes the verified memo result.
       }
     }
-    const reminderState = await this.scheduleVerifiedReminder(verified.id, draft.scheduledAt, beforeMinutes, afterMinutes);
-    const result = this.memoCreatedResult(verified.title, verified.content, draft.scheduledAt, beforeMinutes, afterMinutes, verified.id, false, reminderState.scheduled, reminderState.warning, reminderState.disabled, verified.createdAt, operationId);
+    const reminderState = await this.scheduleVerifiedReminder(verified.id, draft.scheduledAt, beforeMinutes, afterMinutes, repeatRule);
+    const result = this.memoCreatedResult(verified.title, verified.content, draft.scheduledAt, beforeMinutes, afterMinutes, repeatRule, verified.id, false, reminderState.scheduled, reminderState.warning, reminderState.disabled, verified.createdAt, operationId);
     await this.markSucceeded(operationId, result);
     return result;
   }
 
-  private async scheduleVerifiedReminder(memoId: string, scheduledAt: number, remindBeforeMinutes = 0, remindAfterMinutes = 0): Promise<{ scheduled: boolean; warning: string | null; disabled: boolean }> {
+  private async scheduleVerifiedReminder(memoId: string, scheduledAt: number, remindBeforeMinutes = 0, remindAfterMinutes = 0, repeatRule: ReminderRepeatRule = null): Promise<{ scheduled: boolean; warning: string | null; disabled: boolean }> {
     const settings = await this.alarmSettings?.get();
     if (settings && !settings.defaultEnabled) {
       return { scheduled: false, warning: null, disabled: true };
     }
     try {
-      const reminder = await this.reminders.schedule(memoId, reminderTriggerAt(scheduledAt, remindBeforeMinutes, remindAfterMinutes), null);
+      const reminder = await this.reminders.schedule(memoId, reminderTriggerAt(scheduledAt, remindBeforeMinutes, remindAfterMinutes), repeatRule);
       const verified = await this.reminders.findByMemoId(memoId);
       if (reminder.status !== 'scheduled' || verified?.status !== 'scheduled') {
         return { scheduled: false, warning: '提醒未成功注册，请检查通知和精确闹钟权限', disabled: false };
@@ -404,7 +407,7 @@ export class AssistantOperationService {
     }
   }
 
-  private memoCreatedResult(title: string, content: string, scheduledAt: number, remindBeforeMinutes: number, remindAfterMinutes: number, id: string, duplicate: boolean, reminderScheduled: boolean, reminderWarning: string | null, reminderDisabled: boolean, createdAt: number, operationId: string): AssistantOperationResult {
+  private memoCreatedResult(title: string, content: string, scheduledAt: number, remindBeforeMinutes: number, remindAfterMinutes: number, repeatRule: ReminderRepeatRule, id: string, duplicate: boolean, reminderScheduled: boolean, reminderWarning: string | null, reminderDisabled: boolean, createdAt: number, operationId: string): AssistantOperationResult {
     const prefix = duplicate ? '已有一条相同安排，没有重复添加：' : '已添加到备忘录：';
     const reminderText = reminderScheduled
       ? remindBeforeMinutes > 0
@@ -413,8 +416,9 @@ export class AssistantOperationService {
           ? `，提醒已开启（延后 ${remindAfterMinutes} 分钟，${formatDateTime(reminderTriggerAt(scheduledAt, remindBeforeMinutes, remindAfterMinutes))} 提醒）。`
           : '，提醒已开启。'
       : reminderDisabled ? '，已按默认设置关闭闹钟。' : `；${reminderWarning ?? '提醒未成功注册'}。`;
+    const repeatText = repeatRule ? `，每${reminderRepeatLabel(repeatRule).slice(1)}重复` : '';
     return {
-      summary: `${prefix}${formatDateTime(scheduledAt)} · ${title}${reminderText}`,
+      summary: `${prefix}${formatDateTime(scheduledAt)} · ${title}${repeatText}${reminderText}`,
       targetType: 'memo',
       targetId: id,
       duplicate,
@@ -424,6 +428,7 @@ export class AssistantOperationService {
         title, content, scheduledAt, createdAt, operationId,
         duplicate,
         remindBeforeMinutes, remindAfterMinutes, reminderScheduled, reminderDisabled, reminderWarning,
+        repeatRule,
       }),
     };
   }

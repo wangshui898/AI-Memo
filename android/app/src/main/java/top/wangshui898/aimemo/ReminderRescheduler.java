@@ -89,21 +89,40 @@ public final class ReminderRescheduler {
         }
     }
 
-    private static long nextTriggerTime(long lastTrigger, String repeatRule) {
+    static long nextTriggerTime(long lastTrigger, String repeatRule) {
         try {
             Calendar calendar = Calendar.getInstance();
             calendar.setTimeInMillis(lastTrigger);
             String rule = repeatRule.toUpperCase();
-            if (rule.contains("FREQ=DAILY")) {
+            if (rule.startsWith("FREQ=DAILY")) {
                 calendar.add(Calendar.DAY_OF_YEAR, 1);
-            } else if (rule.contains("FREQ=WEEKLY")) {
+            } else if (rule.startsWith("FREQ=WEEKLY")) {
                 calendar.add(Calendar.WEEK_OF_YEAR, 1);
-            } else if (rule.contains("FREQ=MONTHLY")) {
+            } else if (rule.startsWith("FREQ=MONTHLY")) {
+                int originalDay = calendar.get(Calendar.DAY_OF_MONTH);
+                int anchorDay = repeatAnchorDay(rule);
+                calendar.set(Calendar.DAY_OF_MONTH, 1);
                 calendar.add(Calendar.MONTH, 1);
+                int lastDay = calendar.getActualMaximum(Calendar.DAY_OF_MONTH);
+                calendar.set(Calendar.DAY_OF_MONTH, Math.min(anchorDay > 0 ? anchorDay : originalDay, lastDay));
             } else {
                 return -1;
             }
             return calendar.getTimeInMillis();
+        } catch (Exception ignored) {
+            return -1;
+        }
+    }
+
+    private static int repeatAnchorDay(String rule) {
+        int start = rule.indexOf("BYMONTHDAY=");
+        if (start < 0) return -1;
+        int valueStart = start + "BYMONTHDAY=".length();
+        int end = rule.indexOf(';', valueStart);
+        String raw = end >= 0 ? rule.substring(valueStart, end) : rule.substring(valueStart);
+        try {
+            int day = Integer.parseInt(raw.trim());
+            return day >= 1 && day <= 31 ? day : -1;
         } catch (Exception ignored) {
             return -1;
         }

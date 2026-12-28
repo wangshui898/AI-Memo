@@ -151,4 +151,47 @@ describe('app update manifest and transport', () => {
     expect(restored.phase).toBe('available');
     expect(restored.checkResult?.manifest).toEqual(GOOD_MANIFEST);
   });
+
+  it('clears a persisted available-update card after the installed version catches up', async () => {
+    const registry = createServices(driver);
+    registry.updates = service;
+    setServiceRegistry(registry);
+    setActivePinia(createPinia());
+    const store = useUpdateStore();
+    await store.checkForUpdate({ versionName: '1.0.100', versionCode: 100001 });
+    expect(store.phase).toBe('available');
+
+    expect(await store.reconcileInstalled({ versionName: GOOD_MANIFEST.versionName, versionCode: GOOD_MANIFEST.versionCode })).toBe(true);
+    expect(store.phase).toBe('idle');
+    expect(store.checkResult).toBeNull();
+    expect(store.error).toBe('');
+    setActivePinia(createPinia());
+    const restored = useUpdateStore();
+    await restored.hydrate();
+    expect(restored.phase).toBe('idle');
+    expect(restored.checkResult).toBeNull();
+  });
+
+  it('keeps the release card and allows retrying after both download sources fail', async () => {
+    const registry = createServices(driver);
+    registry.updates = service;
+    setServiceRegistry(registry);
+    setActivePinia(createPinia());
+    const store = useUpdateStore();
+    await store.checkForUpdate({ versionName: '1.0.100', versionCode: 100001 });
+    const officialAsset = updateAssetUrl(GOOD_MANIFEST);
+    transport.downloadFailures.add(`${DEFAULT_UPDATE_ACCELERATOR}${officialAsset}`);
+    transport.downloadFailures.add(officialAsset);
+
+    await store.downloadAndInstall();
+    expect(store.phase).toBe('error');
+    expect(store.checkResult?.available).toBe(true);
+    expect(store.error).toContain('官方源');
+
+    transport.downloadFailures.clear();
+    await store.downloadAndInstall();
+    expect(store.phase).toBe('installer');
+    expect(store.downloadedPath).toContain(GOOD_MANIFEST.apkFile);
+    expect(store.error).toBe('');
+  });
 });

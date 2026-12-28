@@ -325,15 +325,17 @@ onBeforeUnmount(() => {
         @pointerdown="onPointerDown($event, index)"
         @contextmenu.prevent
       >
-        <span class="reorder-handle" data-reorder-handle draggable="false" aria-hidden="true" title="按住四点拖动" @dragstart.prevent @contextmenu.prevent>
-          <svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="2" /><circle cx="15" cy="9" r="2" /><circle cx="9" cy="15" r="2" /><circle cx="15" cy="15" r="2" /></svg>
-        </span>
-        <div class="note-main"><div class="note-head"><h2>{{ note.title }}</h2><time class="note-time" :datetime="new Date(note.updatedAt).toISOString()">{{ formatCreatedAt(note.updatedAt) }}</time></div><p><span v-if="categoryFor(note)" class="note-category">{{ categoryFor(note)?.icon }} {{ categoryFor(note)?.name }}</span><span class="note-preview">{{ note.content || '没有正文内容' }}</span></p></div>
+        <div class="note-top">
+          <span class="reorder-handle" data-reorder-handle draggable="false" aria-hidden="true" title="按住四点拖动" @dragstart.prevent @contextmenu.prevent>
+            <svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="2" /><circle cx="15" cy="9" r="2" /><circle cx="9" cy="15" r="2" /><circle cx="15" cy="15" r="2" /></svg>
+          </span>
+          <div class="note-main"><div class="note-head"><h2>{{ note.title }}</h2><time class="note-time" :datetime="new Date(note.updatedAt).toISOString()">{{ formatCreatedAt(note.updatedAt) }}</time></div><p><span v-if="categoryFor(note)" class="note-category">{{ categoryFor(note)?.icon }} {{ categoryFor(note)?.name }}</span><span class="note-preview">{{ note.content || '没有正文内容' }}</span></p></div>
+          <button type="button" class="note-action delete note-corner-delete" aria-label="删除便签" title="删除便签" @pointerdown.stop @click.stop="deleteCard(note)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 10.5v6M14 10.5v6" /></svg></button>
+        </div>
         <div class="note-actions">
           <button type="button" class="note-text-action pin" :class="{ active: note.pinnedAt !== null }" :aria-label="note.pinnedAt !== null ? '取消置顶便签' : '置顶便签'" @pointerdown.stop @click.stop="togglePin(note)">{{ note.pinnedAt !== null ? '已置顶' : '置顶' }}</button>
           <button type="button" class="note-text-action complete" aria-label="完成便签" @pointerdown.stop @click.stop="archiveCard(note)">完成</button>
           <button type="button" class="note-action copy" aria-label="复制便签内容" title="复制便签内容" @pointerdown.stop @click.stop="copyNote(note)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2" /></svg></button>
-          <button type="button" class="note-action delete" aria-label="删除便签" title="删除便签" @pointerdown.stop @click.stop="deleteCard(note)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 10.5v6M14 10.5v6" /></svg></button>
         </div>
       </article>
     </div>
@@ -440,8 +442,10 @@ onBeforeUnmount(() => {
 .records-toggle.active { border-color: rgba(79, 110, 247, .28); background: rgba(79, 110, 247, .13) !important; color: var(--accent); }
 .glass-empty { padding: 26px 16px; border-radius: 20px; color: var(--color-muted); text-align: center; font-size: 13px; }
 .note-list { display: flex; flex-direction: column; gap: 8px; }
-.note-row { display: flex; align-items: flex-start; gap: 7px; padding: 10px 11px 10px 9px !important; border-radius: 18px !important; cursor: pointer; transition: transform .22s cubic-bezier(.2, .8, .2, 1), opacity .16s ease, border-color .22s ease, box-shadow .22s ease; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.note-row > .reorder-handle { margin-top: 1px; }
+.note-row { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 11px 10px 9px !important; border-radius: 18px !important; cursor: pointer; transition: transform .22s cubic-bezier(.2, .8, .2, 1), opacity .16s ease, border-color .22s ease, box-shadow .22s ease; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.note-top { display: flex; align-items: flex-start; gap: 7px; }
+.note-top > .reorder-handle { margin-top: 1px; }
+.note-corner-delete { flex: none; margin-left: auto; }
 .note-row.drag-ready { border-color: rgba(79, 140, 255, .46) !important; box-shadow: 0 14px 34px rgba(79, 140, 255, .22); transform: translateY(-2px) scale(1.012); }
 .note-row.drag-ready, .note-row.dragging { touch-action: none; }
 .note-row.dragging { z-index: 38; opacity: .94; box-shadow: 0 16px 36px rgba(79,140,255,.28); transition: none; will-change: transform; }
@@ -454,7 +458,7 @@ onBeforeUnmount(() => {
 .note-time { flex: none; color: var(--color-muted); font-size: 9.5px; line-height: 1.2; opacity: .82; white-space: nowrap; }
 .note-main p { display: flex; align-items: center; gap: 4px; min-width: 0; margin: 0; color: var(--color-muted); font-size: 12.5px; line-height: 1.4; }
 .note-preview { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.note-actions { display: flex; align-items: center; gap: 3px; flex: 0 0 auto; }
+.note-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; width: 100%; }
 .note-action { display: grid; place-items: center; width: 27px; height: 27px; border: 0; border-radius: 9px; background: var(--control-bg); cursor: pointer; transition: transform .15s ease, background .15s ease; }
 .note-action:active { transform: scale(.92); }
 .note-action svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }

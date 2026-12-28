@@ -24,6 +24,7 @@ const testingId = ref<string | null>(null);
 const testResult = ref<Record<string, string>>({});
 const autoRefreshed = new Set<string>();
 const activePurpose = ref<ModelPurpose>('chat');
+const formCatalog = reactive<CatalogState>({ models: [], message: '', loading: false });
 const speechSettings = reactive({ language: 'zh' as SpeechLanguage, maxDurationSeconds: 60 as SpeechMaxDuration });
 const speechNotice = ref('');
 
@@ -47,12 +48,15 @@ const presetList = computed(() => (form.purpose === 'speech' ? SPEECH_PROVIDER_P
 const visibleModels = computed(() => models.value.filter((model) => model.purpose === activePurpose.value));
 const selectedProvider = computed(() => findProvider(form.providerId, presetList.value));
 const formModelOptions = computed(() => {
-  if (!selectedProvider.value) return [];
-  const options = selectedProvider.value.models.filter((item) => item.id).map((item) => ({ id: item.id, label: item.label }));
-  if (options.length && form.modelName && !options.some((item) => item.id === form.modelName)) {
+  const options = formCatalog.models.map((id) => ({ id, label: id }));
+  if (form.modelName && !options.some((item) => item.id === form.modelName)) {
     options.unshift({ id: form.modelName, label: form.modelName });
   }
   return options;
+});
+const canRefreshFormCatalog = computed(() => {
+  if (formCatalog.loading || !form.baseUrl.trim()) return false;
+  return Boolean(form.apiKey.trim()) || Boolean(editingId.value);
 });
 const needsManualEndpoint = computed(() => form.providerId === 'custom' || !selectedProvider.value?.baseUrl);
 const activePurposeLabel = computed(() => (activePurpose.value === 'speech' ? '语音识别模型' : '对话模型'));
@@ -111,8 +115,7 @@ async function load() {
     for (const model of models.value) {
       keys[model.id] = await service().hasApiKey(model.id);
       if (!nextCatalogs[model.id]) {
-        const preset = providerFor(model);
-        nextCatalogs[model.id] = { models: preset?.models.map((item) => item.id).filter(Boolean) ?? [], message: '', loading: false };
+        nextCatalogs[model.id] = { models: [], message: '', loading: false };
       }
     }
     hasKey.value = keys;
@@ -127,6 +130,7 @@ async function load() {
 
 function resetForm(purpose: ModelPurpose = activePurpose.value) {
   Object.assign(form, { providerId: '', name: '', purpose, baseUrl: '', modelName: '', apiType: 'openai', apiKey: '', temperature: null, maxTokens: null, timeout: null, isEnabled: true, isDefault: false });
+  Object.assign(formCatalog, { models: [], message: '', loading: false });
 }
 
 function openCreate() {
@@ -137,6 +141,7 @@ function openCreate() {
 
 function openEdit(model: AiModel) {
   editingId.value = model.id;
+  Object.assign(formCatalog, { models: [], message: '点击刷新可重新获取厂商当前可用模型。', loading: false });
   const provider = providerFor(model);
   Object.assign(form, {
     providerId: provider?.id ?? 'custom', name: model.name, purpose: model.purpose, baseUrl: model.baseUrl, modelName: model.modelName, apiType: model.apiType, apiKey: '',
@@ -152,16 +157,18 @@ function selectProvider(id: string) {
   const provider = findProvider(id, presetList.value);
   if (!provider) {
     Object.assign(form, { name: '', baseUrl: '', apiType: 'openai', modelName: '', temperature: null, maxTokens: null, timeout: null });
+    Object.assign(formCatalog, { models: [], message: '', loading: false });
     return;
   }
   const first = provider.models[0];
   form.name = provider.name;
   form.baseUrl = provider.baseUrl;
   form.apiType = provider.apiType;
-  form.modelName = first?.id ?? '';
+  form.modelName = '';
   form.temperature = first?.temperature ?? null;
   form.maxTokens = first?.maxTokens ?? null;
   form.timeout = first?.timeout ?? null;
+  Object.assign(formCatalog, { models: [], message: '', loading: false });
 }
 
 function switchPurpose(purpose: ModelPurpose) {
@@ -182,18 +189,10 @@ async function saveSpeechSettings() {
   }
 }
 
-function chooseModel() {
-  const choice = selectedProvider.value?.models.find((item) => item.id === form.modelName);
-  if (!choice) return;
-  form.temperature = choice.temperature ?? form.temperature;
-  form.maxTokens = choice.maxTokens ?? form.maxTokens;
-  form.timeout = choice.timeout ?? form.timeout;
-}
-
 async function save() {
   error.value = '';
   if (!form.providerId) { error.value = '请先选择模型厂商。'; return; }
-  if (!form.modelName.trim()) { error.value = '请选择具体模型。'; return; }
+  if (!form.modelName.trim()) { error.value = '请刷新并选择厂商当前可用的具体模型。'; return; }
   saving.value = true;
   try {
     const payload = { ...form, apiKey: form.apiKey || undefined, purpose: editingId.value ? undefined : form.purpose };
@@ -210,6 +209,22 @@ async function refreshModels(model: AiModel) {
   catalogs.value[model.id] = { ...(catalogs.value[model.id] ?? { models: [], message: '' }), loading: true, message: '正在更新模型列表…' };
   const result = await service().fetchAvailableModels(model.id);
   catalogs.value[model.id] = { models: result.models, message: result.message, loading: false };
+}
+
+async function refreshFormModels() {
+  if (formCatalog.loading) return;
+  Object.assign(formCatalog, { loading: true, message: '正在向厂商刷新当前可用模型…' });
+  try {
+    const result = await service().fetchAvailableModelsForDraft({ id: editingId.value, baseUrl: form.baseUrl, apiKey: form.apiKey });
+    formCatalog.models = result.models;
+    formCatalog.message = result.message;
+    if (result.models.length && form.modelName && !result.models.includes(form.modelName)) form.modelName = '';
+  } catch (cause) {
+    formCatalog.models = [];
+    formCatalog.message = cause instanceof Error ? cause.message : '刷新模型列表失败。';
+  } finally {
+    formCatalog.loading = false;
+  }
 }
 
 async function changeModelName(model: AiModel, event: Event) {
@@ -351,14 +366,6 @@ onBeforeUnmount(() => disposeBack?.());
         </div>
         <p v-if="selectedProvider" class="provider-desc">{{ selectedProvider.description }}<template v-if="selectedProvider.baseUrl"> · {{ selectedProvider.baseUrl }}</template></p>
         <label class="modal-field">
-          <span>具体模型</span>
-          <select v-if="formModelOptions.length" v-model="form.modelName" @change="chooseModel">
-            <option value="" disabled>请选择模型</option>
-            <option v-for="choice in formModelOptions" :key="choice.id" :value="choice.id">{{ choice.label }} · {{ choice.id }}</option>
-          </select>
-          <input v-else v-model="form.modelName" type="text" :placeholder="form.purpose === 'speech' ? '请输入语音模型 ID（例如 whisper-1）' : selectedProvider?.id === 'doubao' ? '请输入方舟接入点 ID' : '请输入模型 ID 或接入点 ID'" />
-        </label>
-        <label class="modal-field">
           <span>API Key</span>
           <input v-model="form.apiKey" type="password" :placeholder="isEdit ? '留空则保留已保存的密钥' : '只需填入 API Key'" />
         </label>
@@ -374,6 +381,18 @@ onBeforeUnmount(() => disposeBack?.());
           </div>
           <label v-if="form.purpose === 'speech'" class="modal-field"><span>超时(ms)</span><input v-model.number="form.timeout" type="number" min="15000" /></label>
         </details>
+        <div class="modal-field model-catalog-field">
+          <div class="model-field-head">
+            <span>具体模型</span>
+            <button type="button" class="form-refresh-button" :disabled="!canRefreshFormCatalog" @click="refreshFormModels">{{ formCatalog.loading ? '刷新中…' : '刷新可用模型' }}</button>
+          </div>
+          <select v-if="formModelOptions.length" v-model="form.modelName">
+            <option value="" disabled>请选择厂商当前可用的模型</option>
+            <option v-for="choice in formModelOptions" :key="choice.id" :value="choice.id">{{ choice.label }}</option>
+          </select>
+          <input v-else v-model="form.modelName" type="text" :placeholder="form.purpose === 'speech' ? '填写 Key 后刷新，或手动填写语音模型 ID' : selectedProvider?.id === 'doubao' ? '填写 Key 后刷新，或手动填写方舟接入点 ID' : '填写 Key 后刷新，或手动填写模型 ID'" />
+          <p class="form-catalog-message">{{ formCatalog.message || (isEdit ? '点击刷新可重新获取厂商当前可用模型。' : '先填写 API Key，再刷新厂商当前可用模型；应用不再显示内置预置模型。') }}</p>
+        </div>
         <div v-if="error" class="notice error">{{ error }}</div>
         <div class="modal-actions">
           <button type="button" class="button button-secondary" :disabled="saving" @click="showForm = false">取消</button>
@@ -441,6 +460,11 @@ onBeforeUnmount(() => disposeBack?.());
 .provider-option.active { border-color: rgba(79, 110, 247, .55); background: rgba(79, 110, 247, .11); box-shadow: 0 0 0 2px rgba(79, 110, 247, .08); }
 .provider-option > span:last-child { flex: 1; min-width: 0; overflow: hidden; font-size: 11.5px; font-weight: 550; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
 .provider-desc { margin: -8px 0 13px; color: var(--color-muted); font-size: 11px; line-height: 1.5; }
+.model-field-head { display: flex; align-items: center; justify-content: space-between; gap: 9px; }
+.form-refresh-button { min-height: 30px; padding: 0 10px; border: 1px solid rgba(79, 110, 247, .24); border-radius: 10px; background: rgba(79, 110, 247, .09); color: var(--accent); font: inherit; font-size: 11px; font-weight: 650; cursor: pointer; transition: transform .15s ease, opacity .15s ease, background .15s ease; }
+.form-refresh-button:active:not(:disabled) { transform: scale(.95); }
+.form-refresh-button:disabled { opacity: .42; cursor: not-allowed; }
+.form-catalog-message { margin: 0; color: var(--color-muted); font-size: 10.5px; font-weight: 400; line-height: 1.5; }
 .advanced-box { margin: 4px 0 14px; padding: 10px 12px; border: 1px solid var(--color-line); border-radius: 12px; }
 .advanced-box summary { color: var(--color-muted); font-size: 12px; cursor: pointer; }
 .advanced-box[open] summary { margin-bottom: 12px; }

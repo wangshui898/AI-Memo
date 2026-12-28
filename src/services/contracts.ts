@@ -51,6 +51,7 @@ export interface MemoListItem extends Memo {
   categoryColor: string | null;
   reminderStatus: ReminderStatus | null;
   reminderAt: number | null;
+  reminderRepeatRule: string | null;
 }
 
 export interface MemoService {

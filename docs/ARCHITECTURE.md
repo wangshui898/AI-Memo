@@ -38,11 +38,11 @@ View/Service → OkHttp/Android 原生插件 → AlarmManager、通知、铃声�
 - Memo/QuickNote/Category：CRUD、搜索/筛选、软删除/恢复/永久删除、置顶/排序、完成/归档、统计。
 - OperationService：手动操作 before/after 与撤销窗口。
 - ClassificationService：关键词/模型/规则融合与倒计时建议；中等置信度不强制归类。
-- ReminderService：schedule/cancel/list/listCards/setRingCount/reconcile/reconfigure/syncTriggered/history/permission。
+- ReminderService：schedule/cancel/list/listCards/setRingCount/setRepeatRule/reconcile/reconfigure/syncTriggered/history/permission；Memo 列表同时回读 `r.repeat_rule` 供卡片频率胶囊展示。
 - BackupService：配置/数据 scope 导出、SHA-256、可选 PBKDF2/AES-GCM、旧全量兼容、恢复后提醒重排。
 - BackupAutomationService：手动/定时/自动三模式，按 scope 与 target 运行；`BackupChangeDriver` 产生 config/data 改动信号。
 - InitializationService：配置/数据初始化，原生闹钟取消失败保护。
-- Model/Agent/Prompt/Conversation：模型配置、单智能体、提示词版本/远程缓存、会话。
+- Model/Agent/Prompt/Conversation：模型配置、单智能体、提示词版本/远程缓存、会话。`DefaultModelService` 只从厂商 `/models` 获取目录；`fetchAvailableModelsForDraft` 支持新增表单在密钥尚未入库前即时刷新，失败返回空模型列表，不再合并应用预置模型名。
 - SpeechInputService：临时 WAV 上传配置的云端转写服务。
 - UpdateService：清单校验、加速器/官方回退、原生下载/安装编排。
 
@@ -62,7 +62,7 @@ View/Service → OkHttp/Android 原生插件 → AlarmManager、通知、铃声�
 
 每次操作在 `assistant_operations` 持状态：planned/awaiting_input/succeeded/failed/cancelled。pending payload 保存累计参数、updateArgs、候选或已选目标。
 
-- create：日程→memo；纯内容→quick_note；同标题/同时间或同标题正文去重；回读 operation ID 与字段。
+- create：日程→memo；纯内容→quick_note；合法 `FREQ=DAILY/WEEKLY/MONTHLY` 与首次时间一起进入 TimeParser/操作账本，首次已过时由 `firstFutureReminderOccurrence` 顺延到最近未来周期；同标题/同时间或同标题正文去重；回读 operation ID 与字段。
 - delete：语义候选解析，唯一软删除；多条持久化候选并按序号/多选；完成/删除/关提醒语义分开。
 - update：旧目标与新值分离；可改标题/正文/分类/日期时刻/提醒/优先级/状态；只保留明确改动字段；回读并同步提醒。
 - revert：`revert_previous` 由模型语义判断；`revertLatestUpdate` 仅恢复本次 updatePatch 与提醒快照。
@@ -70,14 +70,14 @@ View/Service → OkHttp/Android 原生插件 → AlarmManager、通知、铃声�
 
 ### 4.4 结果卡
 
-`AssistantActionCard` 仅由 APP 回读构造。create 绿、update 黄、delete 红、duplicate/reverted 中性。字段含 title/content/plan/reminder/offset/changes/reminderStatus/notice。metadata v15 存卡与 feedback；新修改成功后默认立即生效，只提供黄色“撤回本次修改”，撤回走安全回滚并更新原消息；旧 confirmed 元数据只兼容读取。
+`AssistantActionCard` 仅由 APP 回读构造。create 绿、update 黄、delete 红、duplicate/reverted 中性。字段含 title/content/plan/reminder/offset/repeatRule/changes/reminderStatus/notice。metadata v15 存卡与 feedback；新修改成功后默认立即生效，只提供黄色“撤回本次修改”，由 `isAssistantUndoVisible` 按 `occurredAt+5000ms` 判定，5 秒后自动隐藏且重开历史不复现；撤回走安全回滚并更新原消息；旧 confirmed 元数据只兼容读取。
 
 ## 5. 原生提醒
 
 - `ReminderService.schedule` 先写 memo，再调用 NativeReminder；原生校验精确闹钟权限，`setAlarmClock` + PendingIntent。失败写 failed 并抛明确错误。
-- `NativeReminderPlugin` SharedPreferences 保存任务参数；`ReminderReceiver` 到点启动全屏通知与 `ReminderRingService`，按一次/三次和间隔/声音/震动执行，完成后回传 triggered ID。
+- `NativeReminderPlugin` SharedPreferences 保存任务参数；`ReminderReceiver` 到点启动全屏通知与 `ReminderRingService`，按一次/三次和间隔/声音/震动执行，完成后回传 triggered ID。若带 repeatRule，完成本轮最后一声后按 Calendar 推动下一次并继续注册；月重复规则携带 `BYMONTHDAY` 锚点并由 `ReminderRescheduler.nextTriggerTime` 在短月钳制到月末、后续月恢复原日号；`syncTriggered` 把真实一次记入 `reminder_fires`，周期项 SQLite 行仍为 scheduled 并推进 remind_at。
 - `ReminderRescheduler` 在开机/时间/时区/日期广播和冷启动 `rescheduleStored` 重排。
-- `ReminderService.reconcile` 常规只补无 reminder 行或 failed；`includeScheduled` 仅用于备份恢复和权限返回。确保 scheduled 不重复注册造成进页卡顿。
+- `ReminderService.reconcile` 常规只补无 reminder 行或 failed；`includeScheduled` 仅用于备份恢复和权限返回。确保 scheduled 不重复注册造成进页卡顿。`setRepeatRule` 只修改 scheduled 任务，保留原 remind_at/ringCount 并重新注册；已过期卡片由 `MemoStore.toggleMemoAlarm` 拒绝开启。
 - 闹钟页先显示设置/卡片/历史/权限，后台单飞 reconcile；主列表 JOIN memo active/not deleted。状态不设“已过期”：pending/reminded/closed/unconfirmed/failed。
 
 ## 6. 原生语音与模型
@@ -94,10 +94,10 @@ View/Service → OkHttp/Android 原生插件 → AlarmManager、通知、铃声�
 
 ## 8. 更新
 
-- `releaseMetadata.mjs` 生成 `AI-Memo_v<versionName>.apk` 与 `update.json`；`update.json` 字段 versionCode/versionName/apkFile/sha256/size/publishedAt/notes。
+- `.github/workflows/android-build.yml` 在 `main` push 时自动生成版本化 APK、`update.json` 与 `v<versionName>` Release；手动 dispatch 可通过 `publish_release` 关闭发布。`releaseMetadata.mjs` 生成 `AI-Memo_v<versionName>.apk` 与 `update.json`；字段 versionCode/versionName/apkFile/sha256/size/publishedAt/notes。
 - `DefaultUpdateService` 默认 ghproxy、配置优先；官方 manifest `releases/latest/download/update.json`；APK URL 由 repo+tag+file 构造。
-- `useUpdateStore` 全局后台状态并持久化 `update.state.v1`；中断状态 hydrate 成可重试反馈。
-- AppUpdaterPlugin fetch/download/install；expectedSize 用 `call.getData().optLong` 兼容小整数 Integer/Long。下载先写 `.part`，SHA/长度通过后改名；安装预检后 FileProvider + 系统安装器。
+- `useUpdateStore` 全局后台状态并持久化 `update.state.v1`；中断状态 hydrate 成可重试反馈，`reconcileInstalled` 在已安装 versionCode 追平清单后清除旧弹窗/错误，下载失败可由 error 状态重试。`AboutPanel` 用居中不透明渐变大卡片展示版本路线、说明、进度、错误与操作。
+- AppUpdaterPlugin fetch/download 均采用 OkHttp 异步 `enqueue`，网络回调不占 Capacitor 原生桥线程，JS 进度/结果统一投递 Android 主线程；expectedSize 用 `call.getData().optLong` 兼容小整数 Integer/Long。下载先写 `.part`，SHA/长度通过后改名；安装预检后 FileProvider 启动系统安装器；成功启动后主线程 `finishAndRemoveTask` 关闭旧 APP，新版本重启自动清旧提示。
 
 ## 9. UI 交互不变量
 
@@ -105,10 +105,11 @@ View/Service → OkHttp/Android 原生插件 → AlarmManager、通知、铃声�
 - 卡片拖动：主体 600ms 长按，四点 180ms；确认前 8px 移动让滚动，确认后 4px 起步；排序模式禁用拖拽。
 - 所有菜单关闭第一击由遮罩/根 click capture 完整消费；避免 pointerdown 先删遮罩造成 click 穿透。
 - AI 聊天自动贴底：按钮 footer 出现后按最终高度 nextTick+RAF；键盘 resize 同步 visualViewport。
-- Memo 卡片：无正文摘要/创建时间；红字偏移在标题下；淡蓝双时间卡；正常流底栏分类/优先级+操作。
+- Memo 卡片：无正文摘要/创建时间；红字偏移在标题下；淡蓝双时间卡；删除在右上角末位；正常流底栏分类/优先级 + 频率胶囊/喇叭/完成，完成最右。过期卡片喇叭视觉关闭。便签删除在右上角，底栏只放置顶/完成/复制。
+- Android 返回：Confirm/弹层/下拉/历史抽屉先行消费；其余按 vue-router `history.state.back` 逐级后退，深层直达无历史才回父页；`/memo` 2 秒窗口双击退出，首次由 UI store 显示提示条。
 
 ## 10. 自动验证与外部边界
 
-自动：vue-tsc、Vitest 27 文件147用例、Vite build、Cap sync。测试使用 SQL.js 真迁移库和 fake transport/bridge，验证业务边界。
+自动：vue-tsc、Vitest 29 文件158用例、Vite build、Cap sync。测试使用 SQL.js 真迁移库和 fake transport/bridge，验证业务边界。
 
 外部：Java/Gradle 编译，真实 Android AlarmManager/铃声/FGS/权限，SecureStorage/动态图标，IME，真实模型/云语音账号，WebDAV 服务，GitHub Release/Artifact，未知来源授权与 APK 覆盖升级。不得把单测等同于这些验收。

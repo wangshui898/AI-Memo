@@ -11,6 +11,7 @@ import { useAppStore } from '@/stores/app';
 import { usePreferencesStore } from '@/stores/preferences';
 import { useUiStore } from '@/stores/ui';
 import { consumeBack } from '@/utils/backHandler';
+import { hasInAppHistory, shouldExitAfterSecondBack } from '@/utils/backNavigation';
 import { iconBridge } from '@/native/iconBridge';
 import { reminderBridge } from '@/native/reminderBridge';
 import './styles/main.css';
@@ -26,14 +27,34 @@ window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change',
 
 function setupBackNavigation() {
   if (!Capacitor.isNativePlatform()) return;
+  let lastExitPromptAt = 0;
+  router.afterEach(() => {
+    lastExitPromptAt = 0;
+    useUiStore(pinia).hideExitHint();
+  });
   void CapacitorApp.addListener('backButton', () => {
     const ui = useUiStore(pinia);
-    if (ui.confirmVisible) { ui.resolveConfirm(false); return; }
-    if (consumeBack()) return;
+    if (ui.confirmVisible) { lastExitPromptAt = 0; ui.hideExitHint(); ui.resolveConfirm(false); return; }
+    if (consumeBack()) { lastExitPromptAt = 0; ui.hideExitHint(); return; }
     const route = router.currentRoute.value;
     const name = String(route.name ?? '');
     if (name === 'memo') {
-      void CapacitorApp.exitApp();
+      const now = Date.now();
+      if (shouldExitAfterSecondBack(lastExitPromptAt, now)) {
+        lastExitPromptAt = 0;
+        ui.hideExitHint();
+        void CapacitorApp.exitApp();
+      } else {
+        lastExitPromptAt = now;
+        ui.showExitHint('再按一次返回键退出 AI-Memo');
+      }
+      return;
+    }
+    lastExitPromptAt = 0;
+    ui.hideExitHint();
+    // 应用内优先沿真实页面栈返回一格；深层直达没有历史时才回落到对应父页面。
+    if (hasInAppHistory(window.history.state)) {
+      router.back();
       return;
     }
     if (name === 'memo-detail') {
@@ -44,7 +65,11 @@ function setupBackNavigation() {
       void router.replace({ name: 'memo-detail', params: { id: route.params.id } });
       return;
     }
-    // 其它页签、备忘录新增页、设置根页都向备忘录主页收拢
+    if (name === 'note-detail') {
+      void router.replace({ name: 'notes' });
+      return;
+    }
+    // 冷启动直达无历史的页签或新增页时，才回到默认主界面。
     void router.replace({ name: 'memo' });
   });
 }

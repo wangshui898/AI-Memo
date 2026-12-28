@@ -107,4 +107,33 @@ describe('assistant model switching', () => {
     const chatRequest = JSON.parse(String((fetchMock.mock.calls[1]?.[1] as RequestInit).body)) as { model: string };
     expect(chatRequest.model).toBe('model-pro');
   });
+
+  it('shows only the saved model before an online refresh and never injects stale built-in models', async () => {
+    const provider = await services.models.create({ name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', modelName: 'current-private-model', apiKey: 'sk-current' });
+    setActivePinia(createPinia());
+    const store = useAssistantStore();
+    await store.initialize();
+    expect(store.modelCatalogs[provider.id]?.models).toEqual(['current-private-model']);
+    expect(store.modelCatalogs[provider.id]?.models).not.toContain('deepseek-chat');
+  });
+
+  it('refreshes an unsaved draft with its API Key and reports an error instead of falling back to presets', async () => {
+    const provider = await services.models.create({ name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', modelName: 'old-custom-model', apiKey: 'sk-old' });
+    const fetchMock = vi.fn()
+      .mockRejectedValueOnce(new Error('catalog unavailable'))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: [{ id: 'newest-chat' }, { id: 'newest-pro' }] }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const failed = await services.models.fetchAvailableModels(provider.id);
+    expect(failed).toMatchObject({ models: [], source: 'unavailable' });
+    expect(failed.message).toContain('刷新厂商模型失败');
+
+    const missingKey = await services.models.fetchAvailableModelsForDraft({ baseUrl: 'https://draft.example.test/v1', apiKey: '' });
+    expect(missingKey).toMatchObject({ models: [], source: 'unavailable' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const draft = await services.models.fetchAvailableModelsForDraft({ baseUrl: 'https://draft.example.test/v1/', apiKey: 'sk-draft' });
+    expect(draft).toMatchObject({ models: ['newest-chat', 'newest-pro'], source: 'remote' });
+    expect(fetchMock).toHaveBeenLastCalledWith('https://draft.example.test/v1/models', expect.objectContaining({ cache: 'no-store', signal: expect.any(AbortSignal) }));
+  });
 });

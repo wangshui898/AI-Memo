@@ -9,6 +9,7 @@ export interface ConfirmOptions {
 }
 
 let pendingResolver: ((value: boolean) => void) | null = null;
+let exitHintTimer: ReturnType<typeof setTimeout> | null = null;
 
 export const useUiStore = defineStore('ui', {
   state: () => ({
@@ -18,6 +19,8 @@ export const useUiStore = defineStore('ui', {
     confirmText: '确认',
     cancelText: '取消',
     confirmDanger: false,
+    exitHintVisible: false,
+    exitHintText: '',
   }),
   actions: {
     confirm(options: ConfirmOptions): Promise<boolean> {
@@ -35,6 +38,20 @@ export const useUiStore = defineStore('ui', {
       pendingResolver = null;
       this.confirmVisible = false;
       resolver?.(value);
+    },
+    showExitHint(text = '再按一次返回键退出 AI-Memo', duration = 2000) {
+      if (exitHintTimer !== null) clearTimeout(exitHintTimer);
+      this.exitHintText = text;
+      this.exitHintVisible = true;
+      exitHintTimer = setTimeout(() => {
+        exitHintTimer = null;
+        this.exitHintVisible = false;
+      }, Math.max(600, duration));
+    },
+    hideExitHint() {
+      if (exitHintTimer !== null) clearTimeout(exitHintTimer);
+      exitHintTimer = null;
+      this.exitHintVisible = false;
     },
   },
 });

@@ -4,6 +4,18 @@
 
 ## [未发布] - 2026-12-26
 
+### 周期提醒、更新链路与系统返回体验
+
+- **每天/每周/每月重复提醒**：固定协议解锁 `repeat_rule=FREQ=DAILY/WEEKLY/MONTHLY`；`ChatService` 创建备忘录时注册周期原生任务，首次时间已过由 `firstFutureReminderOccurrence` 按本地日历顺延下一次。手动自然语言表单同步支持合法周期与顺延；不支持的高级规则明确拒绝且不写库。`reminderRepeat.ts` 统一标签、规范化、推进和未来时间计算；月重复内部带 `BYMONTHDAY=N` 锚点，短月落到月末后下月恢复原日号，原生 Rescheduler 与 JS 推进保持一致。`ReminderService` 新增 `setRepeatRule` 并保留原提醒时间/次数。
+- **卡片布局与频率控制**：备忘录删除图标移到右上角；底栏右侧固定为频率胶囊→喇叭→完成（完成最右），开启闹钟时显示一次/每天/每周/每月下拉，关闭后胶囊消失；Memo 查询回读 `r.repeat_rule`。已过期卡片喇叭视觉自动关闭，底层保留旧状态，点击继续走“已过期不可开启”提示。便签删除移到右上角，底栏只留置顶/完成/复制，两行结构防误触。
+- **撤回按钮 5 秒自动隐藏**：`assistantUndo.ts` 以修改卡 `occurredAt+5000ms` 判定按钮窗口，`AssistantView` 在回复完成/重开后按截止时间调度隐藏；旧会话不会重新出现过期按钮，自然语言撤回与安全回滚不变。
+- **Actions 自动正式发布**：`.github/workflows/android-build.yml` 在 `main` push 时自动生成 `AI-Memo_v<versionName>.apk`、`update.json` 并 `gh release create --latest`，保留版本化 Artifact；手动 dispatch 仍可填写说明或关闭发布。
+- **更新大卡片与安装闭环**：新增不透明渐变更新的居中大卡，集中显示当前/最新版本、APK 大小、可滚动说明、百分比进度、阶段和错误；下载失败可从 error 状态重试。`reconcileInstalled` 在本机 versionCode 追平清单后清除旧待更新状态，避免新版本重启仍显示“发现新版本”。
+- **原生更新不再堵桥**：`AppUpdaterPlugin` 清单请求与 APK 下载从同步 `execute()` 改为 OkHttp `enqueue` 异步回调，进度/结果回投主线程；下载互斥改用 `AtomicBoolean`，取消/失败/成功均释放状态。系统安装器成功启动后 `finishAndRemoveTask` 关闭旧 APP 任务，避免返回旧页面继续操作或展示过期版本。
+- **模型目录移除预置回退**：`ModelService` 仅返回厂商 `/models` 实际结果，刷新失败返回空列表和原因；新增 `fetchAvailableModelsForDraft` 让新建/编辑表单在保存前凭已填 Key 刷新。`ModelManager` 不再预选第一个内置模型，`AssistantStore` 不再把预置模型拼入下拉；品牌/接口模板仍保留用于图标和地址。
+- **系统返回键逐层**：`main.ts` 优先处理确认框/弹层处理器，再沿 `history.state.back` 逐级后退，深层直达无历史才回落父页；助手/闹钟历史抽屉、模型菜单、卡片下拉、备忘录排序/批量/分类菜单均可被返回键先关闭。主界面 `/memo` 首次返回由 UI store 显示约 2 秒提示条，窗口内第二次才退出；新增 `backNavigation.ts` 纯函数回归窗口边界。
+- **验证**：新增 `assistantUndo.spec.ts`、`backNavigation.spec.ts`，扩展提醒周期/月末锚点/频率切换、模型在线目录/草稿刷新、更新失败重试/升级清旧状态用例；类型检查、Vitest 29 文件 158 用例通过。Java/Gradle 未在本机安装环境编译，异步 OkHttp、安装器关闭任务、自动 Release 真机下载及并发响铃/便签读取需由 GitHub Runner 与用户真机验收。
+
 ### AI 修改默认生效，移除无业务意义的确认按钮
 
 - 修改操作原本就在 `ChatService/AssistantOperationService` 回读成功后立即写入 memo 并同步提醒；旧绿色“确认”只把 `ai_messages.metadata.feedback` 从 pending 改 confirmed，不再次执行业务。现从 `AssistantActionCard` 删除确认按钮和 confirm emit，仅保留黄色“撤回本次修改”。

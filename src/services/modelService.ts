@@ -3,7 +3,6 @@ import type { AiModel, ModelPurpose } from '@/types/models';
 import type { SqliteDriver } from '@/database';
 import { getSecret, removeSecret, setSecret } from '@/security';
 import { createId } from '@/utils/id';
-import { PROVIDER_PRESETS, SPEECH_PROVIDER_PRESETS, type ProviderPreset } from '@/constants/modelPresets';
 
 export const MODEL_API_KEY_SECRET_PREFIX = 'model_api_key:';
 
@@ -25,6 +24,12 @@ export interface ModelInput {
 export interface ConnectionTestResult {
   ok: boolean;
   latencyMs: number;
+  message: string;
+}
+
+export interface ModelCatalogResult {
+  models: string[];
+  source: 'remote' | 'unavailable';
   message: string;
 }
 
@@ -204,26 +209,30 @@ export class DefaultModelService {
     return Boolean(await getSecret(this.apiKeyName(id)));
   }
 
-  async fetchAvailableModels(id: string): Promise<{ models: string[]; source: 'remote' | 'preset'; message: string }> {
+  /** 在线模型目录只信任厂商 /models 返回值，不再回退到应用内置的静态模型名。 */
+  async fetchAvailableModels(id: string): Promise<ModelCatalogResult> {
     const model = await this.findById(id);
     if (!model) {
-      return { models: [], source: 'preset', message: '模型不存在。' };
-    }
-    const presets = model.purpose === 'speech' ? SPEECH_PROVIDER_PRESETS : PROVIDER_PRESETS;
-    const preset = this.findPreset(model.baseUrl, presets);
-    const presetModels = preset?.models.map((item) => item.id).filter(Boolean) ?? [];
-    if (model.purpose === 'speech') {
-      return {
-        models: presetModels,
-        source: 'preset',
-        message: presetModels.length ? '语音模型使用预制列表；如厂商新增模型，可在高级设置手动填写模型 ID。' : '自定义语音接口请手动填写模型 ID。',
-      };
+      return { models: [], source: 'unavailable', message: '模型不存在。' };
     }
     const apiKey = await getSecret(this.apiKeyName(id));
     if (!apiKey) {
-      return { models: presetModels, source: 'preset', message: '未配置 API Key，显示预制模型列表。' };
+      return { models: [], source: 'unavailable', message: '请先配置 API Key，再刷新厂商当前可用模型。' };
     }
-    const endpoint = /\/v\d+$/i.test(model.baseUrl) ? `${model.baseUrl}/models` : `${model.baseUrl}/v1/models`;
+    return this.fetchRemoteCatalog(model.baseUrl, apiKey);
+  }
+
+  /** 新建/编辑表单使用：允许在 API Key 尚未保存前即时刷新，且不回退任何预置模型。 */
+  async fetchAvailableModelsForDraft(input: { id?: string | null; baseUrl: string; apiKey?: string }): Promise<ModelCatalogResult> {
+    const apiKey = input.apiKey?.trim() || (input.id ? await getSecret(this.apiKeyName(input.id)) : null);
+    if (!apiKey) return { models: [], source: 'unavailable', message: '请先填写 API Key，再点击刷新获取厂商当前可用模型。' };
+    if (!input.baseUrl.trim()) return { models: [], source: 'unavailable', message: '请先填写接口地址 Base URL。' };
+    return this.fetchRemoteCatalog(input.baseUrl, apiKey);
+  }
+
+  private async fetchRemoteCatalog(baseUrl: string, apiKey: string): Promise<ModelCatalogResult> {
+    const normalizedBaseUrl = baseUrl.trim().replace(/\/+$/, '');
+    const endpoint = /\/v\d+$/i.test(normalizedBaseUrl) ? `${normalizedBaseUrl}/models` : `${normalizedBaseUrl}/v1/models`;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10_000);
     try {
@@ -236,9 +245,11 @@ export class DefaultModelService {
       if (!remote.length) {
         throw new Error('厂商未返回模型列表');
       }
-      return { models: [...new Set([...remote, ...presetModels])], source: 'remote', message: `已从厂商更新 ${remote.length} 个模型。` };
+      const models = [...new Set(remote)];
+      return { models, source: 'remote', message: `已从厂商刷新 ${models.length} 个当前可用模型。` };
     } catch (error) {
-      return { models: presetModels, source: 'preset', message: `在线更新失败，已使用预制列表：${error instanceof Error ? error.message : '网络错误'}` };
+      const reason = error instanceof Error ? error.message : '网络错误';
+      return { models: [], source: 'unavailable', message: `刷新厂商模型失败：${reason}。请检查 API Key、接口地址与网络后重试。` };
     } finally {
       clearTimeout(timeout);
     }
@@ -278,15 +289,6 @@ export class DefaultModelService {
 
   private apiKeyName(id: string): string {
     return `${MODEL_API_KEY_SECRET_PREFIX}${id}`;
-  }
-
-  private findPreset(baseUrl: string, presets: ProviderPreset[]): ProviderPreset | undefined {
-    const endpoint = baseUrl.trim().replace(/\/+$/, '').toLowerCase();
-    return presets.find((item) => {
-      if (!item.baseUrl) return false;
-      const presetEndpoint = item.baseUrl.trim().replace(/\/+$/, '').toLowerCase();
-      return endpoint === presetEndpoint || endpoint.startsWith(`${presetEndpoint}/`) || presetEndpoint.startsWith(`${endpoint}/`);
-    });
   }
 
   private async clearDefault(purpose: ModelPurpose): Promise<void> {

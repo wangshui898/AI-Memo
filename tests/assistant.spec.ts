@@ -222,16 +222,23 @@ describe('single memo assistant closed loop', () => {
     expect(await services.quickNotes.list()).toHaveLength(0);
   });
 
-  it('does not drop repeated reminders or turn cancel-reminder into memo deletion', async () => {
+  it('creates daily repeated reminders and keeps cancel-reminder separate from memo deletion', async () => {
     replies.push(JSON.stringify({ action: 'create', title: '吃药', date_expr: 'today', time_expr: '22:00', repeat_rule: 'FREQ=DAILY', schedule_requested: true }));
     const repeating = await new ChatService().send({ userMessage: '每天晚上十点提醒我吃药' });
-    expect(repeating.finalText).toContain('还不能设置重复提醒');
-    expect(repeating.finalText).toContain('没有写入');
-    expect(await services.memo.list()).toHaveLength(0);
+    expect(repeating.finalText).toContain('每天重复');
+    expect(repeating.card?.items[0]).toMatchObject({ title: '吃药', repeatRule: 'FREQ=DAILY' });
+    const repeatedMemo = (await services.memo.list()).find((item) => item.title === '吃药');
+    expect(repeatedMemo?.reminderRepeatRule).toBe('FREQ=DAILY');
+    expect(repeatedMemo?.reminderStatus).toBe('scheduled');
 
-    const memo = await services.memo.create({ title: '吃药', scheduledAt: NOW + 3_600_000 });
+    replies.push(JSON.stringify({ action: 'create', title: '接孩子', date_expr: 'today', time_expr: '09:00', repeat_rule: 'FREQ=DAILY', schedule_requested: true }));
+    const rolled = await new ChatService().send({ userMessage: '每天上午九点提醒我接孩子' });
+    expect(rolled.card?.items[0]?.scheduledAt).toBe(new Date(2026, 11, 26, 9, 0, 0, 0).getTime());
+    expect((await services.memo.list()).find((item) => item.title === '接孩子')?.reminderRepeatRule).toBe('FREQ=DAILY');
+
+    const memo = await services.memo.create({ title: '提醒开关', scheduledAt: NOW + 3_600_000 });
     await services.reminder.schedule(memo.id, memo.scheduledAt as number);
-    replies.push(JSON.stringify({ action: 'delete', target: { query: '吃药', kind: 'auto' } }));
+    replies.push(JSON.stringify({ action: 'delete', target: { query: '提醒开关', kind: 'auto' } }));
     const reminderOnly = await new ChatService().send({ userMessage: '取消提醒' });
     expect(reminderOnly.finalText).toContain('提醒已关闭');
     expect((await services.memo.findById(memo.id))?.deletedAt).toBeNull();

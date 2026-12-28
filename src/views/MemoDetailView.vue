@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { getServiceRegistry } from '@/services/runtime';
 import { useMemoStore } from '@/stores/memo';
@@ -9,6 +9,7 @@ import type { Category, Memo } from '@/types/models';
 import type { ReminderListItem } from '@/services';
 import { formatDateTime, fromDateTimeLocal, priorityLabel, resolveTimezone, toDateTimeLocal } from '@/utils/format';
 import { reminderTriggerAt } from '@/utils/reminderTime';
+import { setBackHandler } from '@/utils/backHandler';
 
 const route = useRoute();
 const router = useRouter();
@@ -22,6 +23,7 @@ const error = ref('');
 const categoryMenuOpen = ref(false);
 const reminderWarning = computed(() => typeof route.query.reminderWarning === 'string' ? route.query.reminderWarning : '');
 const schedulePickerValue = computed(() => memo.value?.scheduledAt ? toDateTimeLocal(memo.value.scheduledAt) : '');
+let disposeBack: (() => void) | null = null;
 
 const memoId = computed(() => (typeof route.params.id === 'string' ? route.params.id : ''));
 const category = computed(() => memoStore.categories.find((item) => item.id === memo.value?.categoryId) ?? null);
@@ -159,7 +161,14 @@ async function removeMemo() {
   }
 }
 
-onMounted(loadMemo);
+onMounted(() => {
+  disposeBack = setBackHandler(() => {
+    if (categoryMenuOpen.value) { categoryMenuOpen.value = false; return true; }
+    return false;
+  });
+  void loadMemo();
+});
+onBeforeUnmount(() => disposeBack?.());
 </script>
 
 <template>

@@ -8,6 +8,7 @@ import { useAppStore } from '@/stores/app';
 import { useMemoStore } from '@/stores/memo';
 import { usePreferencesStore } from '@/stores/preferences';
 import { useUiStore } from '@/stores/ui';
+import { setBackHandler } from '@/utils/backHandler';
 import { crossedMemoTimeBoundary } from '@/utils/memoTimeState';
 import {
   DEFAULT_MEMO_SORT,
@@ -17,6 +18,7 @@ import {
   type MemoSortField,
   type MemoSortState,
 } from '@/utils/memoSort';
+import type { ReminderRepeatRule } from '@/utils/reminderRepeat';
 
 const appStore = useAppStore();
 const memoStore = useMemoStore();
@@ -26,6 +28,7 @@ const listRef = ref<HTMLElement | null>(null);
 const completingId = ref<string | null>(null);
 const alarmBusyId = ref<string | null>(null);
 const categoryBusyId = ref<string | null>(null);
+const repeatBusyId = ref<string | null>(null);
 const currentTime = ref(Date.now());
 const batchMode = ref(false);
 const selectedIds = ref<string[]>([]);
@@ -33,6 +36,7 @@ const bulkBusy = ref(false);
 const sortMenuOpen = ref(false);
 const memoSort = ref<MemoSortState>({ ...DEFAULT_MEMO_SORT });
 let clockTimer: number | null = null;
+let disposeBack: (() => void) | null = null;
 
 const visibleCategories = computed(() => {
   const all = memoStore.enabledCategories;
@@ -169,6 +173,15 @@ async function setCategory(id: string, categoryId: string | null) {
   finally { categoryBusyId.value = null; }
 }
 
+async function setRepeatRule(id: string, repeatRule: ReminderRepeatRule) {
+  if (repeatBusyId.value) return;
+  repeatBusyId.value = id;
+  memoStore.error = null;
+  try { await memoStore.setMemoRepeatRule(id, repeatRule); }
+  catch (cause) { memoStore.error = cause instanceof Error ? cause.message : '修改提醒频率失败。'; }
+  finally { repeatBusyId.value = null; }
+}
+
 async function clearCurrentView() {
   if (bulkBusy.value || !canClearCurrentView.value) return;
   const view = memoStore.smartFilter;
@@ -240,10 +253,16 @@ function tickMemoClock() {
   }
 }
 onMounted(() => {
+  disposeBack = setBackHandler(() => {
+    if (sortMenuOpen.value) { sortMenuOpen.value = false; return true; }
+    if (batchMode.value) { exitBatchMode(); return true; }
+    return false;
+  });
   clockTimer = window.setInterval(tickMemoClock, 1000);
   void memoStore.resetSmartFilter(false).then(() => memoStore.initialize());
 });
 onBeforeUnmount(() => {
+  disposeBack?.();
   if (clockTimer !== null) window.clearInterval(clockTimer);
 });
 </script>
@@ -338,6 +357,7 @@ onBeforeUnmount(() => {
         :completing="completingId === memo.id"
         :alarm-busy="alarmBusyId === memo.id"
         :category-busy="categoryBusyId === memo.id"
+        :repeat-busy="repeatBusyId === memo.id"
         :reorder-disabled="sortActive"
         :selectable="batchMode && memo.deletedAt !== null"
         :selected="selectedIds.includes(memo.id)"
@@ -347,6 +367,7 @@ onBeforeUnmount(() => {
         @toggle-complete="toggleComplete"
         @toggle-reminder="toggleAlarm"
         @set-category="setCategory"
+        @set-repeat-rule="setRepeatRule"
         @restore="memoStore.restoreMemo"
         @delete="deleteMemo"
         @select="toggleSelection"

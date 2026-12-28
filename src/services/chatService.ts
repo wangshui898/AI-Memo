@@ -21,6 +21,7 @@ import type { AiAgent, AiModel } from '@/types/models';
 import { createId } from '@/utils/id';
 import { applyExplicitAdvanceReminder } from '@/utils/reminderOffset';
 import { reminderTriggerAt } from '@/utils/reminderTime';
+import { firstFutureReminderOccurrence, isSupportedReminderRepeatRule, normalizeReminderRepeatRule } from '@/utils/reminderRepeat';
 import type { AssistantMemoUpdatePatch, AssistantOperation, OperationCandidate } from './assistantOperationService';
 import type { AssistantActionCard } from '@/types/assistantCards';
 import type { ServiceRegistry } from './index';
@@ -331,11 +332,12 @@ export class ChatService {
     if (pending) await operations.updatePlanned(pending.id, 'create', payload);
     else await operations.create({ id: operationId, conversationId: input.conversationId ?? null, userMessage: input.userMessage, action: 'create', payload });
 
-    if (args.repeatRule || (explicitReminderLanguage && /(每天|每晚|每周|每月|每年|工作日)/.test(input.userMessage))) {
-      const message = 'AI 助手目前还不能设置重复提醒，本次没有写入。请在新建备忘录页手动设置提醒和重复规则。';
+    if (args.repeatRule && !isSupportedReminderRepeatRule(args.repeatRule)) {
+      const message = '目前只支持每天、每周或每月重复提醒，本次没有写入。请在新建备忘录页手动设置。';
       await operations.markFailed(operationId, message);
       return this.reply(message, operationId);
     }
+    const repeatRule = normalizeReminderRepeatRule(args.repeatRule);
 
     const combinedText = `${args.title ?? ''} ${args.content ?? ''}`.trim();
     if (!args.title && !args.content) {
@@ -353,15 +355,24 @@ export class ChatService {
         return this.reply(message, operationId);
       }
       const parsed = new TimeParser().parse({ dateExpr: args.dateExpr, timeExpr: args.timeExpr, repeatRule: args.repeatRule }, now);
-      if (parsed.clarification || parsed.timestamp === null) {
+      if (repeatRule && parsed.timestamp !== null && parsed.clarification === 'past_time') {
+        scheduledAt = firstFutureReminderOccurrence(parsed.timestamp, repeatRule, now);
+        if (scheduledAt === null) {
+          const message = '无法计算下一次重复提醒时间，请换一个更近的开始时间。';
+          await operations.markFailed(operationId, message);
+          return this.reply(message, operationId);
+        }
+        scheduledTimezone = parsed.timezone;
+      } else if (parsed.clarification || parsed.timestamp === null) {
         const question = parsed.clarification === 'past_time'
           ? '这个时间已经过去了，请告诉我新的具体日期和时间。'
           : args.dateExpr && !args.timeExpr ? '具体几点？请告诉我时间。' : '我还没听清具体日期和时间，能再说得具体一些吗？';
         await operations.awaitInput(operationId, 'create', { ...payload, scheduleRequested: true }, question, input.userMessage);
         return this.reply(question, operationId);
+      } else {
+        scheduledAt = parsed.timestamp;
+        scheduledTimezone = parsed.timezone;
       }
-      scheduledAt = parsed.timestamp;
-      scheduledTimezone = parsed.timezone;
     } else if (args.remindInMinutes !== null) {
       if (args.remindInMinutes <= 0) {
         const message = '延后提醒的分钟数必须大于 0。';
@@ -373,6 +384,11 @@ export class ChatService {
     } else if (args.remindBeforeMinutes !== null || args.remindAfterMinutes !== null) {
       const question = '提前或延后提醒需要一个明确的事项时间，请告诉我具体日期和时间。';
       await operations.awaitInput(operationId, 'create', { ...payload, scheduleRequested: true }, question, input.userMessage);
+      return this.reply(question, operationId);
+    }
+    if (repeatRule && scheduledAt === null) {
+      const question = '重复提醒需要开始日期和具体时间，请告诉我第一次提醒安排在什么时候。';
+      await operations.awaitInput(operationId, 'create', { ...payload, repeatRule, scheduleRequested: true }, question, input.userMessage);
       return this.reply(question, operationId);
     }
 
@@ -397,6 +413,7 @@ export class ChatService {
           timezone: scheduledTimezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'Asia/Shanghai',
           remindBeforeMinutes,
           remindAfterMinutes,
+          repeatRule,
           priority: args.priority ?? 'normal',
         });
         return this.reply(result.summary, operationId, result.card);

@@ -17,9 +17,9 @@
 - 唯有 `builtin-general`“备忘录智能体”。不得恢复多智能体路由、自由 Tool Calling 循环或独立提示词管理设置。
 - 模型只返回固定 JSON 意图参数；不返回最终时间戳，不执行 SQL，不自行宣布成功。APP 负责 TimeParser、schema、业务校验、追问、候选、UUID、回读与回滚。
 - AI 写操作必须写 `assistant_operations`、关联业务 operation ID、写入后回读、失败可解释；重复请求幂等。
-- 提醒必须由 Android 原生 AlarmManager/通知/前台铃声服务完成；重启、时区与改时由原生广播恢复。注册失败保留备忘录并明确提示。
+- 提醒必须由 Android 原生 AlarmManager/通知/前台铃声服务完成；每天/每周/每月周期由原生 Receiver 推进，重启、时区与改时由原生广播恢复。注册失败保留备忘录并明确提示。
 - API Key、WebDAV 密码只进入 SecureStorage；不进仓库、日志、普通备份或 Pinia 持久化。
-- 更新只接受 HTTPS；APK 必须校验大小/SHA/包名/更高 versionCode，最终由系统安装器校验签名，不尝试绕过系统确认。
+- 更新只接受 HTTPS；APK 必须校验大小/SHA/包名/更高 versionCode，最终由系统安装器校验签名，不尝试绕过系统确认。OkHttp 更新网络必须异步执行，不得阻塞共享 Capacitor 原生桥。
 - 历史和现有交互中的产品边界以 V5.0 为准，例如：单一智能体、云端语音输入服务、便签独立详情、分类/优先级可在卡片底栏修改、更新由 GitHub Release 驱动。
 
 ## 文档维护
@@ -45,7 +45,7 @@
 ## 密钥与发布
 
 - Release 签名使用 `KEYSTORE_BASE64/KEYSTORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD` Secrets。
-- 普通 push 只上传版本化 Artifact；手动 workflow_dispatch 默认发布正式 Release 与 `update.json`。
+- `main` push 自动发布正式 Release、`update.json` 和版本化 Artifact；手动 workflow_dispatch 可填更新说明或关闭发布。
 - 不可提交 keystore、密码、API Key、WebDAV 密码。
 
 ## 完成定义

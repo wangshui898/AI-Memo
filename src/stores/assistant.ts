@@ -1,6 +1,5 @@
 import { defineStore } from 'pinia';
 import { SINGLE_ASSISTANT_ID } from '@/ai';
-import { providerForModelRecord } from '@/constants/modelPresets';
 import { ChatService } from '@/services';
 import { getServiceRegistry } from '@/services/runtime';
 import type { AiAgent, AiMessage, AiModel } from '@/types/models';
@@ -29,9 +28,8 @@ interface ModelCatalogState {
   loading: boolean;
 }
 
-function presetCatalog(model: AiModel): string[] {
-  const preset = providerForModelRecord(model)?.models.map((item) => item.id).filter(Boolean) ?? [];
-  return [...new Set([model.modelName, ...preset].filter(Boolean))];
+function configuredCatalog(model: AiModel): string[] {
+  return model.modelName ? [model.modelName] : [];
 }
 
 export const useAssistantStore = defineStore('assistant', {
@@ -89,7 +87,7 @@ export const useAssistantStore = defineStore('assistant', {
         const previous = this.modelCatalogs[model.id];
         const models = previous?.models?.length
           ? [...new Set([model.modelName, ...previous.models].filter(Boolean))]
-          : presetCatalog(model);
+          : configuredCatalog(model);
         catalogs[model.id] = { models, message: previous?.message ?? '', loading: previous?.loading ?? false };
       }
       this.modelCatalogs = catalogs;
@@ -148,7 +146,7 @@ export const useAssistantStore = defineStore('assistant', {
     async refreshModelCatalog(modelId: string) {
       const model = this.models.find((item) => item.id === modelId);
       if (!model) return;
-      const previous = this.modelCatalogs[modelId] ?? { models: presetCatalog(model), message: '', loading: false };
+      const previous = this.modelCatalogs[modelId] ?? { models: configuredCatalog(model), message: '', loading: false };
       if (previous.loading) return;
       this.modelCatalogs = { ...this.modelCatalogs, [modelId]: { ...previous, loading: true, message: '正在刷新模型列表…' } };
       try {

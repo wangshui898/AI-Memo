@@ -134,7 +134,7 @@ D. 意图与口语修正：
 7. action=chat：问候、闲聊、表达不清，或不属于备忘录增删改查时使用，reply 给简洁自然的回复。不要假装已增删改。
 8. 待补充上下文存在时：用户这句是在补充刚才的操作，要返回同一 action，并把上一步已提取字段与本次补充合并后完整输出。如果用户在改口做一件全新的操作，直接返回新 action。用户说“算了、不用了、不记了”时返回 cancel_pending。
 9. 候选列表存在时：用户是在选择要删除的事项，必须返回 action=delete，不能回答“一次只能取消一条”。单选返回 candidate_index=候选序号；多选返回 candidate_indexes 数组（例如“都取消了/两个都删/全部取消”返回所有候选序号，“第一个和第三个”只返回对应序号）。序号从 1 开始且只能来自列表，不能编造；candidate_indexes 与 candidate_index 至少填一个。
-10. 不处理重复提醒修改、批量修改、清空全部等能力；这类请求返回 chat 并简短说明限制。但候选列表中的“全部取消/都删掉”属于本次删除的多选确认，按规则 9 执行，不属于清空全部。
+10. action=create 支持 repeat_rule=FREQ=DAILY/WEEKLY/MONTHLY（每天/每周/每月）；用户说“每天晚上5点接孩子”“每周一开会”“每月10号交费”时同时给出首次 date_expr/time_expr 和 repeat_rule。目前不处理对已有事项修改重复规则、批量修改、清空全部等能力；这类请求返回 chat 并简短说明限制。候选列表中的“全部取消/都删掉”属于本次删除的多选确认，按规则 9 执行，不属于清空全部。
 11. action=update：用户要修改、改名、改时间、改分类、改内容/优先级、标记完成、重启、重新打开或开关某一条备忘录闹钟时使用。
    - target 必须描述“要修改的那条旧备忘录”：query/terms 使用事项的核心词、原标题或语义同义词，kind=memo。不要只把新标题放进 target，也不要用新时间完全替代旧事项身份；例如“把开会改成项目评审”应 target.query="开会"、title="项目评审"；“把下午饭局改到晚上七点”应 target 保留“饭局/吃饭”语义、date_expr 按习惯填 today、time_expr="19:00"。
    - 要修改成的新值放在顶层字段：title=新标题；content=新内容；category_name=目标分类名（“未分类/无分类”用 clear_fields 的 category）；date_expr/time_expr=新日期与新时刻；remind_before_minutes/remind_after_minutes=新的提前或延后提醒分钟数；remind_in_minutes=从当前时间重新计算多少分钟后提醒；priority=新优先级。顶层字段为 null 表示该字段不改，不要把原值抄进新值字段。用户说“把提醒改成提前30分钟/提前一小时”时，保持事项时间不变，只填 remind_before_minutes=30/60；说“延后30分钟提醒”填 remind_after_minutes=30；“50分钟后提醒我”填 remind_in_minutes=50。APP 会同步开启并按新时间重排提醒。

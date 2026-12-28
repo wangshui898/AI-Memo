@@ -10,6 +10,7 @@ import type { SqliteDriver } from '@/database';
 import { getSecret } from '@/security';
 import type { MemoPriority } from '@/types/models';
 import { applyExplicitAdvanceReminder } from '@/utils/reminderOffset';
+import { firstFutureReminderOccurrence, isSupportedReminderRepeatRule, normalizeReminderRepeatRule } from '@/utils/reminderRepeat';
 import { DefaultAgentService } from './agentService';
 import { DefaultCategoryService } from './categoryService';
 import { DefaultModelService } from './modelService';
@@ -119,7 +120,9 @@ export class MemoVoiceExtractionService {
           ?? categories.find((item) => plan.categoryName && item.name.includes(plan.categoryName))
         : null;
       const priority: MemoPriority = plan.priority ?? 'normal';
-      const repeatRule = plan.repeatRule?.trim() || null;
+      const requestedRepeatRule = plan.repeatRule?.trim() || null;
+      const repeatSupported = !requestedRepeatRule || isSupportedReminderRepeatRule(requestedRepeatRule);
+      const repeatRule = repeatSupported ? normalizeReminderRepeatRule(requestedRepeatRule) : null;
       let scheduledAt: number | null = null;
       let timezone: string | null = null;
       let warning: string | null = null;
@@ -130,7 +133,11 @@ export class MemoVoiceExtractionService {
 
       if (plan.dateExpr || plan.timeExpr) {
         const parsedTime = new TimeParser().parse({ dateExpr: plan.dateExpr, timeExpr: plan.timeExpr, repeatRule }, now);
-        if (parsedTime.timestamp !== null && parsedTime.clarification === null) {
+        if (repeatRule && parsedTime.timestamp !== null && parsedTime.clarification === 'past_time') {
+          scheduledAt = firstFutureReminderOccurrence(parsedTime.timestamp, repeatRule, now);
+          timezone = parsedTime.timezone;
+          if (scheduledAt === null) warning = '无法计算下一次重复提醒时间，请重新选择计划时间。';
+        } else if (parsedTime.timestamp !== null && parsedTime.clarification === null) {
           scheduledAt = parsedTime.timestamp;
           timezone = parsedTime.timezone;
         } else {
@@ -156,6 +163,11 @@ export class MemoVoiceExtractionService {
         warning = '一条提醒不能同时提前和延后，请保留其中一种。';
       } else if ((remindBeforeMinutes > 0 || remindAfterMinutes > 0) && scheduledAt === null) {
         warning = '提前或延后提醒需要明确的计划时间，请先补全日期和时间。';
+      }
+      if (!repeatSupported) {
+        warning = '重复提醒目前只支持每天、每周或每月，请重新选择频率。';
+      } else if (repeatRule && scheduledAt === null && !warning) {
+        warning = '重复提醒需要先选择一个未来的开始日期和具体时间。';
       }
       if (plan.action !== 'create' && !plan.title && !plan.content) {
         warning = '这段语音没有形成完整的新建事项参数，已将转写填入表单，请手动调整。';

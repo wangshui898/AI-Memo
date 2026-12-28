@@ -8,7 +8,7 @@ function memo(id: string, patch: Partial<MemoListItem>): MemoListItem {
     remindBeforeMinutes: 0, remindAfterMinutes: 0, priority: 'normal', status: 'active', source: 'manual',
     createdAt: 1, updatedAt: 1, completedAt: null, pinnedAt: null, deletedAt: null,
     assistantOperationId: null, categoryName: null, categoryIcon: null, categoryColor: null,
-    reminderStatus: null, reminderAt: null, ...patch,
+    reminderStatus: null, reminderAt: null, reminderRepeatRule: null, ...patch,
   };
 }
 

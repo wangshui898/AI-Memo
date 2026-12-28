@@ -12,6 +12,7 @@ import type {
 import type { Category, Memo } from '@/types/models';
 import { useAppStore, type CategoryFilter } from './app';
 import { reminderTriggerAt } from '@/utils/reminderTime';
+import type { ReminderRepeatRule } from '@/utils/reminderRepeat';
 
 const EMPTY_STATS: MemoStats = {
   allPending: 0,
@@ -231,16 +232,23 @@ export const useMemoStore = defineStore('memo', {
       if (!memo || memo.deletedAt || memo.status !== 'active') throw new Error('当前备忘录无法设置闹钟。');
       const reminder = getServiceRegistry().reminder;
       const alarmOn = memo.reminderStatus === 'scheduled';
+      const triggerAt = memo.scheduledAt ? reminderTriggerAt(memo.scheduledAt, memo.remindBeforeMinutes, memo.remindAfterMinutes) : 0;
+      if (memo.scheduledAt !== null && memo.scheduledAt <= Date.now()) {
+        throw new Error('这个备忘录已经过期，闹钟不可再开启，请先调整计划时间。');
+      }
       if (alarmOn) {
         await reminder.cancelByMemoId(id);
       } else {
-        const triggerAt = memo.scheduledAt ? reminderTriggerAt(memo.scheduledAt, memo.remindBeforeMinutes, memo.remindAfterMinutes) : 0;
         if (!memo.scheduledAt || triggerAt <= Date.now()) {
           throw new Error(memo.remindBeforeMinutes > 0 ? '这个提前提醒时间已经过去，请调整提醒时间。' : '请先为备忘录设置未来的计划时间。');
         }
         const existing = await reminder.findByMemoId(id);
         await reminder.schedule(id, triggerAt, existing?.repeatRule ?? null);
       }
+      await this.refreshAll();
+    },
+    async setMemoRepeatRule(id: string, repeatRule: ReminderRepeatRule) {
+      await getServiceRegistry().reminder.setRepeatRule(id, repeatRule);
       await this.refreshAll();
     },
     async reopenMemo(id: string): Promise<Memo | null> {
