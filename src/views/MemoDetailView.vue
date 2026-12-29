@@ -138,7 +138,7 @@ async function rescheduleAfterEdit(updated: Memo, previous: ReminderListItem | n
     error.value = '修改已保存，但新的提醒时间已经过去，原闹钟已关闭。';
     return;
   }
-  await getServiceRegistry().reminder.schedule(updated.id, triggerAt, previous.repeatRule);
+  await getServiceRegistry().reminder.schedule(updated.id, triggerAt, previous.repeatRule, null, true);
 }
 
 async function persistMemoPatch(patch: { title?: string; content?: string; categoryId?: string | null; scheduledAt?: number | null; timezone?: string | null; remindBeforeMinutes?: number; remindAfterMinutes?: number; priority?: MemoPriority }, reschedule = false): Promise<boolean> {

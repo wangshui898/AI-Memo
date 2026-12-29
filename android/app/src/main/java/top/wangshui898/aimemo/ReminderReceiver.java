@@ -36,7 +36,7 @@ public class ReminderReceiver extends BroadcastReceiver {
         boolean vibrateEnabled = intent.getBooleanExtra("vibrateEnabled", true);
         long triggerAt = intent.getLongExtra("triggerAt", System.currentTimeMillis());
         long originalTriggerAt = intent.getLongExtra("originalTriggerAt", triggerAt);
-        ReminderNotifications.show(context, id, title, body, originalTriggerAt, soundEnabled, vibrateEnabled);
+        boolean ringStarted = false;
         if (soundEnabled || vibrateEnabled) {
             Intent ring = new Intent(context, ReminderRingService.class);
             ring.setAction(ReminderRingService.ACTION_START);
@@ -46,7 +46,17 @@ public class ReminderReceiver extends BroadcastReceiver {
             ring.putExtra("triggerAt", originalTriggerAt);
             ring.putExtra("soundEnabled", soundEnabled);
             ring.putExtra("vibrateEnabled", vibrateEnabled);
-            try { ContextCompat.startForegroundService(context, ring); } catch (Exception ignored) {}
+            try {
+                ContextCompat.startForegroundService(context, ring);
+                ringStarted = true;
+            } catch (Exception ignored) {}
+        }
+        if (!ringStarted) {
+            if (soundEnabled || vibrateEnabled) {
+                ReminderNotifications.showFallbackAudio(context, id, title, body, originalTriggerAt, soundEnabled, vibrateEnabled);
+            } else {
+                ReminderNotifications.show(context, id, title, body, originalTriggerAt, soundEnabled, vibrateEnabled);
+            }
         }
 
         if (ringIndex + 1 < ringCount) {
@@ -101,6 +111,8 @@ public class ReminderReceiver extends BroadcastReceiver {
             show.putExtra("title", title);
             show.putExtra("body", body == null ? "" : body);
             show.putExtra("triggerAt", triggerAt);
+            show.putExtra("soundEnabled", soundEnabled);
+            show.putExtra("vibrateEnabled", vibrateEnabled);
             show.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             PendingIntent showIntent = PendingIntent.getActivity(context, id.hashCode(), show, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             manager.setAlarmClock(new AlarmManager.AlarmClockInfo(triggerAt, showIntent), pending);

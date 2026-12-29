@@ -14,9 +14,18 @@ final class ReminderNotifications {
 
     private ReminderNotifications() {}
 
+    static int fallbackId(String id) {
+        return ("ai_memo_fallback:" + id).hashCode();
+    }
+
     static Notification build(Context context, String id, String title, String body, long triggerAt,
                               boolean soundEnabled, boolean vibrateEnabled) {
         String channelId = ReminderChannels.ensure(context, soundEnabled, vibrateEnabled);
+        return buildWithChannel(context, channelId, id, title, body, triggerAt, true);
+    }
+
+    private static Notification buildWithChannel(Context context, String channelId, String id, String title,
+                                                 String body, long triggerAt, boolean alertOnce) {
         Intent open = new Intent(context, ReminderAlarmActivity.class);
         open.setAction(ACTION_ALARM_SCREEN);
         open.putExtra("id", id);
@@ -33,7 +42,7 @@ final class ReminderNotifications {
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setOnlyAlertOnce(true)
+            .setOnlyAlertOnce(alertOnce)
             .setOngoing(true)
             .setAutoCancel(false)
             .setContentIntent(content)
@@ -50,5 +59,33 @@ final class ReminderNotifications {
         } catch (Exception ignored) {
             // 通知权限被拒时仍继续启动前台铃声服务。
         }
+    }
+
+    /** 后台不允许启动前台服务或播放失败时，改用系统通知渠道播放闹铃，避免静默丢提醒。 */
+    static void showFallbackAudio(Context context, String id, String title, String body, long triggerAt,
+                                  boolean soundEnabled, boolean vibrateEnabled) {
+        if (!soundEnabled && !vibrateEnabled) {
+            show(context, id, title, body, triggerAt, soundEnabled, vibrateEnabled);
+            return;
+        }
+        NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager == null) return;
+        try {
+            String channelId = ReminderChannels.ensureFallbackAudio(context, soundEnabled, vibrateEnabled);
+            manager.notify(fallbackId(id), buildWithChannel(context, channelId, id, title, body, triggerAt, false));
+        } catch (Exception ignored) {}
+    }
+
+    static void cancelFallback(Context context, String id) {
+        NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager == null) return;
+        try { manager.cancel(fallbackId(id)); } catch (Exception ignored) {}
+    }
+
+    static void cancel(Context context, String id) {
+        NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager == null) return;
+        try { manager.cancel(id.hashCode()); } catch (Exception ignored) {}
+        try { manager.cancel(fallbackId(id)); } catch (Exception ignored) {}
     }
 }

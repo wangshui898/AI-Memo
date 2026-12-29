@@ -137,7 +137,7 @@ describe('memo card completion state', () => {
     await services.reminder.schedule(memo.id, future, 'FREQ=DAILY');
     await services.reminder.cancelByMemoId(memo.id);
     await services.memo.update(memo.id, { scheduledAt: Date.now() - 86_400_000 });
-    const scheduleSpy = vi.spyOn(reminderBridge, 'schedule').mockResolvedValue({ scheduled: true, notificationId: 7788 });
+    const scheduleSpy = vi.spyOn(reminderBridge, 'schedule').mockResolvedValue({ scheduled: true, notificationId: 7788, exact: true });
     setActivePinia(createPinia());
     const store = useMemoStore();
     await store.initialize();

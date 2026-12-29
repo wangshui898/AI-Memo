@@ -396,7 +396,7 @@ export class AssistantOperationService {
       return { scheduled: false, warning: null, disabled: true };
     }
     try {
-      const reminder = await this.reminders.schedule(memoId, reminderTriggerAt(scheduledAt, remindBeforeMinutes, remindAfterMinutes), repeatRule);
+      const reminder = await this.reminders.schedule(memoId, reminderTriggerAt(scheduledAt, remindBeforeMinutes, remindAfterMinutes), repeatRule, null, true);
       const verified = await this.reminders.findByMemoId(memoId);
       if (reminder.status !== 'scheduled' || verified?.status !== 'scheduled') {
         return { scheduled: false, warning: '提醒未成功注册，请检查通知和精确闹钟权限', disabled: false };

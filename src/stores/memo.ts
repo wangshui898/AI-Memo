@@ -250,7 +250,7 @@ export const useMemoStore = defineStore('memo', {
             ? '这个备忘录已经过期，闹钟不可再开启，请先调整计划时间。'
             : '请先为备忘录设置未来的计划时间。');
       }
-      await reminder.schedule(id, triggerAt, existing?.repeatRule ?? null);
+      await reminder.schedule(id, triggerAt, existing?.repeatRule ?? null, null, true);
       await this.refreshAll();
     },
     async setMemoRepeatRule(id: string, repeatRule: ReminderRepeatRule) {

@@ -1,8 +1,6 @@
 package top.wangshui898.aimemo;
 
 import android.app.Activity;
-import android.app.NotificationManager;
-import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
@@ -17,6 +15,8 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+
+import androidx.core.content.ContextCompat;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -124,16 +124,33 @@ public class ReminderAlarmActivity extends Activity {
         titleView.setText(intent.getStringExtra("title") == null ? "备忘录提醒" : intent.getStringExtra("title"));
         String body = intent.getStringExtra("body");
         bodyView.setText(body == null ? "" : body);
+        ensureRinging(intent, triggerAt);
         handler.removeCallbacks(autoClose);
         handler.postDelayed(autoClose, AUTO_CLOSE_MS);
     }
 
+    /** 全屏页可见时可正常启动来电铃声服务；补上广播阶段被系统拦截的响铃兜底。 */
+    private void ensureRinging(Intent intent, long triggerAt) {
+        if (reminderId.isEmpty()) return;
+        if (System.currentTimeMillis() - triggerAt > 30_000L) return;
+        if (ReminderRingService.isActiveFor(reminderId)) return;
+        boolean sound = intent.getBooleanExtra("soundEnabled", true);
+        boolean vibrate = intent.getBooleanExtra("vibrateEnabled", true);
+        if (!sound && !vibrate) return;
+        Intent ring = new Intent(this, ReminderRingService.class);
+        ring.setAction(ReminderRingService.ACTION_START);
+        ring.putExtra("id", reminderId);
+        ring.putExtra("title", intent.getStringExtra("title"));
+        ring.putExtra("body", intent.getStringExtra("body"));
+        ring.putExtra("triggerAt", triggerAt);
+        ring.putExtra("soundEnabled", sound);
+        ring.putExtra("vibrateEnabled", vibrate);
+        try { ContextCompat.startForegroundService(this, ring); } catch (Exception ignored) {}
+    }
+
     private void dismissAlarm() {
         stopService(new Intent(this, ReminderRingService.class));
-        if (!reminderId.isEmpty()) {
-            NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-            if (manager != null) manager.cancel(reminderId.hashCode());
-        }
+        if (!reminderId.isEmpty()) ReminderNotifications.cancel(this, reminderId);
         finishAndRemoveTask();
     }
 

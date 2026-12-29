@@ -30,19 +30,23 @@ interface NativeReminderPlugin {
   rescheduleStored(): Promise<void>;
   pruneStored(input: { ids: string[] }): Promise<{ pruned: number; present: string[] }>;
   isReminderGuardRunning(): Promise<{ value: boolean }>;
-  requestAutoStartPermission(): Promise<void>;
+  openAppDetails(): Promise<void>;
 }
 
 const native = registerPlugin<NativeReminderPlugin>('NativeReminder');
 
 export const reminderBridge = {
   isNative: Capacitor.isNativePlatform(),
-  async schedule(input: ReminderScheduleInput): Promise<{ scheduled: boolean; notificationId: number | null }> {
+  async schedule(input: ReminderScheduleInput): Promise<{ scheduled: boolean; notificationId: number | null; exact: boolean }> {
     if (this.isNative) {
       const result = await native.schedule(input);
-      return { scheduled: result.scheduled, notificationId: typeof result.notificationId === 'number' ? result.notificationId : null };
+      return {
+        scheduled: result.scheduled,
+        notificationId: typeof result.notificationId === 'number' ? result.notificationId : null,
+        exact: result.exact !== false,
+      };
     }
-    return { scheduled: true, notificationId: null };
+    return { scheduled: true, notificationId: null, exact: true };
   },
   async cancel(id: string): Promise<void> {
     if (this.isNative) {
@@ -103,7 +107,7 @@ export const reminderBridge = {
   async isReminderGuardRunning(): Promise<boolean> {
     return this.isNative ? (await native.isReminderGuardRunning()).value : true;
   },
-  async requestAutoStartPermission(): Promise<void> {
-    if (this.isNative) await native.requestAutoStartPermission();
+  async openAppDetails(): Promise<void> {
+    if (this.isNative) await native.openAppDetails();
   },
 };

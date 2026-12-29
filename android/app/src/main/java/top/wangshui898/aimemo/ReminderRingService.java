@@ -12,6 +12,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
@@ -20,14 +21,21 @@ import android.os.VibratorManager;
 public class ReminderRingService extends Service {
     static final String ACTION_START = "top.wangshui898.aimemo.RING_START";
     private static final long RING_DURATION_MS = 15_000L;
+    private static volatile String activeId = null;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable stopRinging = () -> {
         stopPlayback();
+        activeId = null;
         stopForeground(STOP_FOREGROUND_DETACH);
         stopSelf();
     };
     private MediaPlayer player;
     private Vibrator vibrator;
+    private PowerManager.WakeLock wakeLock;
+
+    static boolean isActiveFor(String id) {
+        return id != null && id.equals(activeId);
+    }
 
     @Override
     public IBinder onBind(Intent intent) { return null; }
@@ -43,23 +51,30 @@ public class ReminderRingService extends Service {
         boolean vibrate = intent.getBooleanExtra("vibrateEnabled", true);
         if (id == null || id.isEmpty()) { stopSelf(); return START_NOT_STICKY; }
         Notification notification = ReminderNotifications.build(this, id, title, body, triggerAt, sound, vibrate);
-        startForeground(id.hashCode(), notification);
-        startPlayback(sound, vibrate);
+        ReminderNotifications.cancelFallback(this, id);
+        try {
+            startForeground(id.hashCode(), notification);
+        } catch (Exception error) {
+            ReminderNotifications.showFallbackAudio(this, id, title, body, triggerAt, sound, vibrate);
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        stopPlayback();
+        activeId = id;
+        acquireWakeLock();
+        if (sound && !playSystemAlarmTone()) {
+            ReminderNotifications.showFallbackAudio(this, id, title, body, triggerAt, true, vibrate);
+        }
+        if (vibrate) startVibration();
+        handler.postDelayed(stopRinging, RING_DURATION_MS);
         return START_NOT_STICKY;
     }
 
-    private void startPlayback(boolean sound, boolean vibrate) {
-        stopPlayback();
-        if (sound) playSystemAlarmTone();
-        if (vibrate) startVibration();
-        handler.postDelayed(stopRinging, RING_DURATION_MS);
-    }
-
-    private void playSystemAlarmTone() {
+    private boolean playSystemAlarmTone() {
         Uri tone = RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM);
         if (tone == null) tone = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
         if (tone == null) tone = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-        if (tone == null) return;
+        if (tone == null) return false;
         try {
             AudioAttributes attributes = new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_ALARM)
@@ -71,8 +86,10 @@ public class ReminderRingService extends Service {
             player.setLooping(true);
             player.prepare();
             player.start();
+            return true;
         } catch (Exception ignored) {
             releasePlayer();
+            return false;
         }
     }
 
@@ -94,6 +111,24 @@ public class ReminderRingService extends Service {
         } catch (Exception ignored) { vibrator = null; }
     }
 
+    private void acquireWakeLock() {
+        try {
+            PowerManager manager = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            if (manager == null) return;
+            wakeLock = manager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AI-Memo:ReminderRing");
+            wakeLock.setReferenceCounted(false);
+            wakeLock.acquire(RING_DURATION_MS + 5_000L);
+        } catch (Exception ignored) { wakeLock = null; }
+    }
+
+    private void releaseWakeLock() {
+        if (wakeLock == null) return;
+        try {
+            if (wakeLock.isHeld()) wakeLock.release();
+        } catch (Exception ignored) {}
+        wakeLock = null;
+    }
+
     private void releasePlayer() {
         if (player == null) return;
         try { player.stop(); } catch (Exception ignored) {}
@@ -108,11 +143,13 @@ public class ReminderRingService extends Service {
             try { vibrator.cancel(); } catch (Exception ignored) {}
             vibrator = null;
         }
+        releaseWakeLock();
     }
 
     @Override
     public void onDestroy() {
         stopPlayback();
+        activeId = null;
         stopForeground(STOP_FOREGROUND_DETACH);
         super.onDestroy();
     }

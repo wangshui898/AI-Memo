@@ -82,6 +82,8 @@ public final class ReminderRescheduler {
                 show.putExtra("title", title);
                 show.putExtra("body", body);
                 show.putExtra("triggerAt", triggerAt);
+                show.putExtra("soundEnabled", soundEnabled);
+                show.putExtra("vibrateEnabled", vibrateEnabled);
                 show.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
                 PendingIntent showIntent = PendingIntent.getActivity(context, id.hashCode(), show, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
                 schedule(manager, triggerAt, pending, showIntent);

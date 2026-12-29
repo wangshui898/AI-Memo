@@ -55,7 +55,7 @@ describe('native reminder scheduling chain', () => {
     await expect(services.reminder.schedule(memo.id, remindAt)).rejects.toThrow('提醒未成功注册：精确闹钟权限未开启');
     expect((await services.reminder.findByMemoId(memo.id))?.status).toBe('failed');
 
-    scheduleSpy.mockResolvedValueOnce({ scheduled: true, notificationId: 24680 });
+    scheduleSpy.mockResolvedValueOnce({ scheduled: true, notificationId: 24680, exact: true });
     const reconciled = await services.reminder.reconcile();
     expect(reconciled).toMatchObject({ total: 1, synced: 1, failed: 0 });
     const reminder = await services.reminder.findByMemoId(memo.id);
@@ -89,7 +89,7 @@ describe('native reminder scheduling chain', () => {
   it('skips already scheduled native alarms during routine reconcile and only forces them after restore', async () => {
     const remindAt = Date.now() + 3_600_000;
     const memo = await services.memo.create({ title: '已注册的会议', scheduledAt: remindAt });
-    const scheduleSpy = vi.spyOn(reminderBridge, 'schedule').mockResolvedValue({ scheduled: true, notificationId: 11223 });
+    const scheduleSpy = vi.spyOn(reminderBridge, 'schedule').mockResolvedValue({ scheduled: true, notificationId: 11223, exact: true });
     await services.reminder.schedule(memo.id, remindAt);
     scheduleSpy.mockClear();
 
@@ -191,7 +191,7 @@ describe('native reminder scheduling chain', () => {
     vi.spyOn(reminderBridge, 'rescheduleStored').mockResolvedValue();
     vi.spyOn(reminderBridge, 'getTriggered').mockResolvedValueOnce([]);
     vi.spyOn(reminderBridge, 'clearTriggered').mockResolvedValueOnce();
-    const scheduleSpy = vi.spyOn(reminderBridge, 'schedule').mockResolvedValue({ scheduled: true, notificationId: 9090 });
+    const scheduleSpy = vi.spyOn(reminderBridge, 'schedule').mockResolvedValue({ scheduled: true, notificationId: 9090, exact: true });
 
     const result = await services.reminder.synchronizeNativeSchedules(now);
 
@@ -228,7 +228,7 @@ describe('native reminder scheduling chain', () => {
     vi.spyOn(reminderBridge, 'rescheduleStored').mockResolvedValueOnce();
     vi.spyOn(reminderBridge, 'getTriggered').mockResolvedValueOnce([]);
     vi.spyOn(reminderBridge, 'clearTriggered').mockResolvedValueOnce();
-    const scheduleSpy = vi.spyOn(reminderBridge, 'schedule').mockResolvedValue({ scheduled: true, notificationId: 9091 });
+    const scheduleSpy = vi.spyOn(reminderBridge, 'schedule').mockResolvedValue({ scheduled: true, notificationId: 9091, exact: true });
 
     const result = await services.reminder.synchronizeNativeSchedules(now);
 
@@ -243,7 +243,7 @@ describe('native reminder scheduling chain', () => {
     await services.alarmSettings.save({ defaultEnabled: false, notificationMode: 'vibrate', ringMode: 'three', followUpMinutes: 3 });
     const remindAt = Date.now() + 3_600_000;
     const memo = await services.memo.create({ title: '三次提醒', scheduledAt: remindAt });
-    const scheduleSpy = vi.spyOn(reminderBridge, 'schedule').mockResolvedValueOnce({ scheduled: true, notificationId: 13579 });
+    const scheduleSpy = vi.spyOn(reminderBridge, 'schedule').mockResolvedValueOnce({ scheduled: true, notificationId: 13579, exact: true });
     await services.reminder.schedule(memo.id, remindAt);
     expect(scheduleSpy).toHaveBeenCalledWith(expect.objectContaining({
       id: expect.any(String), title: '三次提醒', triggerAt: remindAt,
@@ -256,7 +256,7 @@ describe('native reminder scheduling chain', () => {
     const future = Date.now() + 3_600_000;
     const firstMemo = await services.memo.create({ title: '跟随全局三次', scheduledAt: future });
     const secondMemo = await services.memo.create({ title: '单独改一次', scheduledAt: future + 60_000 });
-    const scheduleSpy = vi.spyOn(reminderBridge, 'schedule').mockResolvedValue({ scheduled: true, notificationId: 4321 });
+    const scheduleSpy = vi.spyOn(reminderBridge, 'schedule').mockResolvedValue({ scheduled: true, notificationId: 4321, exact: true });
     const first = await services.reminder.schedule(firstMemo.id, future);
     const second = await services.reminder.schedule(secondMemo.id, future + 60_000);
     expect(first.ringCount).toBeNull();

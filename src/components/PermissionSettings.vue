@@ -4,7 +4,15 @@ import { reminderBridge } from '@/native/reminderBridge';
 import SettingInfo from '@/components/SettingInfo.vue';
 
 type AutoPermissionKey = 'notification' | 'exactAlarm' | 'fullScreenIntent' | 'batteryOptimization' | 'microphone' | 'reminderGuard';
-type PermissionKey = AutoPermissionKey | 'autoStart';
+type PermissionKey = AutoPermissionKey | 'backgroundPolicy';
+
+interface PermissionItem {
+  key: PermissionKey;
+  icon: string;
+  title: string;
+  desc: string;
+  path?: string;
+}
 
 const checking = ref(false);
 const state = ref<Record<AutoPermissionKey, boolean>>({
@@ -16,14 +24,21 @@ const state = ref<Record<AutoPermissionKey, boolean>>({
   reminderGuard: false,
 });
 
-const items: Array<{ key: PermissionKey; icon: string; title: string; desc: string }> = [
-  { key: 'notification', icon: '🔔', title: '通知权限', desc: '用于显示提醒通知；不要关闭通知渠道。' },
-  { key: 'exactAlarm', icon: '⏰', title: '精确闹钟权限', desc: '用于准点触发；未授权时系统仍会调度，但可能延迟。' },
-  { key: 'fullScreenIntent', icon: '📱', title: '全屏闹钟权限', desc: '允许锁屏或后台时显示原生响铃页面。' },
-  { key: 'batteryOptimization', icon: '🔋', title: '后台与电池优化', desc: '允许系统在后台保留提醒调度，减少退出应用后延迟。' },
-  { key: 'autoStart', icon: '🚀', title: '自启动与后台运行', desc: '系统没有统一读取接口，需要你在厂商页面手动确认；部分机型没有独立页面时会打开应用设置。' },
-  { key: 'reminderGuard', icon: '🛡️', title: '提醒守护服务', desc: '存在未来闹钟时自动启动低优先级前台守护，退出应用后继续保留提醒；全部提醒结束后自动停止。' },
-  { key: 'microphone', icon: '🎙️', title: '麦克风权限', desc: '用于 AI 助手的语音输入。' },
+const criticalItems: PermissionItem[] = [
+  { key: 'exactAlarm', icon: '⏰', title: '精确闹钟权限', desc: '最关键的准点权限；未开启时系统会降级为非精确调度，省电或休眠时可能延迟几分钟甚至不响。' },
+  { key: 'notification', icon: '🔔', title: '通知权限', desc: '用于显示高优先级提醒通知和全屏响铃页；关闭后系统不会展示提醒，前台铃声在系统允许时仍会播放。' },
+  { key: 'fullScreenIntent', icon: '📱', title: '全屏闹钟权限', desc: '锁屏或后台时自动弹出原生响铃页；未开启仍会通知和响铃，但不会自动弹出页面。' },
+  { key: 'batteryOptimization', icon: '🔋', title: '后台与电池优化', desc: '允许忽略电池优化，减少退出应用后被系统休眠、冻结或延迟闹钟。' },
+  {
+    key: 'backgroundPolicy', icon: '🚀', title: '厂商自启动与后台行为',
+    desc: '系统没有公开的读取和直达接口，点击打开应用详情后按路径手动确认。',
+    path: 'ColorOS / 一加：设置 > 应用 > 自启动 开启 AI-Memo；应用详情 > 耗电管理 开启「允许后台行为」。',
+  },
+];
+
+const optionalItems: PermissionItem[] = [
+  { key: 'reminderGuard', icon: '🛡️', title: '提醒守护服务', desc: '存在未来闹钟时显示低优先级常驻通知并保持进程，降低被系统回收的概率；它不能替代精确闹钟和厂商后台放行，全部提醒结束后自动停止。' },
+  { key: 'microphone', icon: '🎙️', title: '麦克风权限', desc: '仅用于 AI 助手的语音输入，与闹钟触发无关。' },
 ];
 
 async function checkAll() {
@@ -48,26 +63,26 @@ async function openSetting(key: PermissionKey) {
   else if (key === 'exactAlarm') await reminderBridge.requestExactAlarmPermission();
   else if (key === 'fullScreenIntent') await reminderBridge.requestFullScreenIntentPermission();
   else if (key === 'batteryOptimization') await reminderBridge.requestIgnoreBatteryOptimizations();
-  else if (key === 'autoStart') await reminderBridge.requestAutoStartPermission();
+  else if (key === 'backgroundPolicy') await reminderBridge.openAppDetails();
   else await reminderBridge.requestMicrophonePermission();
   await checkAll();
 }
 
-function statusText(item: { key: PermissionKey }): string {
-  if (item.key === 'autoStart') return '手动确认';
+function statusText(item: PermissionItem): string {
+  if (item.key === 'backgroundPolicy') return '手动确认';
   if (item.key === 'reminderGuard') return state.value.reminderGuard ? '运行中' : '有待办时启动';
   return state.value[item.key as AutoPermissionKey] ? '已开启' : '未开启';
 }
 
-function statusClass(item: { key: PermissionKey }): string {
-  if (item.key === 'autoStart') return 'manual';
+function statusClass(item: PermissionItem): string {
+  if (item.key === 'backgroundPolicy') return 'manual';
   if (item.key === 'reminderGuard') return state.value.reminderGuard ? 'ok' : 'idle';
   return state.value[item.key as AutoPermissionKey] ? 'ok' : '';
 }
 
-function showAction(item: { key: PermissionKey }): boolean {
+function showAction(item: PermissionItem): boolean {
   if (item.key === 'reminderGuard') return false;
-  if (item.key === 'autoStart') return true;
+  if (item.key === 'backgroundPolicy') return true;
   return !state.value[item.key as AutoPermissionKey];
 }
 
@@ -77,9 +92,22 @@ onMounted(checkAll);
 <template>
   <section class="permission-settings">
     <button type="button" class="check-button" :disabled="checking" @click="checkAll">{{ checking ? '检查中…' : '点击重新检查权限' }}</button>
-    <div class="permission-intro glass-surface">退出应用后能否准点响铃取决于通知、精确闹钟、全屏提醒、电池优化和厂商自启动策略。应用会自动启用提醒守护，但仍建议按下方入口逐项确认。</div>
+    <div class="permission-intro glass-surface">退出应用后能否准点响铃，关键看精确闹钟、通知、全屏提醒、电池优化，以及厂商的「自启动 / 允许后台行为」。前四项可以检测，最后一项需要按下方路径手动开启。</div>
+    <h3 class="permission-group-title">触发闹钟的关键权限</h3>
     <div class="permission-list">
-      <div v-for="item in items" :key="item.key" class="permission-row">
+      <div v-for="item in criticalItems" :key="item.key" class="permission-row">
+        <span class="permission-icon">{{ item.icon }}</span>
+        <div class="permission-text">
+          <span class="permission-title"><strong>{{ item.title }}</strong><SettingInfo :text="item.desc" /></span>
+          <small v-if="item.path" class="permission-path">{{ item.path }}</small>
+        </div>
+        <span class="status" :class="statusClass(item)">{{ statusText(item) }}</span>
+        <button v-if="showAction(item)" type="button" class="go-button" @click="openSetting(item.key)">{{ item.key === 'backgroundPolicy' ? '应用详情' : '去设置' }}</button>
+      </div>
+    </div>
+    <h3 class="permission-group-title optional">可选与辅助权限</h3>
+    <div class="permission-list">
+      <div v-for="item in optionalItems" :key="item.key" class="permission-row">
         <span class="permission-icon">{{ item.icon }}</span>
         <div class="permission-text"><span class="permission-title"><strong>{{ item.title }}</strong><SettingInfo :text="item.desc" /></span></div>
         <span class="status" :class="statusClass(item)">{{ statusText(item) }}</span>
@@ -93,12 +121,15 @@ onMounted(checkAll);
 .check-button { width: 100%; margin-bottom: 12px; border: 0; border-radius: 12px; padding: 11px; background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; }
 .check-button:disabled { opacity: .6; }
 .permission-intro { margin-bottom: 8px; padding: 10px 12px; border-radius: 15px; color: var(--color-muted); font-size: calc(11px * var(--font-scale-caption)); line-height: 1.55; }
+.permission-group-title { margin: 14px 2px 2px; color: var(--color-muted); font-size: calc(11px * var(--font-scale-caption)); font-weight: 700; letter-spacing: .02em; }
+.permission-group-title.optional { margin-top: 18px; }
 .permission-list { display: flex; flex-direction: column; }
 .permission-row { display: flex; align-items: center; gap: 10px; padding: 12px 2px; border-bottom: 1px solid var(--color-line); }
 .permission-icon { font-size: calc(21px * var(--font-scale-title)); }
 .permission-text { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
 .permission-title { display: flex; align-items: center; gap: 6px; }
 .permission-text strong { color: var(--color-ink); font-size: calc(14px * var(--font-scale-body)); }
+.permission-path { color: var(--color-muted); font-size: calc(10.5px * var(--font-scale-caption)); line-height: 1.45; }
 .status { flex: none; color: #b45309; font-size: calc(11px * var(--font-scale-caption)); }
 .status.ok { color: #0f8b74; }
 .status.idle, .status.manual { color: var(--color-muted); }

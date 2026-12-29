@@ -76,7 +76,7 @@ export class DefaultReminderService {
     this.alarmSettings = alarmSettings ?? new DefaultAlarmSettingsService(driver);
   }
 
-  async schedule(memoId: string, remindAt: number, repeatRule?: string | null, ringCountOverride?: 1 | 3 | null): Promise<ReminderListItem> {
+  async schedule(memoId: string, remindAt: number, repeatRule?: string | null, ringCountOverride?: 1 | 3 | null, promptExactAlarm = false): Promise<ReminderListItem> {
     const memo = await this.driver.query<{ id: string; title: string; content: string }>('SELECT id, title, content FROM memo WHERE id = ? AND deleted_at IS NULL LIMIT 1', [memoId]);
     if (!memo[0]) throw new Error('备忘录不存在或已删除，无法设置提醒。');
     if (!Number.isFinite(remindAt) || remindAt <= Date.now()) throw new Error('提醒时间已经过去，请选择未来的时间。');
@@ -97,6 +97,7 @@ export class DefaultReminderService {
       if (!(await reminderBridge.hasNotificationPermission())) await reminderBridge.requestNotificationPermission();
     } catch { /* 权限弹窗失败不阻断原生闹钟注册 */ }
     let notificationId: number | null = null;
+    let exact = true;
     try {
       const result = await reminderBridge.schedule({
         id, title: memo[0].title, body: memo[0].content || '', triggerAt: remindAt, repeatRule: persistedRepeatRule,
@@ -104,6 +105,7 @@ export class DefaultReminderService {
       });
       if (!result.scheduled) throw new Error('系统未接受提醒注册。');
       notificationId = result.notificationId;
+      exact = result.exact;
     } catch (error) {
       const reason = error instanceof Error ? error.message : '系统未接受提醒注册。';
       await this.driver.execute(
@@ -122,6 +124,11 @@ export class DefaultReminderService {
          repeat_rule = excluded.repeat_rule, ring_count = excluded.ring_count, notification_id = excluded.notification_id, updated_at = excluded.updated_at`,
       [id, memoId, remindAt, timezone, persistedRepeatRule, explicitRingCount, notificationId, now, now],
     );
+    // 用户主动创建/修改提醒且系统退化为非精确调度时，立即引导打开精确闹钟授权页；
+    // 返回应用后主进程权威同步会用精确模式重建已有任务。
+    if (promptExactAlarm && !exact) {
+      try { await reminderBridge.requestExactAlarmPermission(); } catch { /* 授权页打不开时不阻断已保存的提醒 */ }
+    }
     return (await this.findByMemoId(memoId)) as ReminderListItem;
   }
 

@@ -221,7 +221,7 @@ async function save() {
     if (form.reminderEnabled && saved.scheduledAt) {
       try {
         const triggerAt = reminderTriggerAt(saved.scheduledAt, saved.remindBeforeMinutes, saved.remindAfterMinutes);
-        await getServiceRegistry().reminder.schedule(saved.id, triggerAt, form.repeatRule === 'none' ? null : form.repeatRule);
+        await getServiceRegistry().reminder.schedule(saved.id, triggerAt, form.repeatRule === 'none' ? null : form.repeatRule, null, true);
       } catch (cause) {
         reminderWarning = cause instanceof Error ? cause.message : '提醒未成功注册，请检查通知和精确闹钟权限。';
       }

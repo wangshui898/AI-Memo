@@ -46,10 +46,10 @@ const permission = ref({ notification: true, exactAlarm: true, fullScreenIntent:
 
 const requiredPermissions = computed(() => {
   const missing: Array<{ key: PermissionKey; title: string; desc: string }> = [];
-  if (!permission.value.notification) missing.push({ key: 'notification', title: '通知权限未开启', desc: '无法显示通知和全屏提醒；建议开启，闹铃仍会由原生提醒服务尝试播放' });
-  if (!permission.value.exactAlarm) missing.push({ key: 'exactAlarm', title: '精确闹钟权限未开启', desc: '开启后系统才能尽量准时触发提醒' });
-  if (!permission.value.fullScreenIntent) missing.push({ key: 'fullScreenIntent', title: '全屏闹钟权限未开启', desc: '允许锁屏和后台时显示响铃页面' });
-  if (!permission.value.batteryOptimization) missing.push({ key: 'batteryOptimization', title: '后台与电池优化未放行', desc: '关闭电池限制可减少退出应用后提醒被系统延迟或拦截' });
+  if (!permission.value.notification) missing.push({ key: 'notification', title: '通知权限未开启', desc: '无法显示通知和全屏提醒；前台铃声在系统允许时仍会播放' });
+  if (!permission.value.exactAlarm) missing.push({ key: 'exactAlarm', title: '精确闹钟权限未开启', desc: '会退化为非精确调度，休眠或省电时可能延迟几分钟甚至不响' });
+  if (!permission.value.fullScreenIntent) missing.push({ key: 'fullScreenIntent', title: '全屏闹钟权限未开启', desc: '锁屏和后台时不会自动弹出响铃页面' });
+  if (!permission.value.batteryOptimization) missing.push({ key: 'batteryOptimization', title: '后台与电池优化未放行', desc: '关闭电池限制可减少退出应用后提醒被系统延迟或冻结' });
   return missing;
 });
 
@@ -362,6 +362,7 @@ onBeforeUnmount(() => {
         <span class="permission-copy"><strong>{{ item.title }}</strong><small>{{ item.desc }}</small></span>
         <span class="permission-go">去开启 ›</span>
       </button>
+      <p class="permission-note">ColorOS / 一加还需手动开启：设置 &gt; 应用 &gt; 自启动；应用详情 &gt; 耗电管理 &gt; 允许后台行为。</p>
     </div>
 
     <div v-if="reconcileMessage" class="alarm-sync-warning glass-surface">
@@ -450,6 +451,7 @@ onBeforeUnmount(() => {
 .permission-copy strong { font-size: calc(12.5px * var(--font-scale-control)); }
 .permission-copy small { color: var(--color-muted); font-size: calc(10.5px * var(--font-scale-caption)); }
 .permission-go { flex: none; font-size: calc(12px * var(--font-scale-control)); font-weight: 600; }
+.permission-note { margin: 10px 2px 0; color: var(--color-muted); font-size: calc(10.5px * var(--font-scale-caption)); line-height: 1.5; }
 .battery-hint { display: flex; justify-content: space-between; gap: 10px; width: 100%; margin-bottom: 10px; padding: 10px 13px; border-radius: 16px; color: var(--color-muted); font-size: calc(11.5px * var(--font-scale-control)); text-align: left; cursor: pointer; }
 .alarm-sync-warning { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; padding: 10px 12px; border-radius: 16px; color: #9a5b08; font-size: calc(11.5px * var(--font-scale-control)); line-height: 1.5; }
 .alarm-sync-warning button { flex: none; border: 0; border-radius: 9px; padding: 6px 9px; background: rgba(79, 110, 247, .13); color: var(--accent); font-size: calc(11px * var(--font-scale-caption)); font-weight: 600; cursor: pointer; }
