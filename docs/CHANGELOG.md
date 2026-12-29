@@ -2,6 +2,15 @@
 
 本项目从文档基线开始记录。格式参考 Keep a Changelog；应用尚未发布，因此没有版本号。
 
+## [未发布] - 2026-12-29
+
+### 过期备忘录喇叭轻提示脱离页面排版
+
+- 排查发现上一版虽然把过期喇叭错误从 `memoStore.error` 改为 `.alarm-toast` 的 `position:fixed`，但提示节点仍放在 `MemoHomeView` 的页面 `<section>` 内；在 Android WebView 中这仍可能受页面级定位上下文影响，真机显示为进入内容流并把后续卡片向下推开。真机表现说明仅写 `fixed` 的隔离不够可靠。
+- `MemoHomeView` 将 `alarm-toast` 的 `Transition` 整体放入 `<Teleport to="body">`，提示实际挂载到应用根节点之外；保留顶部安全区偏移、z72、不透明主题渐变、`pointer-events:none` 与约 2.6 秒自动消失，并增加 `isolation:isolate`。它不再占用备忘录页面任何布局位置，也不受列表节点或页面级包含块影响。
+- 过期喇叭新增同步直达分支：根据当前卡片 `scheduledAt <= Date.now()` 直接调用轻提示并返回，不再先进入 `memoStore.toggleMemoAlarm` 的异步拒绝链，也不会写入占据文档流高度的 `error-banner`；其它闹钟切换失败同样统一走该轻提示。提示计时器与卸载清理规则保持不变。
+- 新增 `tests/memoAlarmToast.spec.ts` 2 个回归用例：使用 Vue SFC 解析确认 toast 的 Transition 位于 `Teleport to="body"` 内且样式维持 fixed，并确认过期反馈直达 toast、不写布局错误横幅。类型检查、Vitest 31 文件165用例与 Vite 生产构建通过；Android WebView 真机动画、点击与滚动位置保持由用户验收。
+
 ## [未发布] - 2026-12-26
 
 ### 每小时重复、详情操作区重构与长标题横向滑动

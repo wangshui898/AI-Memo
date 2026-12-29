@@ -7,7 +7,7 @@
 | 产品/技术基线 | Vue3/TS/Vite/Pinia/Capacitor/SQLite；Android 8+；云端构建 | `package.json`、`android/`、`.github/workflows/` | typecheck/build/cap 通过；Java/Gradle 由 Runner |
 | 数据模型 | v15 迁移 16 表；业务/配置/密钥隔离 | `database/migrations.ts`、`services/` | 迁移/CRUD/备份隔离自动通过 |
 | 备忘录主页 | 六 smart view、分类 scope、缓存先显/后台刷新、四类历史清理、排序 | `MemoHomeView`、`MemoStore`、`memoSort.ts`、`memoService.ts` | 数据/排序/清理自动通过；真机视觉触控外部验收 |
-| 备忘录卡片 | 无摘要/创建；标题下偏移；淡蓝双时间；删除右上角；底栏分类/优先级/频率胶囊/喇叭/完成；不重复/每小时/每天/每周/每月；过期喇叭关闭；错误改固定顶部轻提示且不挤压卡片；首击隔离 | `MemoCard.vue`、`MemoHomeView.vue`、`reminderRepeat.ts` | 类型/构建、频率标签/服务测试通过；轻提示动画与外观真机验收 |
+| 备忘录卡片 | 无摘要/创建；标题下偏移；淡蓝双时间；删除右上角；底栏分类/优先级/频率胶囊/喇叭/完成；不重复/每小时/每天/每周/每月；过期喇叭关闭；错误以 Teleport 到 body 的固定顶部轻提示显示，不进入错误横幅且不挤压卡片；首击隔离 | `MemoCard.vue`、`MemoHomeView.vue`、`reminderRepeat.ts` | 类型/构建、频率标签/服务与 Portal 结构回归通过；轻提示动画与外观真机验收 |
 | 备忘录编辑/详情 | 三行正文、自绘选择器；详情标题固定视口、超长横向循环且不覆盖右侧分类下拉/状态/喇叭；无时区行；计划/提醒时间仅闹钟开启时显示并随顶部按钮动态收起恢复 | `MemoEditorView`、`MemoDetailView`、`Glass*Picker` | 时间纯函数/集成与构建通过；真机长标题 marquee/键盘/面板/顶部操作验收 |
 | 便签 | 分类、置顶、复制、完成、恢复/批量删除、详情、记录浮层；删除右上角、底栏文字按钮依次置顶/复制/完成 | `NotesView`、`NoteDetailView`、`quickNoteService` | 服务/清理回归通过；真机手势/浮层/按钮位置验收 |
 | 分类/统计 | CRUD、转移/未分类、72 Emoji、收藏、分类与统计联动 | `CategoryManager`、`CategoryNav`、`StatisticsPanel` | 服务/统计用例通过；真机外观验收 |
@@ -29,5 +29,5 @@
 
 ## 当前验证
 
-- 本地：typecheck、30 文件163用例、Vite build、Cap sync。
+- 本地：typecheck、31 文件165用例、Vite build、Cap sync。
 - Runner/真机/外部账号：见 [PROJECT_STATUS](PROJECT_STATUS.md) 外部待验收。

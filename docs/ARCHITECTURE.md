@@ -106,7 +106,7 @@ View/Service → OkHttp/Android 原生插件 → AlarmManager、通知、铃声�
 - 卡片拖动：主体 600ms 长按，四点 180ms；确认前 8px 移动让滚动，确认后 4px 起步；排序模式禁用拖拽。
 - 所有菜单关闭第一击由遮罩/根 click capture 完整消费；避免 pointerdown 先删遮罩造成 click 穿透。
 - AI 聊天自动贴底：按钮 footer 出现后按最终高度 nextTick+RAF；键盘 resize 同步 visualViewport。
-- Memo 卡片：无正文摘要/创建时间；红字偏移在标题下；淡蓝双时间卡；删除在右上角末位；正常流底栏分类/优先级 + 频率胶囊/喇叭/完成，完成最右。频率选项为“不重复/每小时/每天/每周/每月”；过期卡片喇叭视觉关闭，点击错误使用固定定位顶部 toast（z72、约2.6秒），不进入 error-banner 文档流。便签删除在右上角，底栏依次为置顶、复制（文字胶囊）、完成（文字胶囊）。
+- Memo 卡片：无正文摘要/创建时间；红字偏移在标题下；淡蓝双时间卡；删除在右上角末位；正常流底栏分类/优先级 + 频率胶囊/喇叭/完成，完成最右。频率选项为“不重复/每小时/每天/每周/每月”；过期卡片喇叭视觉关闭，点击直接显示顶部 toast（z72、约2.6秒）。为隔离 Android WebView 对页面内 fixed 元素的包含块处理，`alarm-toast` 的 Transition 整体通过 `Teleport to="body"` 挂载，始终脱离 `.page` 与列表节点；过期错误与普通闹钟切换错误均只走 toast，不写入占布局的 `error-banner`。便签删除在右上角，底栏依次为置顶、复制（文字胶囊）、完成（文字胶囊）。
 - Memo 详情：标题 h2 作为 `overflow:hidden; flex:1; min-width:0` 固定视口，右侧 `title-row-actions` z2/flex:none 顺序为小胶囊分类下拉、待办/已完成徽标、详情喇叭开关；标题文字宽度超过视口时添加 aria-hidden 副本并启动按距离/24px 每秒计算的 marquee，短标题静止，resize/分类宽度变化后重新测量；分类和时区不再占列表行。`alarmActive = reminder.status==='scheduled'`，计划时间与提醒时间只在 active 时成组渲染，顶部喇叭调用 `memoStore.toggleMemoAlarm` 后同步回读 memo/reminder，关闭立即收起、开启立即恢复。
 - 闹钟次数：一次/三次胶囊与 Memo 频率胶囊共用紫蓝渐变、右侧 chevron、同款渐变菜单；锁定项增强渐变/阴影，Teleport 遮罩保证首击只关闭菜单。`status=triggered` 后按钮加 `disabled-reminded` 并 disabled，置灰不可点；菜单若正展开随状态刷新自动关闭。
 - 备份/初始化页面：说明文字只保留目录名、连接状态、模式、文件名和必要动态反馈；备份配置、本地目录、WebDAV、备份模式/位置、本地/WebDAV 操作、初始化标题与两张初始化卡的静态说明统一替换为 `SettingInfo`。
@@ -117,6 +117,6 @@ View/Service → OkHttp/Android 原生插件 → AlarmManager、通知、铃声�
 
 ## 10. 自动验证与外部边界
 
-自动：vue-tsc、Vitest 30 文件163用例、Vite build、Cap sync。测试使用 SQL.js 真迁移库和 fake transport/bridge，验证业务边界。
+自动：vue-tsc、Vitest 31 文件165用例、Vite build、Cap sync。测试使用 SQL.js 真迁移库和 fake transport/bridge，验证业务边界。
 
 外部：Java/Gradle 编译，真实 Android AlarmManager/铃声/FGS/权限，SecureStorage/动态图标，IME，真实模型/云语音账号，WebDAV 服务，GitHub Release/Artifact，未知来源授权与 APK 覆盖升级。不得把单测等同于这些验收。
