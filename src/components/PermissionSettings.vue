@@ -21,7 +21,7 @@ const items: Array<{ key: PermissionKey; icon: string; title: string; desc: stri
   { key: 'exactAlarm', icon: '⏰', title: '精确闹钟权限', desc: '用于准点触发；未授权时系统仍会调度，但可能延迟。' },
   { key: 'fullScreenIntent', icon: '📱', title: '全屏闹钟权限', desc: '允许锁屏或后台时显示原生响铃页面。' },
   { key: 'batteryOptimization', icon: '🔋', title: '后台与电池优化', desc: '允许系统在后台保留提醒调度，减少退出应用后延迟。' },
-  { key: 'autoStart', icon: '🚀', title: '自启动与后台运行', desc: '小米、华为、OPPO、vivo、荣耀等机型请手动允许自启动和后台活动；系统无法统一检测该开关。' },
+  { key: 'autoStart', icon: '🚀', title: '自启动与后台运行', desc: '系统没有统一读取接口，需要你在厂商页面手动确认；部分机型没有独立页面时会打开应用设置。' },
   { key: 'reminderGuard', icon: '🛡️', title: '提醒守护服务', desc: '存在未来闹钟时自动启动低优先级前台守护，退出应用后继续保留提醒；全部提醒结束后自动停止。' },
   { key: 'microphone', icon: '🎙️', title: '麦克风权限', desc: '用于 AI 助手的语音输入。' },
 ];
@@ -54,7 +54,7 @@ async function openSetting(key: PermissionKey) {
 }
 
 function statusText(item: { key: PermissionKey }): string {
-  if (item.key === 'autoStart') return '需确认';
+  if (item.key === 'autoStart') return '手动确认';
   if (item.key === 'reminderGuard') return state.value.reminderGuard ? '运行中' : '有待办时启动';
   return state.value[item.key as AutoPermissionKey] ? '已开启' : '未开启';
 }

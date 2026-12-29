@@ -30,6 +30,7 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -317,33 +318,109 @@ public class NativeReminderPlugin extends Plugin {
 
     @PluginMethod
     public void requestAutoStartPermission(PluginCall call) {
-        String[][] targets = {
-            {"com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"},
-            {"com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"},
-            {"com.honor.systemmanager", "com.honor.systemmanager.startupmgr.ui.StartupNormalAppListActivity"},
-            {"com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"},
-            {"com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity"},
-            {"com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"},
-            {"com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"},
-            {"com.samsung.android.lool", "com.samsung.android.sm.ui.battery.BatteryActivity"}
-        };
-        for (String[] target : targets) {
-            try {
-                Intent intent = new Intent().setComponent(new ComponentName(target[0], target[1]));
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                if (getContext().getPackageManager().resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY) == null) continue;
-                getContext().startActivity(intent);
+        String targetPackage = getContext().getPackageName();
+        String brand = String.valueOf(Build.MANUFACTURER).toLowerCase(Locale.ROOT);
+        ArrayList<Intent> candidates = new ArrayList<>();
+
+        // 先放当前厂商最可能的页面；不能先 resolveActivity，否则 Android 11+ 的包可见性可能让可用页被误判为不存在。
+        if (brand.contains("xiaomi") || brand.contains("redmi") || brand.contains("poco")) {
+            candidates.add(autoStartComponent("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity", targetPackage));
+            candidates.add(autoStartAction("miui.intent.action.OP_AUTO_START", targetPackage));
+            candidates.add(autoStartAction("miui.intent.action.APP_PERM_EDITOR", targetPackage));
+        } else if (brand.contains("honor")) {
+            candidates.add(autoStartComponent("com.hihonor.systemmanager", "com.hihonor.systemmanager.StartupAppControlActivity", targetPackage));
+            candidates.add(autoStartComponent("com.hihonor.systemmanager", "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity", targetPackage));
+            candidates.add(autoStartComponent("com.hihonor.systemmanager", "com.hihonor.systemmanager.appcontrol.activity.StartupAppControlActivity", targetPackage));
+            candidates.add(autoStartComponent("com.honor.systemmanager", "com.honor.systemmanager.startupmgr.ui.StartupNormalAppListActivity", targetPackage));
+        } else if (brand.contains("huawei")) {
+            candidates.add(autoStartComponent("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity", targetPackage));
+            candidates.add(autoStartComponent("com.huawei.systemmanager", "com.huawei.systemmanager.appcontrol.activity.StartupAppControlActivity", targetPackage));
+            candidates.add(autoStartComponent("com.huawei.systemmanager", "com.huawei.systemmanager.optimize.process.ProtectActivity", targetPackage));
+        } else if (brand.contains("oppo") || brand.contains("oneplus") || brand.contains("realme")) {
+            candidates.add(autoStartComponent("com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity", targetPackage));
+            candidates.add(autoStartComponent("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity", targetPackage));
+            candidates.add(autoStartComponent("com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity", targetPackage));
+            candidates.add(autoStartComponent("com.oplus.safe", "com.oplus.safe.permission.startup.StartupAppListActivity", targetPackage));
+        } else if (brand.contains("vivo") || brand.contains("iqoo")) {
+            candidates.add(autoStartComponent("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity", targetPackage));
+            candidates.add(autoStartComponent("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager", targetPackage));
+            candidates.add(autoStartComponent("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity", targetPackage));
+        } else if (brand.contains("meizu")) {
+            candidates.add(autoStartAction("com.meizu.safe.security.SHOW_APPSEC", targetPackage));
+        } else if (brand.contains("samsung")) {
+            candidates.add(autoStartComponent("com.samsung.android.lool", "com.samsung.android.sm.ui.battery.BatteryActivity", targetPackage));
+            candidates.add(autoStartComponent("com.samsung.android.sm_cn", "com.samsung.android.sm.ui.battery.BatteryActivity", targetPackage));
+        } else if (brand.contains("asus")) {
+            candidates.add(autoStartComponent("com.asus.mobilemanager", "com.asus.mobilemanager.autostart.AutoStartActivity", targetPackage));
+        }
+
+        // 版本升级、子品牌迁移或厂商改名时，继续尝试其余已知入口。
+        candidates.add(autoStartComponent("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity", targetPackage));
+        candidates.add(autoStartComponent("com.hihonor.systemmanager", "com.hihonor.systemmanager.StartupAppControlActivity", targetPackage));
+        candidates.add(autoStartComponent("com.hihonor.systemmanager", "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity", targetPackage));
+        candidates.add(autoStartComponent("com.hihonor.systemmanager", "com.hihonor.systemmanager.appcontrol.activity.StartupAppControlActivity", targetPackage));
+        candidates.add(autoStartComponent("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity", targetPackage));
+        candidates.add(autoStartComponent("com.huawei.systemmanager", "com.huawei.systemmanager.appcontrol.activity.StartupAppControlActivity", targetPackage));
+        candidates.add(autoStartComponent("com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity", targetPackage));
+        candidates.add(autoStartComponent("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity", targetPackage));
+        candidates.add(autoStartComponent("com.oplus.safe", "com.oplus.safe.permission.startup.StartupAppListActivity", targetPackage));
+        candidates.add(autoStartComponent("com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity", targetPackage));
+        candidates.add(autoStartComponent("com.oneplus.security", "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity", targetPackage));
+        candidates.add(autoStartComponent("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity", targetPackage));
+        candidates.add(autoStartComponent("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager", targetPackage));
+        candidates.add(autoStartComponent("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity", targetPackage));
+        candidates.add(autoStartComponent("com.meizu.safe", "com.meizu.safe.permission.PermissionMainActivity", targetPackage));
+        candidates.add(autoStartComponent("com.asus.mobilemanager", "com.asus.mobilemanager.autostart.AutoStartActivity", targetPackage));
+        candidates.add(autoStartComponent("com.samsung.android.lool", "com.samsung.android.sm.ui.battery.BatteryActivity", targetPackage));
+
+        for (Intent intent : candidates) {
+            if (tryStartSettingsIntent(intent)) {
                 call.resolve();
                 return;
-            } catch (Exception ignored) {}
+            }
         }
         try {
-            Intent details = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getContext().getPackageName()));
-            details.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            getContext().startActivity(details);
-            call.resolve();
-        } catch (Exception error) {
-            call.reject("无法打开自启动或应用设置。", error);
+            Intent details = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + targetPackage));
+            if (tryStartSettingsIntent(details)) {
+                call.resolve();
+                return;
+            }
+        } catch (Exception ignored) {}
+        try {
+            if (tryStartSettingsIntent(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))) {
+                call.resolve();
+                return;
+            }
+        } catch (Exception ignored) {}
+        call.reject("无法打开自启动或应用设置。");
+    }
+
+    private Intent autoStartComponent(String packageName, String className, String targetPackage) {
+        Intent intent = new Intent().setComponent(new ComponentName(packageName, className));
+        intent.putExtra("packageName", targetPackage);
+        intent.putExtra("pkg", targetPackage);
+        intent.putExtra("packagename", targetPackage);
+        intent.putExtra("extra_pkgname", targetPackage);
+        return intent;
+    }
+
+    private Intent autoStartAction(String action, String targetPackage) {
+        Intent intent = new Intent(action);
+        intent.addCategory(Intent.CATEGORY_DEFAULT);
+        intent.putExtra("packageName", targetPackage);
+        intent.putExtra("pkg", targetPackage);
+        intent.putExtra("packagename", targetPackage);
+        intent.putExtra("extra_pkgname", targetPackage);
+        return intent;
+    }
+
+    private boolean tryStartSettingsIntent(Intent intent) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            getContext().startActivity(intent);
+            return true;
+        } catch (Exception ignored) {
+            return false;
         }
     }
 

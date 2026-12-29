@@ -10,7 +10,7 @@ import type { ReminderFireItem, ReminderListItem } from '@/services';
 import { formatDateTime } from '@/utils/format';
 import { setBackHandler } from '@/utils/backHandler';
 
-type PermissionKey = 'notification' | 'exactAlarm' | 'fullScreenIntent' | 'batteryOptimization' | 'autoStart';
+type PermissionKey = 'notification' | 'exactAlarm' | 'fullScreenIntent' | 'batteryOptimization';
 
 const ui = useUiStore();
 const reminders = ref<ReminderListItem[]>([]);
@@ -50,7 +50,6 @@ const requiredPermissions = computed(() => {
   if (!permission.value.exactAlarm) missing.push({ key: 'exactAlarm', title: '精确闹钟权限未开启', desc: '开启后系统才能尽量准时触发提醒' });
   if (!permission.value.fullScreenIntent) missing.push({ key: 'fullScreenIntent', title: '全屏闹钟权限未开启', desc: '允许锁屏和后台时显示响铃页面' });
   if (!permission.value.batteryOptimization) missing.push({ key: 'batteryOptimization', title: '后台与电池优化未放行', desc: '关闭电池限制可减少退出应用后提醒被系统延迟或拦截' });
-  missing.push({ key: 'autoStart', title: '自启动与后台运行建议确认', desc: '小米、华为、OPPO、vivo、荣耀等机型请允许自启动和后台活动；系统限制时退出应用后可能无法准点响铃' });
   return missing;
 });
 
@@ -273,7 +272,6 @@ async function openPermission(key: PermissionKey) {
     if (key === 'notification') await reminderBridge.requestNotificationPermission();
     else if (key === 'exactAlarm') await reminderBridge.requestExactAlarmPermission();
     else if (key === 'fullScreenIntent') await reminderBridge.requestFullScreenIntentPermission();
-    else if (key === 'autoStart') await reminderBridge.requestAutoStartPermission();
     else await reminderBridge.requestIgnoreBatteryOptimizations();
     // Runtime permission dialog returns immediately; system-settings returns trigger visibilitychange below.
     window.setTimeout(() => { void load(); }, 350);
@@ -359,7 +357,7 @@ onBeforeUnmount(() => {
     <div v-if="error" class="alarm-banner glass-surface">{{ error }}</div>
 
     <div v-if="requiredPermissions.length" class="permission-panel glass-surface">
-      <div class="permission-heading"><strong>提醒权限与后台保障</strong><span>点哪一项就只进入哪一项设置</span></div>
+      <div class="permission-heading"><strong>提醒权限与后台保障</strong></div>
       <button v-for="item in requiredPermissions" :key="item.key" type="button" class="permission-hint" @click="openPermission(item.key)">
         <span class="permission-copy"><strong>{{ item.title }}</strong><small>{{ item.desc }}</small></span>
         <span class="permission-go">去开启 ›</span>
@@ -445,9 +443,8 @@ onBeforeUnmount(() => {
 .history-pop-enter-from, .history-pop-leave-to { opacity: 0; transform: translateX(-16px) scale(.985); }
 .alarm-banner { margin-bottom: 10px; padding: 10px 13px; border-radius: 16px; color: #b42318; font-size: calc(13px * var(--font-scale-control)); }
 .permission-panel { margin-bottom: 11px; padding: 13px; border-radius: 20px; }
-.permission-heading { display: flex; flex-direction: column; gap: 2px; margin-bottom: 9px; }
+.permission-heading { margin-bottom: 9px; }
 .permission-heading strong { color: var(--color-ink); font-size: calc(14px * var(--font-scale-body)); }
-.permission-heading span { color: var(--color-muted); font-size: calc(11px * var(--font-scale-caption)); }
 .permission-hint { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-top: 8px; padding: 10px 11px; border: 1px solid rgba(217, 119, 6, .2); border-radius: 14px; background: rgba(255, 247, 224, .62); color: #9a5b08; text-align: left; cursor: pointer; }
 .permission-copy { display: flex; flex-direction: column; gap: 2px; }
 .permission-copy strong { font-size: calc(12.5px * var(--font-scale-control)); }
