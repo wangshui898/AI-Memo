@@ -4,6 +4,7 @@ import android.app.AlarmManager;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -63,15 +64,13 @@ public class NativeReminderPlugin extends Plugin {
                 call.reject("提醒时间已经过去。");
                 return;
             }
-            if (!canScheduleExactAlarms()) {
-                call.reject("精确闹钟权限未开启。");
-                return;
-            }
             ReminderChannels.ensure(getContext(), soundEnabled, vibrateEnabled);
             storePending(id, title, body, triggerAt, repeatRule, ringCount, intervalMs, soundEnabled, vibrateEnabled, 0, triggerAt);
             setAlarm(id, title, body, triggerAt, repeatRule, ringCount, intervalMs, soundEnabled, vibrateEnabled, 0, triggerAt);
+            ReminderGuardService.syncState(getContext());
             JSObject result = new JSObject();
             result.put("scheduled", true);
+            result.put("exact", Build.VERSION.SDK_INT < Build.VERSION_CODES.S || canScheduleExactAlarms());
             result.put("notificationId", id.hashCode());
             call.resolve(result);
         } catch (Exception error) {
@@ -96,6 +95,7 @@ public class NativeReminderPlugin extends Plugin {
         editor.commit();
         NotificationManager notifications = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
         if (notifications != null) notifications.cancel(id.hashCode());
+        ReminderGuardService.syncState(getContext());
         call.resolve();
     }
 
@@ -258,8 +258,93 @@ public class NativeReminderPlugin extends Plugin {
         for (String key : getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).getAll().keySet()) {
             if (key.startsWith("triggered:")) editor.remove(key);
         }
-        editor.apply();
+        editor.commit();
         call.resolve();
+    }
+
+    @PluginMethod
+    public void pruneStored(PluginCall call) {
+        try {
+            JSONArray keepArray = call.getArray("ids");
+            Set<String> keep = new HashSet<>();
+            if (keepArray != null) {
+                for (int i = 0; i < keepArray.length(); i += 1) keep.add(keepArray.optString(i));
+            }
+            SharedPreferences prefs = getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            Set<String> triggered = new HashSet<>(prefs.getStringSet("triggered", new HashSet<String>()));
+            JSONArray present = new JSONArray();
+            Set<String> presentIds = new HashSet<>();
+            SharedPreferences.Editor editor = prefs.edit();
+            int pruned = 0;
+            for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+                String id = entry.getKey();
+                if (id == null || id.equals("triggered") || id.startsWith("triggered:")) continue;
+                if (!(entry.getValue() instanceof String)) continue;
+                if (keep.contains(id)) {
+                    presentIds.add(id);
+                    continue;
+                }
+                cancelAlarm(id);
+                editor.remove(id).remove("triggered:" + id);
+                pruned += 1;
+            }
+            for (String id : new HashSet<>(triggered)) {
+                if (keep.contains(id)) continue;
+                cancelAlarm(id);
+                triggered.remove(id);
+                editor.remove(id).remove("triggered:" + id);
+                pruned += 1;
+            }
+            editor.putStringSet("triggered", triggered);
+            editor.commit();
+            for (String id : presentIds) present.put(id);
+            ReminderGuardService.syncState(getContext());
+            JSObject result = new JSObject();
+            result.put("pruned", pruned);
+            result.put("present", present);
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("清理系统闹钟残留失败。", error);
+        }
+    }
+
+    @PluginMethod
+    public void isReminderGuardRunning(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("value", ReminderGuardService.isRunning());
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void requestAutoStartPermission(PluginCall call) {
+        String[][] targets = {
+            {"com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"},
+            {"com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"},
+            {"com.honor.systemmanager", "com.honor.systemmanager.startupmgr.ui.StartupNormalAppListActivity"},
+            {"com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"},
+            {"com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity"},
+            {"com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"},
+            {"com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"},
+            {"com.samsung.android.lool", "com.samsung.android.sm.ui.battery.BatteryActivity"}
+        };
+        for (String[] target : targets) {
+            try {
+                Intent intent = new Intent().setComponent(new ComponentName(target[0], target[1]));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (getContext().getPackageManager().resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY) == null) continue;
+                getContext().startActivity(intent);
+                call.resolve();
+                return;
+            } catch (Exception ignored) {}
+        }
+        try {
+            Intent details = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getContext().getPackageName()));
+            details.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(details);
+            call.resolve();
+        } catch (Exception error) {
+            call.reject("无法打开自启动或应用设置。", error);
+        }
     }
 
     @PluginMethod
@@ -287,7 +372,7 @@ public class NativeReminderPlugin extends Plugin {
             item.put("soundEnabled", soundEnabled);
             item.put("vibrateEnabled", vibrateEnabled);
             item.put("ringIndex", ringIndex);
-            getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(id, item.toString()).apply();
+            getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(id, item.toString()).commit();
         } catch (Exception ignored) {}
     }
 
@@ -318,7 +403,11 @@ public class NativeReminderPlugin extends Plugin {
             show.putExtra("triggerAt", triggerAt);
             show.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             PendingIntent showIntent = PendingIntent.getActivity(getContext(), id.hashCode(), show, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            manager.setAlarmClock(new AlarmManager.AlarmClockInfo(triggerAt, showIntent), pending);
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms()) {
+                manager.setAlarmClock(new AlarmManager.AlarmClockInfo(triggerAt, showIntent), pending);
+            } else {
+                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending);
+            }
         }
     }
 

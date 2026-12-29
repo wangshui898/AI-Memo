@@ -148,6 +148,57 @@ describe('native reminder scheduling chain', () => {
     expect(updated?.remindAt).toBeGreaterThan(Date.now());
     expect(await services.reminder.triggeredHistory()).toHaveLength(1);
     expect((await services.reminder.triggeredHistory())[0]).toMatchObject({ title: '每日吃药', repeatRule: 'FREQ=DAILY' });
+    // 模拟数据库已推进但进程在清空原生 triggered 队列前被杀；重复回传不能把下一周期误记为已触发。
+    vi.spyOn(reminderBridge, 'getTriggered').mockResolvedValueOnce([reminder.id]);
+    vi.spyOn(reminderBridge, 'clearTriggered').mockResolvedValueOnce();
+    await services.reminder.syncTriggered();
+    expect((await services.reminder.findByMemoId(memo.id))?.remindAt).toBe(updated?.remindAt);
+    expect(await services.reminder.triggeredHistory()).toHaveLength(1);
+  });
+
+  it('synchronizes native storage from SQLite, prunes closed tasks and expires missed one-time alarms without firing late', async () => {
+    const now = Date.now();
+    const future = await services.memo.create({ title: '未来有效闹钟', scheduledAt: now + 3_600_000 });
+    const futureReminder = await services.reminder.schedule(future.id, now + 3_600_000);
+    const closed = await services.memo.create({ title: '已手动关闭', scheduledAt: now + 3_700_000 });
+    await services.reminder.schedule(closed.id, now + 3_700_000);
+    await services.reminder.cancelByMemoId(closed.id);
+    const missed = await services.memo.create({ title: '离线错过的一次性任务', scheduledAt: now + 3_800_000 });
+    const missedReminder = await services.reminder.schedule(missed.id, now + 3_800_000);
+    await driver.execute('UPDATE reminder SET remind_at = ? WHERE id = ?', [now - 120_000, missedReminder.id]);
+    const pruneSpy = vi.spyOn(reminderBridge, 'pruneStored').mockResolvedValue({ pruned: 1, present: [futureReminder.id, missedReminder.id] });
+    const rescheduleSpy = vi.spyOn(reminderBridge, 'rescheduleStored').mockResolvedValue();
+    vi.spyOn(reminderBridge, 'getTriggered').mockResolvedValueOnce([]);
+    vi.spyOn(reminderBridge, 'clearTriggered').mockResolvedValueOnce();
+
+    const result = await services.reminder.synchronizeNativeSchedules(now);
+
+    expect(pruneSpy).toHaveBeenCalledWith(expect.arrayContaining([futureReminder.id, missedReminder.id]));
+    expect(pruneSpy.mock.calls[0]?.[0]).not.toContain((await services.reminder.findByMemoId(closed.id))?.id);
+    expect(rescheduleSpy).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({ retried: 0, missed: 1 });
+    expect((await services.reminder.findByMemoId(future.id))?.status).toBe('scheduled');
+    expect((await services.reminder.findByMemoId(missed.id))?.status).toBe('cancelled');
+    expect(await services.reminder.triggeredHistory()).toHaveLength(0);
+  });
+
+  it('advances an offline recurring alarm to its next future occurrence instead of replaying the missed time', async () => {
+    const now = Date.now();
+    const memo = await services.memo.create({ title: '离线错过的每日任务', scheduledAt: now + 60_000 });
+    const reminder = await services.reminder.schedule(memo.id, now + 60_000, 'FREQ=DAILY');
+    await driver.execute('UPDATE reminder SET remind_at = ? WHERE id = ?', [now - 3_600_000, reminder.id]);
+    vi.spyOn(reminderBridge, 'pruneStored').mockResolvedValue({ pruned: 0, present: [reminder.id] });
+    vi.spyOn(reminderBridge, 'rescheduleStored').mockResolvedValue();
+    vi.spyOn(reminderBridge, 'getTriggered').mockResolvedValueOnce([]);
+    vi.spyOn(reminderBridge, 'clearTriggered').mockResolvedValueOnce();
+    const scheduleSpy = vi.spyOn(reminderBridge, 'schedule').mockResolvedValue({ scheduled: true, notificationId: 9090 });
+
+    const result = await services.reminder.synchronizeNativeSchedules(now);
+
+    expect(result).toEqual({ retried: 1, missed: 0 });
+    expect(scheduleSpy).toHaveBeenCalledWith(expect.objectContaining({ id: reminder.id, repeatRule: 'FREQ=DAILY', triggerAt: expect.any(Number) }));
+    expect((await services.reminder.findByMemoId(memo.id))?.remindAt).toBeGreaterThan(now);
+    expect((await services.reminder.findByMemoId(memo.id))?.status).toBe('scheduled');
   });
 
   it('changes an active reminder between hourly, daily, weekly, monthly and once without losing its schedule', async () => {
@@ -163,6 +214,29 @@ describe('native reminder scheduling chain', () => {
     expect(once.repeatRule).toBeNull();
     expect(once.remindAt).toBe(remindAt);
     expect((await services.memo.list()).find((item) => item.id === memo.id)?.reminderRepeatRule).toBeNull();
+  });
+
+  it('restores a missing future alarm from SQLite and never resurrects an inactive memo left scheduled after cancellation failure', async () => {
+    const now = Date.now();
+    const missing = await services.memo.create({ title: '原生清单丢失的未来任务', scheduledAt: now + 3_600_000 });
+    const missingReminder = await services.reminder.schedule(missing.id, now + 3_600_000);
+    const completed = await services.memo.create({ title: '已完成但取消失败的残留', scheduledAt: now + 3_700_000 });
+    const completedReminder = await services.reminder.schedule(completed.id, now + 3_700_000);
+    // 模拟原生取消失败后只完成了数据库状态变更，原生层仍留着旧任务。
+    await driver.execute("UPDATE memo SET status = 'completed' WHERE id = ?", [completed.id]);
+    const pruneSpy = vi.spyOn(reminderBridge, 'pruneStored').mockResolvedValueOnce({ pruned: 1, present: [] });
+    vi.spyOn(reminderBridge, 'rescheduleStored').mockResolvedValueOnce();
+    vi.spyOn(reminderBridge, 'getTriggered').mockResolvedValueOnce([]);
+    vi.spyOn(reminderBridge, 'clearTriggered').mockResolvedValueOnce();
+    const scheduleSpy = vi.spyOn(reminderBridge, 'schedule').mockResolvedValue({ scheduled: true, notificationId: 9091 });
+
+    const result = await services.reminder.synchronizeNativeSchedules(now);
+
+    expect(pruneSpy).toHaveBeenCalledWith([missingReminder.id]);
+    expect(pruneSpy.mock.calls[0]?.[0]).not.toContain(completedReminder.id);
+    expect(scheduleSpy).toHaveBeenCalledWith(expect.objectContaining({ id: missingReminder.id, triggerAt: now + 3_600_000 }));
+    expect(result).toEqual({ retried: 1, missed: 0 });
+    expect((await services.reminder.findByMemoId(completed.id))?.status).toBe('cancelled');
   });
 
   it('passes configured notification mode and three-ring cadence to the native scheduler', async () => {

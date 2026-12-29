@@ -59,7 +59,7 @@ public class ReminderReceiver extends BroadcastReceiver {
 
         Set<String> triggered = new HashSet<>(prefs.getStringSet("triggered", new HashSet<String>()));
         triggered.add(id);
-        prefs.edit().putStringSet("triggered", triggered).remove("triggered:" + id).apply();
+        prefs.edit().putStringSet("triggered", triggered).remove("triggered:" + id).commit();
 
         if (repeatRule != null && !repeatRule.isEmpty()) {
             long now = System.currentTimeMillis();
@@ -71,7 +71,8 @@ public class ReminderReceiver extends BroadcastReceiver {
                 return;
             }
         }
-        prefs.edit().remove(id).apply();
+        prefs.edit().remove(id).commit();
+        ReminderGuardService.syncState(context);
     }
 
     private void scheduleNext(Context context, String id, String title, String body, String repeatRule,
@@ -122,7 +123,7 @@ public class ReminderReceiver extends BroadcastReceiver {
             stored.put("intervalMs", intervalMs);
             stored.put("soundEnabled", soundEnabled);
             stored.put("vibrateEnabled", vibrateEnabled);
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(id, stored.toString()).apply();
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(id, stored.toString()).commit();
         } catch (Exception ignored) {}
     }
 

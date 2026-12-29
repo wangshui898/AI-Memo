@@ -14,7 +14,6 @@ import { useUpdateStore } from '@/stores/update';
 import { consumeBack } from '@/utils/backHandler';
 import { hasInAppHistory, shouldExitAfterSecondBack } from '@/utils/backNavigation';
 import { iconBridge } from '@/native/iconBridge';
-import { reminderBridge } from '@/native/reminderBridge';
 import './styles/main.css';
 
 const app = createApp(App);
@@ -85,11 +84,12 @@ async function bootstrap(): Promise<void> {
     void services.promptRemote.syncOnOpen();
     void services.backupAutomation.start().catch((error) => console.warn('自动备份调度启动失败', error));
     if (Capacitor.isNativePlatform()) {
-      // Android 强制停止会清除 AlarmManager 任务但保留 SharedPreferences；冷启动时后台恢复，不阻塞界面。
-      void reminderBridge.rescheduleStored().catch((error) => console.warn('恢复系统闹钟失败', error));
+      // 以 SQLite 的 scheduled 清单校验原生层，清理已关闭/已删除残留并恢复未来任务；不阻塞首屏。
+      void services.reminder.synchronizeNativeSchedules().catch((error) => console.warn('同步系统闹钟失败', error));
       void CapacitorApp.addListener('appStateChange', ({ isActive }) => {
         if (isActive) {
           if (Capacitor.isNativePlatform()) void useUpdateStore(pinia).checkMajorUpdateOnLaunch();
+          void services.reminder.synchronizeNativeSchedules().catch((error) => console.warn('恢复系统闹钟失败', error));
           void services.promptRemote.syncOnOpen();
           void services.backupAutomation.handleResume().catch((error) => console.warn('自动备份补做失败', error));
         }

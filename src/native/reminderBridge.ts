@@ -13,7 +13,7 @@ export interface ReminderScheduleInput {
 }
 
 interface NativeReminderPlugin {
-  schedule(input: ReminderScheduleInput): Promise<{ scheduled: boolean; notificationId?: number }>;
+  schedule(input: ReminderScheduleInput): Promise<{ scheduled: boolean; notificationId?: number; exact?: boolean }>;
   cancel(input: { id: string }): Promise<void>;
   hasExactAlarmPermission(): Promise<{ value: boolean }>;
   requestExactAlarmPermission(): Promise<void>;
@@ -28,6 +28,9 @@ interface NativeReminderPlugin {
   getTriggered(): Promise<{ ids: string[] }>;
   clearTriggered(): Promise<void>;
   rescheduleStored(): Promise<void>;
+  pruneStored(input: { ids: string[] }): Promise<{ pruned: number; present: string[] }>;
+  isReminderGuardRunning(): Promise<{ value: boolean }>;
+  requestAutoStartPermission(): Promise<void>;
 }
 
 const native = registerPlugin<NativeReminderPlugin>('NativeReminder');
@@ -93,5 +96,14 @@ export const reminderBridge = {
   /** 冷启动时让原生层按已保存的待触发元数据恢复系统任务，不阻塞 WebView 首屏。 */
   async rescheduleStored(): Promise<void> {
     if (this.isNative) await native.rescheduleStored();
+  },
+  async pruneStored(ids: string[]): Promise<{ pruned: number; present: string[] }> {
+    return this.isNative ? native.pruneStored({ ids }) : { pruned: 0, present: [...ids] };
+  },
+  async isReminderGuardRunning(): Promise<boolean> {
+    return this.isNative ? (await native.isReminderGuardRunning()).value : true;
+  },
+  async requestAutoStartPermission(): Promise<void> {
+    if (this.isNative) await native.requestAutoStartPermission();
   },
 };

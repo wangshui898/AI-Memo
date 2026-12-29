@@ -10,7 +10,7 @@ import type { ReminderFireItem, ReminderListItem } from '@/services';
 import { formatDateTime } from '@/utils/format';
 import { setBackHandler } from '@/utils/backHandler';
 
-type PermissionKey = 'notification' | 'exactAlarm' | 'fullScreenIntent' | 'batteryOptimization';
+type PermissionKey = 'notification' | 'exactAlarm' | 'fullScreenIntent' | 'batteryOptimization' | 'autoStart';
 
 const ui = useUiStore();
 const reminders = ref<ReminderListItem[]>([]);
@@ -42,13 +42,15 @@ const visibleReminders = computed(() => {
 const loading = ref(true);
 const error = ref('');
 const reconcileMessage = ref('');
-const permission = ref({ notification: true, exactAlarm: true, fullScreenIntent: true, batteryOptimization: true });
+const permission = ref({ notification: true, exactAlarm: true, fullScreenIntent: true, batteryOptimization: true, reminderGuard: false });
 
 const requiredPermissions = computed(() => {
   const missing: Array<{ key: PermissionKey; title: string; desc: string }> = [];
   if (!permission.value.notification) missing.push({ key: 'notification', title: '通知权限未开启', desc: '无法显示通知和全屏提醒；建议开启，闹铃仍会由原生提醒服务尝试播放' });
   if (!permission.value.exactAlarm) missing.push({ key: 'exactAlarm', title: '精确闹钟权限未开启', desc: '开启后系统才能尽量准时触发提醒' });
   if (!permission.value.fullScreenIntent) missing.push({ key: 'fullScreenIntent', title: '全屏闹钟权限未开启', desc: '允许锁屏和后台时显示响铃页面' });
+  if (!permission.value.batteryOptimization) missing.push({ key: 'batteryOptimization', title: '后台与电池优化未放行', desc: '关闭电池限制可减少退出应用后提醒被系统延迟或拦截' });
+  missing.push({ key: 'autoStart', title: '自启动与后台运行建议确认', desc: '小米、华为、OPPO、vivo、荣耀等机型请允许自启动和后台活动；系统限制时退出应用后可能无法准点响铃' });
   return missing;
 });
 
@@ -271,6 +273,7 @@ async function openPermission(key: PermissionKey) {
     if (key === 'notification') await reminderBridge.requestNotificationPermission();
     else if (key === 'exactAlarm') await reminderBridge.requestExactAlarmPermission();
     else if (key === 'fullScreenIntent') await reminderBridge.requestFullScreenIntentPermission();
+    else if (key === 'autoStart') await reminderBridge.requestAutoStartPermission();
     else await reminderBridge.requestIgnoreBatteryOptimizations();
     // Runtime permission dialog returns immediately; system-settings returns trigger visibilitychange below.
     window.setTimeout(() => { void load(); }, 350);
@@ -356,16 +359,12 @@ onBeforeUnmount(() => {
     <div v-if="error" class="alarm-banner glass-surface">{{ error }}</div>
 
     <div v-if="requiredPermissions.length" class="permission-panel glass-surface">
-      <div class="permission-heading"><strong>开启提醒所需权限</strong><span>点哪一项就只进入哪一项设置</span></div>
+      <div class="permission-heading"><strong>提醒权限与后台保障</strong><span>点哪一项就只进入哪一项设置</span></div>
       <button v-for="item in requiredPermissions" :key="item.key" type="button" class="permission-hint" @click="openPermission(item.key)">
         <span class="permission-copy"><strong>{{ item.title }}</strong><small>{{ item.desc }}</small></span>
         <span class="permission-go">去开启 ›</span>
       </button>
     </div>
-
-    <button v-if="!permission.batteryOptimization" type="button" class="battery-hint glass-surface" @click="openPermission('batteryOptimization')">
-      <span>电池优化：建议允许后台运行，避免部分机型延迟提醒</span><span>去设置 ›</span>
-    </button>
 
     <div v-if="reconcileMessage" class="alarm-sync-warning glass-surface">
       <span>{{ reconcileMessage }}。开启上方权限后返回本页会自动重试。</span>

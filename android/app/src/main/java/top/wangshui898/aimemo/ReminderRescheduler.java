@@ -48,7 +48,7 @@ public final class ReminderRescheduler {
                     stale.setAction("top.wangshui898.aimemo.REMINDER");
                     PendingIntent stalePending = PendingIntent.getBroadcast(context, id.hashCode(), stale, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
                     manager.cancel(stalePending);
-                    prefs.edit().remove(id).remove("triggered:" + id).apply();
+                    prefs.edit().remove(id).remove("triggered:" + id).commit();
                     continue;
                 }
                 item.put("triggerAt", triggerAt);
@@ -58,7 +58,7 @@ public final class ReminderRescheduler {
                 item.put("soundEnabled", soundEnabled);
                 item.put("vibrateEnabled", vibrateEnabled);
                 item.put("ringIndex", ringIndex);
-                prefs.edit().putString(id, item.toString()).apply();
+                prefs.edit().putString(id, item.toString()).commit();
 
                 String title = item.optString("title", "AI 备忘录提醒");
                 String body = item.optString("body", "");
@@ -87,6 +87,18 @@ public final class ReminderRescheduler {
                 schedule(manager, triggerAt, pending, showIntent);
             } catch (Exception ignored) {}
         }
+        ReminderGuardService.syncState(context);
+    }
+
+    static int pendingCount(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences("ai_memo_reminders", Context.MODE_PRIVATE);
+        int count = 0;
+        for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+            String id = entry.getKey();
+            if (id == null || id.equals("triggered") || id.startsWith("triggered:")) continue;
+            if (entry.getValue() instanceof String) count += 1;
+        }
+        return count;
     }
 
     private static void schedule(AlarmManager manager, long triggerAt, PendingIntent pending, PendingIntent showIntent) {

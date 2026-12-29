@@ -4,7 +4,7 @@ import { createId } from '@/utils/id';
 import { reminderBridge } from '@/native/reminderBridge';
 import { DefaultAlarmSettingsService } from './alarmSettingsService';
 import { reminderTriggerAt } from '@/utils/reminderTime';
-import { encodeReminderRepeatRule, nextReminderOccurrence, normalizeReminderRepeatRule, type ReminderRepeatRule } from '@/utils/reminderRepeat';
+import { encodeReminderRepeatRule, firstFutureReminderOccurrence, nextReminderOccurrence, normalizeReminderRepeatRule, type ReminderRepeatRule } from '@/utils/reminderRepeat';
 
 interface ReminderRow {
   id: string;
@@ -70,6 +70,7 @@ function localTimezone(): string {
 
 export class DefaultReminderService {
   private readonly alarmSettings: DefaultAlarmSettingsService;
+  private nativeSyncInFlight: Promise<{ retried: number; missed: number }> | null = null;
 
   constructor(private readonly driver: SqliteDriver, alarmSettings?: DefaultAlarmSettingsService) {
     this.alarmSettings = alarmSettings ?? new DefaultAlarmSettingsService(driver);
@@ -91,6 +92,10 @@ export class DefaultReminderService {
     const intervalMs = alarmSettings.followUpMinutes * 60_000;
     const soundEnabled = alarmSettings.notificationMode === 'sound_vibrate' || alarmSettings.notificationMode === 'sound';
     const vibrateEnabled = alarmSettings.notificationMode === 'sound_vibrate' || alarmSettings.notificationMode === 'vibrate';
+    // 首次注册闹钟时自动请求通知权限；即使用户拒绝也继续用系统闹钟调度，之后可在权限页补开。
+    try {
+      if (!(await reminderBridge.hasNotificationPermission())) await reminderBridge.requestNotificationPermission();
+    } catch { /* 权限弹窗失败不阻断原生闹钟注册 */ }
     let notificationId: number | null = null;
     try {
       const result = await reminderBridge.schedule({
@@ -123,8 +128,9 @@ export class DefaultReminderService {
   async cancelByMemoId(memoId: string): Promise<boolean> {
     const rows = await this.driver.query<ReminderRow>('SELECT * FROM reminder WHERE memo_id = ? LIMIT 1', [memoId]);
     if (!rows[0]) return false;
-    await reminderBridge.cancel(rows[0].id);
+    // 先提交关闭意图，再撤销系统任务；即使原生桥异常，冷启动清单也不会把旧任务复活成 scheduled。
     await this.driver.execute("UPDATE reminder SET status = 'cancelled', updated_at = ? WHERE id = ?", [Date.now(), rows[0].id]);
+    await reminderBridge.cancel(rows[0].id);
     return true;
   }
 
@@ -242,6 +248,8 @@ export class DefaultReminderService {
     for (const row of rows) {
       // 用户已关闭或事项已完成时，迟到的原生触发回传不能再把旧闹钟写成已提醒或重新激活。
       if (row.status === 'cancelled' || row.status === 'completed') continue;
+      // 消费回传后即使进程在 clearTriggered 落盘前被杀，已推进到未来的重复项/已记历史的一次性项也不能重复记账。
+      if (row.status === 'triggered' || (row.repeat_rule && Number(row.remind_at) > now)) continue;
       await this.driver.execute(
         `INSERT OR IGNORE INTO reminder_fires (id, reminder_id, memo_id, title, content, scheduled_at, fired_at, repeat_rule)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -256,6 +264,65 @@ export class DefaultReminderService {
       }
     }
     await reminderBridge.clearTriggered();
+  }
+
+  /**
+   * 冷启动/回前台时以 SQLite 为权威：先吸收真实触发回传，再清理原生层已关闭/已删除的残留任务，
+   * 最后把已过点但未真实响过的一次性任务失效，重复任务推进到下一次未来时间，绝不补响旧闹钟。
+   */
+  synchronizeNativeSchedules(now = Date.now()): Promise<{ retried: number; missed: number }> {
+    if (this.nativeSyncInFlight) return this.nativeSyncInFlight;
+    const running = this.performNativeSynchronization(now).finally(() => {
+      if (this.nativeSyncInFlight === running) this.nativeSyncInFlight = null;
+    });
+    this.nativeSyncInFlight = running;
+    return running;
+  }
+
+  private async performNativeSynchronization(now: number): Promise<{ retried: number; missed: number }> {
+    await this.syncTriggered();
+    // 先归一化历史取消失败留下的不一致：非活动/已删除事项绝不再以 scheduled 身份回到原生层。
+    await this.driver.execute(
+      `UPDATE reminder SET status = 'cancelled', updated_at = ?
+       WHERE status = 'scheduled'
+         AND memo_id IN (SELECT id FROM memo WHERE deleted_at IS NOT NULL OR status != 'active')`,
+      [now],
+    );
+    // 仅活动、未删除的备忘录是闹钟权威清单；取消原生任务失败留下的 cancelled/completed 残留也必须清理。
+    const activeScheduled = () => this.driver.query<ReminderRow & { title: string; content: string }>(
+      `SELECT r.*, m.title, m.content FROM reminder r JOIN memo m ON m.id = r.memo_id
+       WHERE m.deleted_at IS NULL AND m.status = 'active' AND r.status = 'scheduled' ORDER BY r.remind_at ASC`,
+      [],
+    );
+    const scheduled = (await activeScheduled()).map(mapRow);
+    const nativeState = await reminderBridge.pruneStored(scheduled.map((item) => item.id));
+    await reminderBridge.rescheduleStored();
+    // 原生调用期间可能恰好到点；再次吸收真实回传并重读，避免把已经响过的一次性任务误判成离线错过。
+    await this.syncTriggered();
+    const currentScheduled = (await activeScheduled()).map(mapRow);
+    let missed = 0;
+    let retried = 0;
+    const nativeIds = new Set(nativeState.present);
+    const missingFuture = currentScheduled.filter((item) => item.remindAt > now && !nativeIds.has(item.id));
+    for (const item of missingFuture) {
+      await this.schedule(item.memoId, item.remindAt, item.repeatRule, item.ringCount);
+      retried += 1;
+    }
+    const overdue = currentScheduled.filter((item) => item.remindAt <= now);
+    for (const item of overdue) {
+      const repeatRule = normalizeReminderRepeatRule(item.repeatRule);
+      if (repeatRule) {
+        const next = firstFutureReminderOccurrence(item.remindAt, repeatRule, now);
+        if (next !== null && next > now) {
+          await this.schedule(item.memoId, next, item.repeatRule, item.ringCount);
+          retried += 1;
+          continue;
+        }
+      }
+      await this.cancelByMemoId(item.memoId);
+      missed += 1;
+    }
+    return { retried, missed };
   }
 
   async triggeredHistory(): Promise<ReminderFireItem[]> {
@@ -288,12 +355,13 @@ export class DefaultReminderService {
   }
 
   async permissionState() {
-    const [notification, exactAlarm, fullScreenIntent, batteryOptimization, microphone] = await Promise.all([
+    const [notification, exactAlarm, fullScreenIntent, batteryOptimization, microphone, reminderGuard] = await Promise.all([
       reminderBridge.hasNotificationPermission(),
       reminderBridge.hasExactAlarmPermission(),
       reminderBridge.hasFullScreenIntentPermission(),
       reminderBridge.isIgnoringBatteryOptimizations(),
       reminderBridge.hasMicrophonePermission(),
+      reminderBridge.isReminderGuardRunning(),
     ]);
     return {
       notification,
@@ -301,6 +369,7 @@ export class DefaultReminderService {
       fullScreenIntent,
       batteryOptimization,
       microphone,
+      reminderGuard,
     };
   }
 }
