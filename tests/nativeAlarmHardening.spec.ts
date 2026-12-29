@@ -21,6 +21,9 @@ describe('native alarm hardening contract', () => {
     expect(plugin).toContain('miui.intent.action.OP_AUTO_START');
     expect(plugin).toContain('com.hihonor.systemmanager');
     expect(plugin).toContain('com.hihonor.systemmanager.StartupAppControlActivity');
+    expect(plugin).toContain('com.oplus.battery');
+    expect(plugin).toContain('com.oplus.startupapp.view.StartupAppListActivity');
+    expect(plugin).toContain('com.oneplus.security.autostart.AutoStartAppListActivity');
     expect(plugin).toContain('com.oplus.safe');
     expect(plugin).toContain('tryStartSettingsIntent(intent)');
     expect(plugin).not.toContain('resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)');

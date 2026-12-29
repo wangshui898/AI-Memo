@@ -337,10 +337,13 @@ public class NativeReminderPlugin extends Plugin {
             candidates.add(autoStartComponent("com.huawei.systemmanager", "com.huawei.systemmanager.appcontrol.activity.StartupAppControlActivity", targetPackage));
             candidates.add(autoStartComponent("com.huawei.systemmanager", "com.huawei.systemmanager.optimize.process.ProtectActivity", targetPackage));
         } else if (brand.contains("oppo") || brand.contains("oneplus") || brand.contains("realme")) {
+            candidates.add(autoStartComponent("com.oplus.battery", "com.oplus.startupapp.view.StartupAppListActivity", targetPackage));
+            candidates.add(autoStartComponent("com.oplus.battery", "com.oplus.startupapp.view.OptimizationAutoStartActivity", targetPackage));
             candidates.add(autoStartComponent("com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity", targetPackage));
             candidates.add(autoStartComponent("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity", targetPackage));
             candidates.add(autoStartComponent("com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity", targetPackage));
             candidates.add(autoStartComponent("com.oplus.safe", "com.oplus.safe.permission.startup.StartupAppListActivity", targetPackage));
+            candidates.add(autoStartComponent("com.oneplus.security", "com.oneplus.security.autostart.AutoStartAppListActivity", targetPackage));
         } else if (brand.contains("vivo") || brand.contains("iqoo")) {
             candidates.add(autoStartComponent("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity", targetPackage));
             candidates.add(autoStartComponent("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager", targetPackage));
@@ -361,10 +364,13 @@ public class NativeReminderPlugin extends Plugin {
         candidates.add(autoStartComponent("com.hihonor.systemmanager", "com.hihonor.systemmanager.appcontrol.activity.StartupAppControlActivity", targetPackage));
         candidates.add(autoStartComponent("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity", targetPackage));
         candidates.add(autoStartComponent("com.huawei.systemmanager", "com.huawei.systemmanager.appcontrol.activity.StartupAppControlActivity", targetPackage));
+        candidates.add(autoStartComponent("com.oplus.battery", "com.oplus.startupapp.view.StartupAppListActivity", targetPackage));
+        candidates.add(autoStartComponent("com.oplus.battery", "com.oplus.startupapp.view.OptimizationAutoStartActivity", targetPackage));
         candidates.add(autoStartComponent("com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity", targetPackage));
         candidates.add(autoStartComponent("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity", targetPackage));
         candidates.add(autoStartComponent("com.oplus.safe", "com.oplus.safe.permission.startup.StartupAppListActivity", targetPackage));
         candidates.add(autoStartComponent("com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity", targetPackage));
+        candidates.add(autoStartComponent("com.oneplus.security", "com.oneplus.security.autostart.AutoStartAppListActivity", targetPackage));
         candidates.add(autoStartComponent("com.oneplus.security", "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity", targetPackage));
         candidates.add(autoStartComponent("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity", targetPackage));
         candidates.add(autoStartComponent("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager", targetPackage));
