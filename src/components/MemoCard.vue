@@ -32,6 +32,10 @@ const alarmOn = computed(() => props.memo.reminderStatus === 'scheduled');
 const alarmVisualOn = computed(() => alarmOn.value && !overdue.value);
 const currentRepeatRule = computed(() => normalizeReminderRepeatRule(props.memo.reminderRepeatRule));
 const currentRepeatLabel = computed(() => reminderRepeatLabel(currentRepeatRule.value));
+const reminderClosed = computed(() => props.memo.reminderStatus === 'cancelled');
+const showRepeatControl = computed(() => props.memo.status === 'active' && props.memo.scheduledAt !== null && props.memo.reminderStatus !== null);
+const repeatDisabled = computed(() => !alarmVisualOn.value || Boolean(props.repeatBusy));
+const speakerLockedOff = computed(() => reminderClosed.value && currentRepeatRule.value === null);
 const reminderTime = computed(() => {
   const memo = props.memo;
   if (!memo.scheduledAt || !memo.reminderStatus) return null;
@@ -61,6 +65,7 @@ function toggleCategoryMenu() {
 }
 
 function toggleRepeatMenu() {
+  if (repeatDisabled.value) return;
   categoryMenuOpen.value = false;
   repeatMenuOpen.value = !repeatMenuOpen.value;
 }
@@ -105,6 +110,7 @@ watch(() => categoryMenuOpen.value || repeatMenuOpen.value, (open) => {
   disposeMenuBack = null;
   if (open) disposeMenuBack = setBackHandler(() => { closeCardMenus(); return true; });
 });
+watch(alarmVisualOn, (active) => { if (!active) repeatMenuOpen.value = false; });
 onBeforeUnmount(() => disposeMenuBack?.());
 
 const statusText = computed(() => {
@@ -204,8 +210,8 @@ const statusText = computed(() => {
       </div>
 
       <div v-if="!props.selectable && !memo.deletedAt" class="memo-actions">
-        <div v-if="memo.status === 'active' && alarmVisualOn" class="repeat-control" :class="{ open: repeatMenuOpen }">
-          <button type="button" class="repeat-trigger" :disabled="props.repeatBusy" :aria-expanded="repeatMenuOpen" aria-haspopup="listbox" :aria-label="`提醒频率：${currentRepeatLabel}`" @pointerdown.stop @click.prevent.stop="toggleRepeatMenu">
+        <div v-if="showRepeatControl" class="repeat-control" :class="{ open: repeatMenuOpen, inactive: !alarmVisualOn }">
+          <button type="button" class="repeat-trigger" :class="{ inactive: !alarmVisualOn }" :disabled="repeatDisabled" :aria-expanded="alarmVisualOn && repeatMenuOpen" aria-haspopup="listbox" :aria-label="alarmVisualOn ? `提醒频率：${currentRepeatLabel}` : `闹钟已关闭，提醒频率：${currentRepeatLabel}`" @pointerdown.stop @click.prevent.stop="toggleRepeatMenu">
             <span>{{ props.repeatBusy ? '保存中…' : currentRepeatLabel }}</span>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
           </button>
@@ -225,11 +231,11 @@ const statusText = computed(() => {
           v-if="memo.status === 'active'"
           type="button"
           class="alarm-button"
-          :class="{ active: alarmVisualOn }"
-          :disabled="props.alarmBusy"
+          :class="{ active: alarmVisualOn, locked: speakerLockedOff }"
+          :disabled="props.alarmBusy || speakerLockedOff"
           :aria-pressed="alarmVisualOn"
-          :aria-label="overdue ? '已过期，闹钟已自动关闭' : alarmVisualOn ? '关闭闹钟' : '开启闹钟'"
-          :title="overdue ? '备忘录已过期，闹钟不可开启' : alarmVisualOn ? '关闭闹钟' : '开启闹钟'"
+          :aria-label="overdue ? '已过期，闹钟已自动关闭' : speakerLockedOff ? '不重复闹钟已关闭' : alarmVisualOn ? '关闭闹钟' : '开启闹钟'"
+          :title="speakerLockedOff ? '不重复闹钟关闭后不可在此重新开启' : overdue ? '备忘录已过期，闹钟不可开启' : alarmVisualOn ? '关闭闹钟' : '开启闹钟'"
           @pointerdown.stop
           @click.prevent.stop="emit('toggle-reminder', memo.id)"
         >
@@ -267,6 +273,7 @@ const statusText = computed(() => {
 .alarm-button.active { border-color: rgba(217, 119, 6, .24); background: rgba(245, 158, 11, .14); color: #d97706; }
 .alarm-button:active { transform: scale(.9); }
 .alarm-button:disabled { opacity: .55; cursor: wait; }
+.alarm-button.locked:disabled { background: var(--control-bg); color: var(--color-muted); opacity: .5; cursor: not-allowed; }
 .delete-button { display: grid; place-items: center; width: 27px; height: 27px; border: 0; border-radius: 10px; background: var(--danger-surface); color: var(--danger); cursor: pointer; transition: transform .15s ease, filter .15s ease; }
 .delete-button:active { transform: scale(.9); }
 .delete-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -329,6 +336,7 @@ const statusText = computed(() => {
 .repeat-trigger { display: inline-flex; align-items: center; justify-content: center; gap: 2px; height: 27px; padding: 0 9px; border: 1px solid rgba(109, 91, 208, .26); border-radius: 999px; background: linear-gradient(135deg, rgba(109, 91, 208, .15), rgba(75, 151, 225, .11)); color: #6554bf; font-size: 10.5px; font-weight: 700; line-height: 1; white-space: nowrap; box-shadow: inset 0 1px 0 rgba(255,255,255,.42); cursor: pointer; transition: transform .15s ease, opacity .15s ease, background .15s ease, box-shadow .15s ease; }
 .repeat-trigger:active:not(:disabled) { transform: scale(.94); }
 .repeat-trigger:disabled { opacity: .5; cursor: wait; }
+.repeat-trigger.inactive:disabled { border-color: rgba(100,116,139,.18); background: rgba(148,163,184,.12); color: var(--color-muted); box-shadow: none; filter: grayscale(.75); opacity: .66; cursor: not-allowed; }
 .repeat-trigger svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s ease; }
 .repeat-control.open .repeat-trigger { border-color: rgba(109, 91, 208, .36); background: rgba(109, 91, 208, .16); }
 .repeat-control.open .repeat-trigger svg { transform: rotate(180deg); }

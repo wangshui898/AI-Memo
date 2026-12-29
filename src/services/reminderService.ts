@@ -240,6 +240,8 @@ export class DefaultReminderService {
     );
     const now = Date.now();
     for (const row of rows) {
+      // 用户已关闭或事项已完成时，迟到的原生触发回传不能再把旧闹钟写成已提醒或重新激活。
+      if (row.status === 'cancelled' || row.status === 'completed') continue;
       await this.driver.execute(
         `INSERT OR IGNORE INTO reminder_fires (id, reminder_id, memo_id, title, content, scheduled_at, fired_at, repeat_rule)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,

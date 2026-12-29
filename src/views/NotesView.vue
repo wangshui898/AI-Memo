@@ -122,7 +122,13 @@ async function addNote() {
 }
 
 function openDetail(note: QuickNote) {
+  closeRecords();
   void router.push({ name: 'note-detail', params: { id: note.id } });
+}
+
+function activateDeletedHistory(note: QuickNote) {
+  if (batchMode.value) toggleDeletedSelection(note);
+  else openDetail(note);
 }
 
 const { draggingIndex, armedIndex, dropIndex, dragOffsetY, itemOffsets, onPointerDown, onClickCapture } = useLongPressReorder(
@@ -390,12 +396,13 @@ onBeforeUnmount(() => {
                 :key="note.id"
                 class="history-note deleted"
                 :class="{ selectable: batchMode, selected: batchMode && selectedDeletedIds.includes(note.id) }"
-                :role="batchMode ? 'checkbox' : undefined"
+                :role="batchMode ? 'checkbox' : 'button'"
                 :aria-checked="batchMode ? selectedDeletedIds.includes(note.id) : undefined"
-                :tabindex="batchMode ? 0 : undefined"
-                @click="batchMode && toggleDeletedSelection(note)"
-                @keydown.space.self.prevent="toggleDeletedSelection(note)"
-                @keydown.enter.self.prevent="toggleDeletedSelection(note)"
+                tabindex="0"
+                :aria-label="batchMode ? undefined : `预览已删除便签：${note.title}`"
+                @click="activateDeletedHistory(note)"
+                @keydown.space.self.prevent="activateDeletedHistory(note)"
+                @keydown.enter.self.prevent="activateDeletedHistory(note)"
               >
                 <span v-if="batchMode" class="history-select-check" :class="{ active: selectedDeletedIds.includes(note.id) }" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 7" /></svg></span>
                 <span v-else class="history-note-icon deleted" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 10.5v6M14 10.5v6" /></svg></span>

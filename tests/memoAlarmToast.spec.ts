@@ -23,7 +23,7 @@ describe('expired memo alarm feedback', () => {
   it('returns the expired feedback directly without entering the layout error banner path', () => {
     const handler = script.match(/async function toggleAlarm\([\s\S]*?\n\}/)?.[0] ?? '';
 
-    expect(handler).toMatch(/memo\.scheduledAt <= Date\.now\(\)[\s\S]*showAlarmToast\(PAST_ALARM_MESSAGE\);[\s\S]*return;/);
+    expect(handler).toMatch(/const isPast = scheduledAt !== null && scheduledAt <= Date\.now\(\)[\s\S]*showAlarmToast\(PAST_ALARM_MESSAGE\);[\s\S]*return;/);
     expect(handler).toMatch(/catch \(cause\)[\s\S]*showAlarmToast\(message\)/);
     expect(handler).not.toContain('memoStore.error = message');
   });

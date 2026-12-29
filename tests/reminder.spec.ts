@@ -119,6 +119,22 @@ describe('native reminder scheduling chain', () => {
     expect(clearTriggered).toHaveBeenCalledTimes(1);
   });
 
+  it('ignores a late native trigger callback after the user manually closed the alarm', async () => {
+    const remindAt = Date.now() + 3_600_000;
+    const memo = await services.memo.create({ title: '取消后的迟到回传', scheduledAt: remindAt });
+    const reminder = await services.reminder.schedule(memo.id, remindAt);
+    await services.reminder.cancelByMemoId(memo.id);
+    const getTriggered = vi.spyOn(reminderBridge, 'getTriggered').mockResolvedValueOnce([reminder.id]);
+    const clearTriggered = vi.spyOn(reminderBridge, 'clearTriggered').mockResolvedValueOnce();
+
+    await services.reminder.syncTriggered();
+
+    expect((await services.reminder.findByMemoId(memo.id))?.status).toBe('cancelled');
+    expect(await services.reminder.triggeredHistory()).toHaveLength(0);
+    expect(getTriggered).toHaveBeenCalledTimes(1);
+    expect(clearTriggered).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps a recurring reminder scheduled at its next future occurrence after it fires', async () => {
     const remindAt = Date.now() + 3_600_000;
     const memo = await services.memo.create({ title: '每日吃药', scheduledAt: remindAt });

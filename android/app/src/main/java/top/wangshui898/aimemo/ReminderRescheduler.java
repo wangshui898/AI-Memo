@@ -42,7 +42,15 @@ public final class ReminderRescheduler {
                     originalTriggerAt = triggerAt;
                     ringIndex = 0;
                 }
-                if (triggerAt <= now) continue;
+                if (triggerAt <= now) {
+                    // 没有重复规则且已经过点：删除残留元数据，避免下次冷启动继续尝试恢复旧闹钟。
+                    Intent stale = new Intent(context, ReminderReceiver.class);
+                    stale.setAction("top.wangshui898.aimemo.REMINDER");
+                    PendingIntent stalePending = PendingIntent.getBroadcast(context, id.hashCode(), stale, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                    manager.cancel(stalePending);
+                    prefs.edit().remove(id).remove("triggered:" + id).apply();
+                    continue;
+                }
                 item.put("triggerAt", triggerAt);
                 item.put("originalTriggerAt", originalTriggerAt);
                 item.put("ringCount", ringCount);

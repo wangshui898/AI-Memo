@@ -25,6 +25,9 @@ public class ReminderReceiver extends BroadcastReceiver {
         String body = intent.getStringExtra("body");
         String repeatRule = intent.getStringExtra("repeatRule");
         if (id == null || title == null) return;
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        // 取消会同步删除待触发元数据；即使广播已在队列中，也不能让迟到的旧任务再次响铃。
+        if (!prefs.contains(id)) return;
 
         int ringIndex = Math.max(0, intent.getIntExtra("ringIndex", 0));
         int ringCount = Math.max(1, Math.min(3, intent.getIntExtra("ringCount", 1)));
@@ -54,7 +57,6 @@ public class ReminderReceiver extends BroadcastReceiver {
             return;
         }
 
-        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         Set<String> triggered = new HashSet<>(prefs.getStringSet("triggered", new HashSet<String>()));
         triggered.add(id);
         prefs.edit().putStringSet("triggered", triggered).remove("triggered:" + id).apply();

@@ -31,8 +31,7 @@ const router = createRouter({
     },
     {
       path: '/memo/:id/edit',
-      name: 'memo-edit',
-      component: () => import('@/views/MemoEditorView.vue'),
+      redirect: (to) => ({ name: 'memo-detail', params: { id: to.params.id } }),
     },
     {
       path: '/assistant',

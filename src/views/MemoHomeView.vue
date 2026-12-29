@@ -18,7 +18,7 @@ import {
   type MemoSortField,
   type MemoSortState,
 } from '@/utils/memoSort';
-import type { ReminderRepeatRule } from '@/utils/reminderRepeat';
+import { normalizeReminderRepeatRule, type ReminderRepeatRule } from '@/utils/reminderRepeat';
 
 const appStore = useAppStore();
 const memoStore = useMemoStore();
@@ -162,8 +162,19 @@ async function toggleAlarm(id: string) {
   if (alarmBusyId.value) return;
   const memo = memoStore.memos.find((item) => item.id === id);
   memoStore.error = null;
-  // 过期卡片只做瞬时反馈，不进入 store 的异步失败链，更不能写入会占据列表高度的错误横幅。
-  if (memo?.scheduledAt !== null && memo?.scheduledAt !== undefined && memo.scheduledAt <= Date.now()) {
+  const scheduledAt = memo?.scheduledAt ?? null;
+  const isPast = scheduledAt !== null && scheduledAt <= Date.now();
+  const repeatRule = normalizeReminderRepeatRule(memo?.reminderRepeatRule);
+  // 旧版本遗留的过期 scheduled 提醒先真正取消，再给瞬时反馈；不能只提示却留下原生旧任务。
+  if (isPast && memo?.reminderStatus === 'scheduled') {
+    alarmBusyId.value = id;
+    try { await memoStore.toggleMemoAlarm(id); }
+    catch { /* 界面仍告知已过期，底层失败由下次恢复流程兜底 */ }
+    finally { alarmBusyId.value = null; }
+    showAlarmToast(PAST_ALARM_MESSAGE);
+    return;
+  }
+  if (isPast && repeatRule === null) {
     showAlarmToast(PAST_ALARM_MESSAGE);
     return;
   }

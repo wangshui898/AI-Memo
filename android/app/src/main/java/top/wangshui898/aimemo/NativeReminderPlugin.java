@@ -88,7 +88,12 @@ public class NativeReminderPlugin extends Plugin {
         }
         cancelAlarm(id);
         try { getContext().stopService(new Intent(getContext(), ReminderRingService.class)); } catch (Exception ignored) {}
-        getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(id).apply();
+        SharedPreferences prefs = getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        Set<String> triggered = new HashSet<>(prefs.getStringSet("triggered", new HashSet<String>()));
+        SharedPreferences.Editor editor = prefs.edit().remove(id).remove("triggered:" + id);
+        if (triggered.remove(id)) editor.putStringSet("triggered", triggered);
+        // 关闭操作必须同步落盘：否则用户立刻划掉 App 时，尚未完成的 apply 可能留下旧任务。
+        editor.commit();
         NotificationManager notifications = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
         if (notifications != null) notifications.cancel(id.hashCode());
         call.resolve();

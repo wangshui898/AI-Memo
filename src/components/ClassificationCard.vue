@@ -63,7 +63,7 @@ async function accept() {
 
 function editMemo() {
   if (memo.value) {
-    void router.push({ name: 'memo-edit', params: { id: memo.value.id } });
+    void router.push({ name: 'memo-detail', params: { id: memo.value.id } });
   }
 }
 
@@ -110,7 +110,7 @@ onBeforeUnmount(() => {
 
     <div class="actions">
       <button type="button" class="button button-primary" :disabled="busy" @click="accept">接受</button>
-      <button type="button" class="button button-secondary" :disabled="busy" @click="editMemo">修改</button>
+      <button type="button" class="button button-secondary" :disabled="busy" @click="editMemo">查看详情</button>
       <button type="button" class="button button-secondary" :disabled="busy" @click="adjusting = !adjusting">调整分类</button>
     </div>
     <div class="countdown">{{ remainingSeconds }} 秒后自动接受</div>

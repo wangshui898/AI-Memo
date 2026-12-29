@@ -7,9 +7,9 @@
 | 产品/技术基线 | Vue3/TS/Vite/Pinia/Capacitor/SQLite；Android 8+；云端构建 | `package.json`、`android/`、`.github/workflows/` | typecheck/build/cap 通过；Java/Gradle 由 Runner |
 | 数据模型 | v15 迁移 16 表；业务/配置/密钥隔离 | `database/migrations.ts`、`services/` | 迁移/CRUD/备份隔离自动通过 |
 | 备忘录主页 | 六 smart view、分类 scope、缓存先显/后台刷新、四类历史清理、排序 | `MemoHomeView`、`MemoStore`、`memoSort.ts`、`memoService.ts` | 数据/排序/清理自动通过；真机视觉触控外部验收 |
-| 备忘录卡片 | 无摘要/创建；标题下偏移；淡蓝双时间；删除右上角；底栏分类/优先级/频率胶囊/喇叭/完成；不重复/每小时/每天/每周/每月；过期喇叭关闭；错误以 Teleport 到 body 的固定顶部轻提示显示，不进入错误横幅且不挤压卡片；首击隔离 | `MemoCard.vue`、`MemoHomeView.vue`、`reminderRepeat.ts` | 类型/构建、频率标签/服务与 Portal 结构回归通过；轻提示动画与外观真机验收 |
-| 备忘录编辑/详情 | 三行正文、自绘选择器；详情标题固定视口、超长横向循环且不覆盖右侧分类下拉/状态/喇叭；无时区行；计划/提醒时间仅闹钟开启时显示并随顶部按钮动态收起恢复 | `MemoEditorView`、`MemoDetailView`、`Glass*Picker` | 时间纯函数/集成与构建通过；真机长标题 marquee/键盘/面板/顶部操作验收 |
-| 便签 | 分类、置顶、复制、完成、恢复/批量删除、详情、记录浮层；删除右上角、底栏文字按钮依次置顶/复制/完成 | `NotesView`、`NoteDetailView`、`quickNoteService` | 服务/清理回归通过；真机手势/浮层/按钮位置验收 |
+| 备忘录卡片 | 无摘要/创建；标题下偏移；淡蓝双时间；删除右上角；底栏分类/优先级/频率胶囊/喇叭/完成；频率关闭后下拉灰显保留，非重复喇叭锁定、重复喇叭可顺延恢复；过期喇叭关闭并清旧任务后显示 body Portal 顶部轻提示 | `MemoCard.vue`、`MemoHomeView.vue`、`reminderRepeat.ts` | 类型/构建、频率/恢复/Portal 结构回归通过；真机触控与外观外部验收 |
+| 备忘录新增/详情内联编辑 | 仅新增保留独立表单，旧编辑路由重定向详情；标题固定视口+marquee；标题/正文点击白底蓝框就地保存；分类/优先级下拉；两次等宽时间卡与左右15分钟箭头，提醒可跨提前/延后；时间仅响铃开启显示 | `MemoEditorView`、`MemoDetailView`、`GlassDateTimePicker`、`reminderTime.ts` | 时间偏移纯函数/详情结构/构建通过；真机 marquee/编辑器/面板/顶部操作外部验收 |
+| 便签 | 分类、置顶、复制、完成、恢复/批量删除、记录浮层；详情分层内联编辑主题正文、分类下拉、状态右侧复制；历史已完成/已删除打开只读预览，删除记录可恢复 | `NotesView`、`NoteDetailView`、`quickNoteService` | 服务/清理/详情结构回归通过；真机手势/浮层/预览外部验收 |
 | 分类/统计 | CRUD、转移/未分类、72 Emoji、收藏、分类与统计联动 | `CategoryManager`、`CategoryNav`、`StatisticsPanel` | 服务/统计用例通过；真机外观验收 |
 | 单一备忘录智能体 | 无路由、固定 JSON、时间/口语、小时/日/周/月重复创建与首次过点顺延、候选、追问、幂等、回读、安全撤回 | `assistantProtocol.ts`、`chatService.ts`、`assistantOperationService.ts`、`promptService.ts` | 单测/集成通过；真实模型语义外部验收 |
 | AI 结果卡 | 回读构造 create/update/delete/duplicate/重复规则；修改立即生效，仅黄色“撤回本次修改”5秒后自动隐藏；旧confirmed只读兼容/reverted持久化 | `AssistantActionCard.vue`、`assistantCards.ts`、`assistant.ts`、`AssistantView.vue`、`assistantUndo.ts` | `assistantCards` 3用例、`assistantUndo` 2用例通过；真机视觉/撤回触控验收 |
@@ -17,7 +17,7 @@
 | 模型配置 | 对话/语音分 purpose；27品牌图标；无预置模型回退，填Key后在线刷新/草稿即时刷新；测试；SecureStorage；紧凑渐变玻璃卡/自绘渐变下拉/图标刷新/胶囊操作/刷新数量轻提示 | `ModelManager`、`SettingsView`、`modelService.ts`、`modelPresets.ts` | 在线目录无预置回退/草稿刷新/可用性/构建通过；真机卡片高度/下拉菜单/轻提示与真实厂商接口外部验收 |
 | 语音输入 | 内存 WAV、可配置云端转写、文字先落库后智能体 | `AudioRecorderPlugin`、`speechInputService`、`speechBridge` | 请求/门控测试通过；麦克风/真实转写真机验收 |
 | 提示词 | 内置硬协议优先；个性提示词；远程缓存/代理/兜底 | `assistantProtocol.ts`、`promptRemoteService.ts`、`prompts/` | 协议/远程单测通过；真实远程/模型效果外部验收 |
-| 原生提醒 | AlarmManager、全屏通知、铃声前台服务、一次/三次、每小时/每天/每周/每月周期推进与频率切换、重启/时区/冷启动重排 | 原生 reminder Java、`reminderService.ts`、`reminderRepeat.ts`、`AlarmView` | 数据/状态/周期/回退测试通过；真实响铃/权限/厂商限制真机验收 |
+| 原生提醒 | AlarmManager、全屏通知、铃声前台服务、一次/三次、周期推进/切换/重排；关闭优先于过期、同步清理元数据、迟到广播丢弃；冷启动清理过期一次性残留 | 原生 reminder Java、`memo` store、`reminderService.ts`、`reminderRepeat.ts`、`AlarmView` | 关闭过期任务/周期恢复/取消后回传忽略通过；真实响铃/权限/厂商限制真机验收 |
 | 闹钟页性能/样式 | 卡片先显示；单飞后台 reconcile；scheduled 不重复注册；一次/三次紫蓝渐变胶囊与同款菜单、锁定增强、已提醒置灰禁用并收起菜单、Teleport 遮罩、下拉避让 | `AlarmView`、`reminderService`、`NativeReminderPlugin` | reminder 回归/构建通过；真机速度/触控/视觉验收 |
 | 闹钟设置 | 默认开关/提醒方式/一次三次/间隔/主动权限入口 | `AlarmSettingsPanel`、`alarmSettingsService` | 参数/重排测试通过；真机行为验收 |
 | 备份恢复 | 配置/数据分区；本地/WebDAV；模式/目标/错误归因；加密；旧兼容；备份/初始化静态说明改标题后 SettingInfo 图标 | `backupService`、`backupAutomationService`、原生桥、`BackupCenterPanel`、`BackupPanel`、`WebdavConfigPanel`、`InitializationPanel`、`SettingInfo` | 备份测试/构建通过；说明图标弹层与 Android IO/真实 WebDAV 外部验收 |
@@ -29,5 +29,5 @@
 
 ## 当前验证
 
-- 本地：typecheck、31 文件165用例、Vite build、Cap sync。
+- 本地：typecheck、32 文件172用例、Vite build、Cap sync。
 - Runner/真机/外部账号：见 [PROJECT_STATUS](PROJECT_STATUS.md) 外部待验收。

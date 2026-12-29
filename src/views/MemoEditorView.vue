@@ -326,7 +326,7 @@ onMounted(async () => {
         </div>
         <div class="reminder-row">
           <label class="check-line"><input v-model="form.reminderEnabled" type="checkbox" :disabled="!form.scheduledAt" /><span>开启原生提醒</span></label>
-          <GlassOptionPicker v-if="form.reminderEnabled" v-model="form.repeatRule" class="repeat-picker" :options="repeatPickerOptions" title="选择重复提醒" />
+          <div v-if="form.reminderEnabled" class="repeat-picker"><GlassOptionPicker v-model="form.repeatRule" :options="repeatPickerOptions" title="选择重复提醒" /></div>
         </div>
         <div v-if="reminderPreview" class="reminder-preview">
           <div><span>计划时间</span><strong>{{ formatDateTime(reminderPreview.scheduledAt) }}</strong></div>

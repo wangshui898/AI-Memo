@@ -4,6 +4,7 @@ import type { DatabaseManager } from '@/database';
 import { createServices, type ServiceRegistry } from '@/services';
 import { setServiceRegistry } from '@/services/runtime';
 import { useMemoStore } from '@/stores/memo';
+import { reminderBridge } from '@/native/reminderBridge';
 import { createTestDatabase, type SqlJsDriver } from './helpers/sqlJsTestDb';
 
 class MemoryStorage implements Storage {
@@ -110,6 +111,43 @@ describe('memo card completion state', () => {
     await store.toggleMemoAlarm(memo.id);
     expect(store.memos.find((item) => item.id === memo.id)?.reminderStatus).toBe('cancelled');
     expect((await services.reminder.list()).map((item) => item.memoId)).not.toContain(memo.id);
+  });
+
+  it('cancels an armed alarm even after its scheduled time has passed so a cold start cannot revive it', async () => {
+    const future = Date.now() + 3_600_000;
+    const memo = await services.memo.create({ title: '到点后手动关闭', scheduledAt: future });
+    const scheduled = await services.reminder.schedule(memo.id, future);
+    await services.memo.update(memo.id, { scheduledAt: Date.now() - 60_000 });
+    const cancelSpy = vi.spyOn(reminderBridge, 'cancel').mockResolvedValue();
+    setActivePinia(createPinia());
+    const store = useMemoStore();
+    await store.initialize();
+
+    expect(store.memos.find((item) => item.id === memo.id)?.reminderStatus).toBe('scheduled');
+    await store.toggleMemoAlarm(memo.id);
+
+    expect(cancelSpy).toHaveBeenCalledWith(scheduled.id);
+    expect((await services.reminder.findByMemoId(memo.id))?.status).toBe('cancelled');
+    expect(store.memos.find((item) => item.id === memo.id)?.reminderStatus).toBe('cancelled');
+  });
+
+  it('restores a closed recurring alarm at its next future occurrence', async () => {
+    const future = Date.now() + 60_000;
+    const memo = await services.memo.create({ title: '每天吃药', scheduledAt: future });
+    await services.reminder.schedule(memo.id, future, 'FREQ=DAILY');
+    await services.reminder.cancelByMemoId(memo.id);
+    await services.memo.update(memo.id, { scheduledAt: Date.now() - 86_400_000 });
+    const scheduleSpy = vi.spyOn(reminderBridge, 'schedule').mockResolvedValue({ scheduled: true, notificationId: 7788 });
+    setActivePinia(createPinia());
+    const store = useMemoStore();
+    await store.initialize();
+
+    await store.toggleMemoAlarm(memo.id);
+
+    const restored = await services.reminder.findByMemoId(memo.id);
+    expect(restored).toMatchObject({ status: 'scheduled', repeatRule: 'FREQ=DAILY' });
+    expect(restored?.remindAt).toBeGreaterThan(Date.now());
+    expect(scheduleSpy).toHaveBeenCalledWith(expect.objectContaining({ triggerAt: restored?.remindAt, repeatRule: 'FREQ=DAILY' }));
   });
 
   it('moves all visible overdue and completed memos into deleted and cancels their alarms', async () => {

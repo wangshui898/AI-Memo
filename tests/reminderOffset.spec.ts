@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyExplicitAdvanceReminder, extractExplicitAdvanceReminder } from '@/utils/reminderOffset';
+import { shiftReminderOffset } from '@/utils/reminderTime';
 
 describe('explicit advance reminder normalization', () => {
   it('understands common Chinese advance durations without fixed whole-sentence commands', () => {
@@ -29,5 +30,15 @@ describe('explicit advance reminder normalization', () => {
       title: '送孩子补英语', content: '带上水杯',
       remindBeforeMinutes: 20, remindAfterMinutes: 0, remindInMinutes: 0,
     });
+  });
+});
+
+describe('detail reminder time arrows', () => {
+  it('moves the actual reminder in 15 minute steps across on-time into delayed offsets', () => {
+    expect(shiftReminderOffset(30, 0, 15)).toEqual({ remindBeforeMinutes: 15, remindAfterMinutes: 0 });
+    expect(shiftReminderOffset(15, 0, 15)).toEqual({ remindBeforeMinutes: 0, remindAfterMinutes: 0 });
+    expect(shiftReminderOffset(0, 0, 15)).toEqual({ remindBeforeMinutes: 0, remindAfterMinutes: 15 });
+    expect(shiftReminderOffset(0, 15, -30)).toEqual({ remindBeforeMinutes: 15, remindAfterMinutes: 0 });
+    expect(shiftReminderOffset(0, 15, 15)).toEqual({ remindBeforeMinutes: 0, remindAfterMinutes: 30 });
   });
 });

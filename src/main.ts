@@ -62,10 +62,6 @@ function setupBackNavigation() {
       void router.replace({ name: 'memo' });
       return;
     }
-    if (name === 'memo-edit' && typeof route.params.id === 'string') {
-      void router.replace({ name: 'memo-detail', params: { id: route.params.id } });
-      return;
-    }
     if (name === 'note-detail') {
       void router.replace({ name: 'notes' });
       return;
