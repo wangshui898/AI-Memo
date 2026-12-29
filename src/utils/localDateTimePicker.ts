@@ -53,6 +53,12 @@ export function wheelIndexFromScroll(scrollTop: number, maxIndex: number, itemHe
   return Math.max(0, Math.min(maxIndex, Math.round(scrollTop / itemHeight)));
 }
 
+/** 按选项在滚动内容中的布局位置计算居中滚动目标，不使用会受父级 scale 变换影响的矩形测量。 */
+export function wheelScrollTarget(optionTop: number, optionHeight: number, viewportHeight: number): number {
+  if (![optionTop, optionHeight, viewportHeight].every(Number.isFinite) || viewportHeight <= 0) return 0;
+  return Math.max(0, optionTop + optionHeight / 2 - viewportHeight / 2);
+}
+
 /** 只有当前分钟与快捷档完全相等时才高亮，不做四舍五入或就近匹配。 */
 export function exactMinutePreset(minute: number, presets: readonly number[] = [0, 15, 30, 45]): number | null {
   return Number.isInteger(minute) && presets.includes(minute) ? minute : null;

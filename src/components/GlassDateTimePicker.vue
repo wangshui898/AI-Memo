@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { setBackHandler } from '@/utils/backHandler';
 import {
   buildCalendarDays, closestIndexToValue, dateKey, formatChineseDate, formatLocalDateTimeValue,
-  exactMinutePreset, padDateTimePart, parseLocalDateTimeValue,
+  exactMinutePreset, padDateTimePart, parseLocalDateTimeValue, wheelScrollTarget,
 } from '@/utils/localDateTimePicker';
 
 const props = withDefaults(defineProps<{
@@ -28,7 +28,7 @@ const minuteListRef = ref<HTMLElement | null>(null);
 let disposeBack: (() => void) | null = null;
 let wheelActive = true;
 let wheelToken = 0;
-const wheelTargets = new WeakMap<HTMLElement, { token: number; until: number }>();
+const wheelTargets = new WeakMap<HTMLElement, { token: number; locked: boolean }>();
 
 const triggerText = computed(() => props.modelValue ? formatChineseDate(parseLocalDateTimeValue(props.modelValue)) : props.placeholder);
 const calendarDays = computed(() => buildCalendarDays(viewYear.value, viewMonth.value, new Date()));
@@ -86,14 +86,13 @@ function quickDay(offset: number) {
 }
 
 function centerWheel(element: HTMLElement | null, index: number) {
-  if (!element) return;
+  if (!element || element.clientHeight <= 0) return;
   const token = ++wheelToken;
   const option = element.children[index] as HTMLElement | undefined;
   if (!option) return;
-  const viewport = element.getBoundingClientRect();
-  const optionRect = option.getBoundingClientRect();
-  const target = element.scrollTop + (optionRect.top + optionRect.height / 2) - (viewport.top + viewport.height / 2);
-  wheelTargets.set(element, { token, until: Date.now() + 260 });
+  // 打开动画含 scale(.97)，矩形测量会把滚动目标整体缩小一格；布局偏移不受变换影响。
+  const target = wheelScrollTarget(option.offsetTop, option.offsetHeight, element.clientHeight);
+  wheelTargets.set(element, { token, locked: true });
   const pin = () => {
     if (!wheelActive || wheelTargets.get(element)?.token !== token) return;
     if (typeof element.scrollTo === 'function') element.scrollTo({ top: target, left: 0 });
@@ -107,18 +106,29 @@ function centerWheel(element: HTMLElement | null, index: number) {
 }
 
 function wheelIsProgrammatic(element: HTMLElement): boolean {
-  const target = wheelTargets.get(element);
-  return Boolean(target && Date.now() < target.until);
+  return wheelTargets.get(element)?.locked === true;
+}
+
+function releaseWheelLock(element: HTMLElement | null) {
+  const target = element ? wheelTargets.get(element) : undefined;
+  if (target) target.locked = false;
+}
+
+function releaseHourWheelLock() {
+  releaseWheelLock(hourListRef.value);
+}
+
+function releaseMinuteWheelLock() {
+  releaseWheelLock(minuteListRef.value);
 }
 
 function closestWheelIndex(element: HTMLElement): number {
-  const viewport = element.getBoundingClientRect();
-  const viewportCenter = viewport.top + viewport.height / 2;
+  const center = element.scrollTop + element.clientHeight / 2;
   const centers = Array.from(element.children).map((child) => {
-    const rect = child.getBoundingClientRect();
-    return rect.top + rect.height / 2;
+    const option = child as HTMLElement;
+    return option.offsetTop + option.offsetHeight / 2;
   });
-  return closestIndexToValue(centers, viewportCenter);
+  return closestIndexToValue(centers, center);
 }
 
 function setHour(hour: number, center = true) {
@@ -192,11 +202,11 @@ onBeforeUnmount(() => {
           <div class="time-panel">
             <div class="wheel-pickers">
               <span class="wheel-selection-band" aria-hidden="true"></span>
-              <div ref="hourListRef" class="wheel-column" role="listbox" aria-label="选择小时" @scroll.passive="syncHourWheel">
+              <div ref="hourListRef" class="wheel-column" role="listbox" aria-label="选择小时" @pointerdown.passive="releaseHourWheelLock" @wheel.passive="releaseHourWheelLock" @scroll.passive="syncHourWheel">
                 <button v-for="hour in hourOptions" :key="hour" type="button" class="wheel-option" :class="{ selected: draft.getHours() === hour }" role="option" :aria-selected="draft.getHours() === hour" @click="setHour(hour)">{{ padDateTimePart(hour) }}</button>
               </div>
               <span class="wheel-colon" aria-hidden="true">:</span>
-              <div ref="minuteListRef" class="wheel-column" role="listbox" aria-label="选择分钟" @scroll.passive="syncMinuteWheel">
+              <div ref="minuteListRef" class="wheel-column" role="listbox" aria-label="选择分钟" @pointerdown.passive="releaseMinuteWheelLock" @wheel.passive="releaseMinuteWheelLock" @scroll.passive="syncMinuteWheel">
                 <button v-for="minute in minuteOptions" :key="minute" type="button" class="wheel-option" :class="{ selected: draft.getMinutes() === minute }" role="option" :aria-selected="draft.getMinutes() === minute" @click="setMinute(minute)">{{ padDateTimePart(minute) }}</button>
               </div>
             </div>
