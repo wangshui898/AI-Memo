@@ -51,6 +51,8 @@ describe('inline detail editing', () => {
 
   it('keeps closed repeat controls visible as disabled and only locks the speaker for a closed non-repeating alarm', () => {
     const card = read('src/components/MemoCard.vue');
+    const alarmView = read('src/views/AlarmView.vue');
+    const styles = read('src/styles/main.css');
 
     expect(card).toContain('const showRepeatControl = computed(() => props.memo.status === \'active\' && props.memo.scheduledAt !== null && props.memo.reminderStatus !== null);');
     expect(card).toContain('const repeatDisabled = computed(() => !alarmVisualOn.value || Boolean(props.repeatBusy));');
@@ -59,13 +61,24 @@ describe('inline detail editing', () => {
     expect(card).toContain(':disabled="props.alarmBusy || speakerLockedOff"');
     expect(card).toContain('.repeat-trigger.inactive:disabled');
     const repeatTriggerStyle = card.split('\n').find((line) => line.startsWith('.repeat-trigger {')) ?? '';
-    expect(repeatTriggerStyle).toContain('border: 1px solid rgba(16, 155, 128, .32)');
-    expect(repeatTriggerStyle).toContain('background: rgba(16, 155, 128, .1)');
-    expect(repeatTriggerStyle).toContain('color: #0f9b82');
+    expect(repeatTriggerStyle).toContain('border: 1px solid var(--soft-purple-border)');
+    expect(repeatTriggerStyle).toContain('background: var(--soft-purple-surface)');
+    expect(repeatTriggerStyle).toContain('color: var(--soft-purple-accent)');
     expect(repeatTriggerStyle).toContain('font-weight: 650');
     expect(repeatTriggerStyle).not.toContain('linear-gradient');
     expect(repeatTriggerStyle).not.toContain('inset');
     expect(card).not.toMatch(/\[data-theme="dark"\] \.repeat-trigger \{[^}]*linear-gradient/);
+    const alarmCountStyle = alarmView.split('\n').find((line) => line.startsWith('.alarm-count-select {')) ?? '';
+    expect(alarmCountStyle).toContain('border-color: var(--soft-purple-border)');
+    expect(alarmCountStyle).toContain('background: var(--soft-purple-surface)');
+    expect(alarmCountStyle).toContain('color: var(--soft-purple-accent)');
+    expect(alarmCountStyle).not.toContain('linear-gradient');
+    expect(alarmCountStyle).not.toContain('inset');
+    expect(alarmView).toContain('background: var(--soft-purple-menu)');
+    expect(alarmView).toContain('.alarm-ring-option.active { border-color: var(--soft-purple-border); background: var(--soft-purple-surface-strong); color: var(--soft-purple-accent)');
+    expect(styles).toContain('--soft-purple-accent: #6554bf');
+    expect(styles).toContain('--soft-purple-accent: #c9c0ff');
+    expect(styles).toContain('--soft-purple-menu: linear-gradient(145deg, #f5f1ff 0%, #efe9ff 54%, #f5efff 100%)');
   });
 
   it('uses scrollable hour and minute wheels while preserving the 00/15/30/45 minute shortcuts', () => {

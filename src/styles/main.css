@@ -1,6 +1,12 @@
 :root {
   color-scheme: light;
   --accent: #4f8cff;
+  --soft-purple-accent: #6554bf;
+  --soft-purple-border: rgba(109, 91, 208, .3);
+  --soft-purple-border-strong: rgba(109, 91, 208, .48);
+  --soft-purple-surface: rgba(109, 91, 208, .1);
+  --soft-purple-surface-strong: rgba(109, 91, 208, .18);
+  --soft-purple-menu: linear-gradient(145deg, #f5f1ff 0%, #efe9ff 54%, #f5efff 100%);
   --color-brand: var(--accent);
   --color-bg: #eef2fb;
   --color-surface: rgba(255, 255, 255, .56);
@@ -69,6 +75,12 @@ html.keyboard-open {
 
 [data-theme="dark"] {
   color-scheme: dark;
+  --soft-purple-accent: #c9c0ff;
+  --soft-purple-border: rgba(185, 173, 255, .28);
+  --soft-purple-border-strong: rgba(185, 173, 255, .46);
+  --soft-purple-surface: rgba(109, 91, 208, .2);
+  --soft-purple-surface-strong: rgba(109, 91, 208, .32);
+  --soft-purple-menu: linear-gradient(145deg, #18152d 0%, #1d1835 54%, #19162f 100%);
   --color-bg: #0e1222;
   --color-surface: rgba(30, 41, 59, .55);
   --color-ink: #edf2f7;

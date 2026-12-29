@@ -466,20 +466,20 @@ onBeforeUnmount(() => {
 .alarm-controls { display: flex; flex: none; align-items: center; gap: 5px; }
 .alarm-ring-control { position: relative; flex: none; }
 .alarm-count-select, .alarm-status { display: inline-flex; align-items: center; justify-content: center; min-height: 27px; height: auto; padding: 0 9px; border: 1px solid transparent; border-radius: 999px; font-size: calc(11px * var(--font-scale-caption)); font-weight: 650; line-height: 1; white-space: nowrap; }
-.alarm-count-select { gap: 2px; border-color: rgba(109, 91, 208, .26); background: linear-gradient(135deg, rgba(109, 91, 208, .15), rgba(75, 151, 225, .11)); color: #6554bf; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .42); cursor: pointer; transition: background .18s ease, color .18s ease, border-color .18s ease, transform .15s ease, box-shadow .18s ease; }
+.alarm-count-select { gap: 2px; min-width: 42px; border-color: var(--soft-purple-border); background: var(--soft-purple-surface); color: var(--soft-purple-accent); box-shadow: none; cursor: pointer; transition: transform .15s ease, opacity .15s ease, background .15s ease, color .15s ease, border-color .15s ease; }
 .alarm-count-select:active:not(:disabled) { transform: scale(.94); }
 .alarm-count-select:disabled { opacity: .56; cursor: wait; }
 .alarm-count-select.disabled-reminded:disabled { border-color: rgba(100, 116, 139, .18); background: rgba(148, 163, 184, .16); color: #8b95a5; box-shadow: none; opacity: .78; cursor: not-allowed; }
-.alarm-count-select.locked { border-color: rgba(109, 91, 208, .38); background: linear-gradient(135deg, rgba(109, 91, 208, .22), rgba(75, 151, 225, .16)); color: #5f4cc0; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 4px 12px rgba(109, 91, 208, .13); }
-.alarm-count-select.open { border-color: rgba(109, 91, 208, .44); background: linear-gradient(135deg, rgba(109, 91, 208, .24), rgba(75, 151, 225, .17)); color: #5f4cc0; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .48), 0 5px 14px rgba(109, 91, 208, .16); }
+.alarm-count-select.locked { border-color: var(--soft-purple-border-strong); background: var(--soft-purple-surface-strong); color: var(--soft-purple-accent); box-shadow: none; }
+.alarm-count-select.open { border-color: var(--soft-purple-border-strong); background: var(--soft-purple-surface-strong); color: var(--soft-purple-accent); box-shadow: none; }
 .count-chevron { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .16s ease; }
 .alarm-count-select.open .count-chevron { transform: rotate(180deg); }
 .alarm-ring-dismiss { position: fixed; inset: 0; z-index: 45; background: transparent; touch-action: none; }
-.alarm-ring-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 48; display: flex; flex-direction: column; gap: 2px; width: 94px; padding: 4px; border: 1px solid rgba(255, 255, 255, .72); border-radius: 12px; background: linear-gradient(145deg, rgba(238, 244, 255, .985), rgba(246, 242, 255, .985) 52%, rgba(234, 248, 247, .985)); box-shadow: 0 12px 28px rgba(38, 52, 96, .22); }
+.alarm-ring-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 48; display: flex; flex-direction: column; gap: 2px; width: 92px; padding: 4px; border: 1px solid rgba(255, 255, 255, .72); border-radius: 12px; background: var(--soft-purple-menu); box-shadow: 0 12px 28px rgba(38, 52, 96, .22); }
 .alarm-ring-menu.drop-up { top: auto; bottom: calc(100% + 6px); }
-.alarm-ring-option { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 30px; padding: 0 7px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--color-ink); font-size: calc(11.5px * var(--font-scale-control)); font-weight: 600; cursor: pointer; }
-.alarm-ring-option.active { border-color: rgba(109, 91, 208, .24); background: rgba(109, 91, 208, .12); color: #6554bf; font-weight: 750; }
-.alarm-ring-option svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.alarm-ring-option { display: flex; align-items: center; justify-content: space-between; gap: 5px; min-height: 30px; padding: 0 7px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--color-ink); font-size: calc(11px * var(--font-scale-caption)); font-weight: 600; cursor: pointer; }
+.alarm-ring-option.active { border-color: var(--soft-purple-border); background: var(--soft-purple-surface-strong); color: var(--soft-purple-accent); font-weight: 750; }
+.alarm-ring-option svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .alarm-status.pending { background: rgba(79, 140, 255, .13); color: var(--accent); }
 .alarm-status.reminded { background: rgba(220, 38, 38, .14); color: #dc2626; }
 .alarm-status.closed { border-color: #111827; background: #111827; color: #fff; }
@@ -490,12 +490,8 @@ onBeforeUnmount(() => {
 .alarm-row.failed { border-color: rgba(224, 98, 107, .28) !important; }
 [data-theme="dark"] .permission-hint { border-color: rgba(251,191,36,.2); background: rgba(180,83,9,.16); color: #f5cc7a; }
 [data-theme="dark"] .alarm-sync-warning { color: #f5cc7a; }
-[data-theme="dark"] .alarm-count-select { border-color: rgba(185, 173, 255, .25); background: linear-gradient(135deg, rgba(109, 91, 208, .22), rgba(75, 151, 225, .14)); color: #c9c0ff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08); }
-[data-theme="dark"] .alarm-count-select.locked { border-color: rgba(185, 173, 255, .38); background: linear-gradient(135deg, rgba(109, 91, 208, .31), rgba(75, 151, 225, .2)); color: #d7d0ff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1), 0 4px 13px rgba(0, 0, 0, .2); }
-[data-theme="dark"] .alarm-count-select.open { border-color: rgba(185, 173, 255, .46); background: linear-gradient(135deg, rgba(109, 91, 208, .35), rgba(75, 151, 225, .23)); color: #ded9ff; }
 [data-theme="dark"] .alarm-count-select.disabled-reminded:disabled { border-color: rgba(148, 163, 184, .16); background: rgba(148, 163, 184, .12); color: #8f9aab; }
-[data-theme="dark"] .alarm-ring-menu { border-color: rgba(255, 255, 255, .14); background: linear-gradient(145deg, rgba(15, 23, 42, .985), rgba(21, 28, 50, .985) 52%, rgba(17, 33, 36, .985)); box-shadow: 0 12px 28px rgba(0, 0, 0, .45); }
-[data-theme="dark"] .alarm-ring-option.active { color: #c8beff; }
+[data-theme="dark"] .alarm-ring-menu { border-color: rgba(255, 255, 255, .14); box-shadow: 0 12px 28px rgba(0, 0, 0, .45); }
 [data-theme="dark"] .alarm-status.reminded { background: rgba(248, 113, 113, .16); color: #fca5a5; }
 [data-theme="dark"] .alarm-status.closed { border-color: #0b1020; background: #0b1020; color: #e5e7eb; }
 [data-theme="dark"] .alarm-status.unconfirmed { background: rgba(245, 158, 11, .16); color: #fbbf24; }
