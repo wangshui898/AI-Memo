@@ -7,7 +7,7 @@
 | 产品/技术基线 | Vue3/TS/Vite/Pinia/Capacitor/SQLite；Android 8+；云端构建 | `package.json`、`android/`、`.github/workflows/` | typecheck/build/cap 通过；Java/Gradle 由 Runner |
 | 数据模型 | v15 迁移 16 表；业务/配置/密钥隔离 | `database/migrations.ts`、`services/` | 迁移/CRUD/备份隔离自动通过 |
 | 备忘录主页 | 六 smart view、分类 scope、缓存先显/后台刷新、四类历史清理、排序 | `MemoHomeView`、`MemoStore`、`memoSort.ts`、`memoService.ts` | 数据/排序/清理自动通过；真机视觉触控外部验收 |
-| 备忘录卡片 | 无摘要/创建；标题下偏移；淡蓝双时间；删除右上角；底栏分类/优先级/频率胶囊/喇叭/完成；频率关闭后下拉灰显保留，非重复喇叭锁定、重复喇叭可顺延恢复；过期喇叭关闭并清旧任务后显示 body Portal 顶部轻提示 | `MemoCard.vue`、`MemoHomeView.vue`、`reminderRepeat.ts` | 类型/构建、频率/恢复/Portal 结构回归通过；真机触控与外观外部验收 |
+| 备忘录卡片 | 无摘要/创建；标题下偏移；淡蓝双时间；删除右上角；底栏分类/优先级/频率胶囊/喇叭/完成；频率胶囊与完成统一为无渐变无内高光浅绿扁平胶囊；频率关闭后灰显，非重复喇叭锁定、重复喇叭可顺延；过期轻提示 | `MemoCard.vue`、`MemoHomeView.vue`、`reminderRepeat.ts` | 类型/构建、频率/恢复/Portal/扁平胶囊结构回归通过；真机外观外部验收 |
 | 备忘录新增/详情内联编辑 | 仅新增保留独立表单，旧编辑路由重定向详情；标题浅底紧凑、正文缩为13并保持2–3行；标题/正文白底蓝框内联，保存/回车落库，外部点击/返回/Esc/取消丢弃；分类/优先级下拉；计划🕒/提醒⏰等宽卡与15分钟箭头，提醒偏移红字；计划弹窗滚轮无标签、程序定位保护、仅0/15/30/45严格相等时高亮，13/26/39均不高亮 | `MemoEditorView`、`MemoDetailView`、`GlassDateTimePicker`、`localDateTimePicker.ts`、`reminderTime.ts` | 偏移/滚轮索引/程序定位守卫/严格快捷档匹配/详情结构/构建通过；真机 marquee/滚轮/顶部操作外部验收 |
 | 便签 | 分类、置顶、复制、完成、恢复/批量删除、记录浮层；详情分层内联编辑主题正文、取消/保存、外部点击丢弃、分类下拉、顶部状态复制；标题很浅小范围底色且高度自适应，不覆盖正文；底部完成/返回/复制/删除四按钮；历史完成/删除只读预览，删除可恢复 | `NotesView`、`NoteDetailView`、`quickNoteService` | 服务/清理/详情结构回归通过；真机手势/浮层/预览外部验收 |
 | 分类/统计 | CRUD、转移/未分类、72 Emoji、收藏、分类与统计联动 | `CategoryManager`、`CategoryNav`、`StatisticsPanel` | 服务/统计用例通过；真机外观验收 |

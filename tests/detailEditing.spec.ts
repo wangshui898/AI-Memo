@@ -58,6 +58,14 @@ describe('inline detail editing', () => {
     expect(card).toContain(':class="{ active: alarmVisualOn, locked: speakerLockedOff }"');
     expect(card).toContain(':disabled="props.alarmBusy || speakerLockedOff"');
     expect(card).toContain('.repeat-trigger.inactive:disabled');
+    const repeatTriggerStyle = card.split('\n').find((line) => line.startsWith('.repeat-trigger {')) ?? '';
+    expect(repeatTriggerStyle).toContain('border: 1px solid rgba(16, 155, 128, .32)');
+    expect(repeatTriggerStyle).toContain('background: rgba(16, 155, 128, .1)');
+    expect(repeatTriggerStyle).toContain('color: #0f9b82');
+    expect(repeatTriggerStyle).toContain('font-weight: 650');
+    expect(repeatTriggerStyle).not.toContain('linear-gradient');
+    expect(repeatTriggerStyle).not.toContain('inset');
+    expect(card).not.toMatch(/\[data-theme="dark"\] \.repeat-trigger \{[^}]*linear-gradient/);
   });
 
   it('uses scrollable hour and minute wheels while preserving the 00/15/30/45 minute shortcuts', () => {
