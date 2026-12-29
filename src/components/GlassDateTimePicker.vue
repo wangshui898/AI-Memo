@@ -2,8 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { setBackHandler } from '@/utils/backHandler';
 import {
-  buildCalendarDays, dateKey, formatChineseDate, formatLocalDateTimeValue,
-  exactMinutePreset, padDateTimePart, parseLocalDateTimeValue, wheelIndexFromScroll,
+  buildCalendarDays, closestIndexToValue, dateKey, formatChineseDate, formatLocalDateTimeValue,
+  exactMinutePreset, padDateTimePart, parseLocalDateTimeValue,
 } from '@/utils/localDateTimePicker';
 
 const props = withDefaults(defineProps<{
@@ -21,7 +21,6 @@ const viewYear = ref(draft.value.getFullYear());
 const viewMonth = ref(draft.value.getMonth());
 const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
 const minutePresets = [0, 15, 30, 45];
-const WHEEL_ITEM_HEIGHT = 34;
 const hourOptions = Array.from({ length: 24 }, (_, index) => index);
 const minuteOptions = Array.from({ length: 60 }, (_, index) => index);
 const hourListRef = ref<HTMLElement | null>(null);
@@ -89,7 +88,11 @@ function quickDay(offset: number) {
 function centerWheel(element: HTMLElement | null, index: number) {
   if (!element) return;
   const token = ++wheelToken;
-  const target = index * WHEEL_ITEM_HEIGHT;
+  const option = element.children[index] as HTMLElement | undefined;
+  if (!option) return;
+  const viewport = element.getBoundingClientRect();
+  const optionRect = option.getBoundingClientRect();
+  const target = element.scrollTop + (optionRect.top + optionRect.height / 2) - (viewport.top + viewport.height / 2);
   wheelTargets.set(element, { token, until: Date.now() + 260 });
   const pin = () => {
     if (!wheelActive || wheelTargets.get(element)?.token !== token) return;
@@ -108,6 +111,16 @@ function wheelIsProgrammatic(element: HTMLElement): boolean {
   return Boolean(target && Date.now() < target.until);
 }
 
+function closestWheelIndex(element: HTMLElement): number {
+  const viewport = element.getBoundingClientRect();
+  const viewportCenter = viewport.top + viewport.height / 2;
+  const centers = Array.from(element.children).map((child) => {
+    const rect = child.getBoundingClientRect();
+    return rect.top + rect.height / 2;
+  });
+  return closestIndexToValue(centers, viewportCenter);
+}
+
 function setHour(hour: number, center = true) {
   const next = new Date(draft.value.getFullYear(), draft.value.getMonth(), draft.value.getDate(), hour, draft.value.getMinutes(), 0, 0);
   draft.value = next;
@@ -123,14 +136,14 @@ function setMinute(minute: number, center = true) {
 function syncHourWheel() {
   const element = hourListRef.value;
   if (!element || wheelIsProgrammatic(element)) return;
-  const hour = wheelIndexFromScroll(element.scrollTop, 23, WHEEL_ITEM_HEIGHT);
+  const hour = closestWheelIndex(element);
   if (hour !== draft.value.getHours()) setHour(hour, false);
 }
 
 function syncMinuteWheel() {
   const element = minuteListRef.value;
   if (!element || wheelIsProgrammatic(element)) return;
-  const minute = wheelIndexFromScroll(element.scrollTop, 59, WHEEL_ITEM_HEIGHT);
+  const minute = closestWheelIndex(element);
   if (minute !== draft.value.getMinutes()) setMinute(minute, false);
 }
 

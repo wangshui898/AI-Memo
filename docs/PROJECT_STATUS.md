@@ -1,7 +1,7 @@
 # AI-Memo 项目状态
 
 > 更新日期：2026-12-29
-> 当前基线：V5.0；数据库 v15；34 个测试文件、181 个用例；应用版本由 CI 递增。
+> 当前基线：V5.0；数据库 v15；34 个测试文件、182 个用例；应用版本由 CI 递增。
 
 ## 当前结论
 
@@ -32,7 +32,7 @@
 ## 自动化验证基线
 
 - `npm run typecheck`：通过。
-- `npm test`：Vitest 34 文件、181 用例通过。
+- `npm test`：Vitest 34 文件、182 用例通过。
 - `npm run build`：Vite 8.4.6 生产构建通过。
 - `npx cap sync android`：Capacitor 9 同步通过。
 

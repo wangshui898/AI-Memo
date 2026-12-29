@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildCalendarDays, dateKey, formatChineseDate, formatLocalDateTimeValue,
+  buildCalendarDays, closestIndexToValue, dateKey, formatChineseDate, formatLocalDateTimeValue,
   exactMinutePreset, parseLocalDateTimeValue, stepClockPart, wheelIndexFromScroll,
 } from '@/utils/localDateTimePicker';
 
@@ -52,5 +52,11 @@ describe('custom glass date-time picker utilities', () => {
     expect(exactMinutePreset(26)).toBeNull();
     expect(exactMinutePreset(39)).toBeNull();
     expect(exactMinutePreset(59)).toBeNull();
+  });
+
+  it('finds the selected wheel item from measured centers even when item heights are non-uniform', () => {
+    expect(closestIndexToValue([100, 134, 170, 204], 169)).toBe(2);
+    expect(closestIndexToValue([100, 138, 171, 205], 137)).toBe(1);
+    expect(closestIndexToValue([], 100)).toBe(0);
   });
 });

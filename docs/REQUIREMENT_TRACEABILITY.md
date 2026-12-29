@@ -29,5 +29,5 @@
 
 ## 当前验证
 
-- 本地：typecheck、34 文件181用例、Vite build、Cap sync。
+- 本地：typecheck、34 文件182用例、Vite build、Cap sync。
 - Runner/真机/外部账号：见 [PROJECT_STATUS](PROJECT_STATUS.md) 外部待验收。

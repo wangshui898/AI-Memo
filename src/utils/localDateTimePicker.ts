@@ -58,6 +58,21 @@ export function exactMinutePreset(minute: number, presets: readonly number[] = [
   return Number.isInteger(minute) && presets.includes(minute) ? minute : null;
 }
 
+/** 返回实际几何中心最接近目标位置的条目索引，避免假设每项像素高度恒定。 */
+export function closestIndexToValue(values: readonly number[], target: number): number {
+  if (!values.length) return 0;
+  let closest = 0;
+  let distance = Number.POSITIVE_INFINITY;
+  for (let index = 0; index < values.length; index += 1) {
+    const nextDistance = Math.abs((values[index] ?? 0) - target);
+    if (nextDistance < distance) {
+      closest = index;
+      distance = nextDistance;
+    }
+  }
+  return closest;
+}
+
 export function formatChineseDate(date: Date): string {
   const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
   return `${date.getMonth() + 1}月${date.getDate()}日 ${weekdays[date.getDay()]} ${padDateTimePart(date.getHours())}:${padDateTimePart(date.getMinutes())}`;
