@@ -460,7 +460,7 @@ onBeforeUnmount(() => {
 .note-row.pinned { border-color: rgba(79,140,255,.32) !important; }
 .note-main { flex: 1; min-width: 0; padding-top: 1px; }
 .note-head { display: flex; align-items: baseline; gap: 7px; min-width: 0; margin-bottom: 2px; }
-.note-main h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; color: var(--color-ink); font-size: calc(15px * var(--font-scale-body)); font-weight: 700; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.note-main h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; color: var(--color-ink); font-size: calc(14px * var(--font-scale-body)); font-weight: 700; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
 .note-category { flex: none; max-width: 78px; overflow: hidden; padding: 1px 5px; border-radius: 999px; background: rgba(79, 110, 247, .1); color: var(--accent); font-size: calc(8.5px * var(--font-scale-caption)); line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
 .note-time { flex: none; color: var(--color-muted); font-size: calc(9.5px * var(--font-scale-caption)); line-height: 1.2; opacity: .82; white-space: nowrap; }
 .note-main p { display: flex; align-items: center; gap: 4px; min-width: 0; margin: 0; color: var(--color-muted); font-size: calc(12.5px * var(--font-scale-control)); line-height: 1.4; }

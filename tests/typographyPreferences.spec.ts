@@ -126,4 +126,20 @@ describe('typography preferences', () => {
     expect(panel).toContain('设置选项、按钮、输入和下拉菜单');
     expect(panel).toContain('设置说明、时间、状态和导航小字');
   });
+
+  it('uses a smaller, coordinated default hierarchy for global pages and memo/note details', () => {
+    const globalCss = readFileSync(resolve(process.cwd(), 'src/styles/main.css'), 'utf8');
+    const memoDetail = readFileSync(resolve(process.cwd(), 'src/views/MemoDetailView.vue'), 'utf8');
+    const noteDetail = readFileSync(resolve(process.cwd(), 'src/views/NoteDetailView.vue'), 'utf8');
+
+    expect(globalCss).toContain('font-size: calc(14px * var(--font-scale-body));');
+    expect(globalCss).toContain('.page-title { margin: 0 0 4px; font-size: calc(22px * var(--font-scale-title));');
+    expect(memoDetail).toContain('.detail-header .page-title { margin: 0; font-size: calc(20px * var(--font-scale-title)); }');
+    expect(memoDetail).toContain('font-size: calc(18px * var(--font-scale-title)); font-weight: 750;');
+    expect(memoDetail).toContain('.content { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.68; font-size: calc(13px * var(--font-scale-body)); }');
+    expect(noteDetail).toContain('.detail-header .page-title { margin: 0; font-size: calc(20px * var(--font-scale-title)); }');
+    expect(noteDetail).toContain('font-size: calc(18px * var(--font-scale-title)); font-weight: 750;');
+    expect(noteDetail).toContain('font-size: calc(13.5px * var(--font-scale-body)); line-height: 1.72;');
+    expect(noteDetail).toContain('min-height: 136px;');
+  });
 });

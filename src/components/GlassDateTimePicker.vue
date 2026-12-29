@@ -27,6 +27,9 @@ const minuteOptions = Array.from({ length: 60 }, (_, index) => index);
 const hourListRef = ref<HTMLElement | null>(null);
 const minuteListRef = ref<HTMLElement | null>(null);
 let disposeBack: (() => void) | null = null;
+let wheelActive = true;
+let wheelToken = 0;
+const wheelTargets = new WeakMap<HTMLElement, { token: number; until: number }>();
 
 const triggerText = computed(() => props.modelValue ? formatChineseDate(parseLocalDateTimeValue(props.modelValue)) : props.placeholder);
 const calendarDays = computed(() => buildCalendarDays(viewYear.value, viewMonth.value, new Date()));
@@ -84,7 +87,24 @@ function quickDay(offset: number) {
 
 function centerWheel(element: HTMLElement | null, index: number) {
   if (!element) return;
-  element.scrollTop = index * WHEEL_ITEM_HEIGHT;
+  const token = ++wheelToken;
+  const target = index * WHEEL_ITEM_HEIGHT;
+  wheelTargets.set(element, { token, until: Date.now() + 260 });
+  const pin = () => {
+    if (!wheelActive || wheelTargets.get(element)?.token !== token) return;
+    if (typeof element.scrollTo === 'function') element.scrollTo({ top: target, left: 0 });
+    else element.scrollTop = target;
+  };
+  pin();
+  window.requestAnimationFrame(pin);
+  window.setTimeout(pin, 50);
+  window.setTimeout(pin, 130);
+  window.setTimeout(pin, 220);
+}
+
+function wheelIsProgrammatic(element: HTMLElement): boolean {
+  const target = wheelTargets.get(element);
+  return Boolean(target && Date.now() < target.until);
 }
 
 function setHour(hour: number, center = true) {
@@ -101,14 +121,14 @@ function setMinute(minute: number, center = true) {
 
 function syncHourWheel() {
   const element = hourListRef.value;
-  if (!element) return;
+  if (!element || wheelIsProgrammatic(element)) return;
   const hour = wheelIndexFromScroll(element.scrollTop, 23, WHEEL_ITEM_HEIGHT);
   if (hour !== draft.value.getHours()) setHour(hour, false);
 }
 
 function syncMinuteWheel() {
   const element = minuteListRef.value;
-  if (!element) return;
+  if (!element || wheelIsProgrammatic(element)) return;
   const minute = wheelIndexFromScroll(element.scrollTop, 59, WHEEL_ITEM_HEIGHT);
   if (minute !== draft.value.getMinutes()) setMinute(minute, false);
 }
@@ -124,7 +144,11 @@ function clear() {
 }
 
 watch(() => props.disabled, (disabled) => { if (disabled) close(); });
-onBeforeUnmount(() => disposeBack?.());
+onBeforeUnmount(() => {
+  wheelActive = false;
+  wheelToken += 1;
+  disposeBack?.();
+});
 </script>
 
 <template>
@@ -152,7 +176,6 @@ onBeforeUnmount(() => disposeBack?.());
             <div class="quick-days"><button type="button" @click="quickDay(0)">今天</button><button type="button" @click="quickDay(1)">明天</button><button type="button" @click="quickDay(2)">后天</button></div>
           </div>
           <div class="time-panel">
-            <div class="wheel-labels"><span>小时</span><i aria-hidden="true"></i><span>分钟</span></div>
             <div class="wheel-pickers">
               <span class="wheel-selection-band" aria-hidden="true"></span>
               <div ref="hourListRef" class="wheel-column" role="listbox" aria-label="选择小时" @scroll.passive="syncHourWheel">
@@ -208,9 +231,7 @@ onBeforeUnmount(() => disposeBack?.());
 .calendar-day.selected { border-color: transparent; background: var(--accent); color: #fff; font-weight: 700; box-shadow: 0 4px 11px rgba(79, 110, 247, .24); opacity: 1; }
 .quick-days { display: flex; gap: 6px; margin-top: 8px; }
 .quick-days button { flex: 1; min-height: 28px; border: 1px solid var(--glass-border); border-radius: 9px; background: var(--control-bg); color: var(--color-ink); font-size: calc(10.5px * var(--font-scale-caption)); font-weight: 600; cursor: pointer; }
-.time-panel { display: flex; flex-direction: column; gap: 7px; padding: 10px; border: 1px solid var(--glass-border); border-radius: 17px; background: var(--surface-tint); }
-.wheel-labels { display: grid; grid-template-columns: minmax(0,1fr) 14px minmax(0,1fr); align-items: center; color: var(--color-muted); font-size: calc(9.5px * var(--font-scale-caption)); text-align: center; }
-.wheel-labels i { display: block; }
+.time-panel { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 10px; border: 1px solid var(--glass-border); border-radius: 17px; background: var(--surface-tint); }
 .wheel-pickers { position: relative; display: grid; grid-template-columns: minmax(0,1fr) 14px minmax(0,1fr); align-items: center; gap: 4px; height: 102px; }
 .wheel-selection-band { position: absolute; top: 34px; right: 4px; left: 4px; height: 34px; border: 1px solid rgba(79,140,255,.24); border-radius: 12px; background: rgba(79,140,255,.11); box-shadow: inset 0 1px 0 rgba(255,255,255,.55); pointer-events: none; }
 [data-theme="dark"] .wheel-selection-band { border-color: rgba(127,166,255,.25); background: rgba(127,166,255,.13); box-shadow: inset 0 1px 0 rgba(255,255,255,.06); }

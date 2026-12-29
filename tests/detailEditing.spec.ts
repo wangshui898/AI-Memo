@@ -67,6 +67,7 @@ describe('inline detail editing', () => {
     expect(template.match(/class="wheel-column"/g)).toHaveLength(2);
     expect(template).toContain('class="minute-presets"');
     expect(template).toContain('@click="setMinute(minute)"');
+    expect(template).not.toContain('wheel-labels');
     expect(template).not.toContain('上一小时');
     expect(template).not.toContain('下一小时');
     expect(template).not.toContain('上一分钟');
@@ -74,5 +75,8 @@ describe('inline detail editing', () => {
     expect(picker).toContain('@scroll.passive="syncHourWheel"');
     expect(picker).toContain('@scroll.passive="syncMinuteWheel"');
     expect(picker).toContain('scroll-snap-type: y mandatory');
+    expect(picker).toContain('if (!element || wheelIsProgrammatic(element)) return;');
+    expect(picker).toContain('element.scrollTo({ top: target, left: 0 })');
+    expect(picker).toContain('window.setTimeout(pin, 220);');
   });
 });

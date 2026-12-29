@@ -314,7 +314,7 @@ const statusText = computed(() => {
 .pin-button.active { background: rgba(79,140,255,.16); color: var(--accent); font-weight: 650; }
 .pin-button.restore, .pin-button.reopen { background: rgba(16,155,128,.14); color: #0f9b82; font-weight: 650; }
 [data-theme="dark"] .pin-button.restore, [data-theme="dark"] .pin-button.reopen { color: #6fd8c4; }
-.memo-title { margin: 0; font-size: calc(16px * var(--font-scale-heading)); line-height: 1.4; color: var(--color-ink); }
+.memo-title { margin: 0; font-size: calc(15px * var(--font-scale-heading)); line-height: 1.4; color: var(--color-ink); }
 .completed .memo-title { text-decoration: line-through; }
 .memo-reminder-lead { margin: 6px 0 0; color: var(--upcoming-accent); font-size: calc(12px * var(--font-scale-control)); font-weight: 650; line-height: 1.45; }
 .memo-time-block { display: flex; flex-direction: column; gap: 3px; margin: 8px 0 0; padding: 7px 10px; border: 1px solid rgba(79, 140, 255, .16); border-radius: 13px; background: rgba(79, 140, 255, .075); box-shadow: inset 3px 0 0 rgba(79, 140, 255, .4); }
