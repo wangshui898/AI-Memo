@@ -175,4 +175,4 @@ APP 校验并执行业务
 
 `Vue 3` · `TypeScript` · `Vite` · `Pinia` · `Capacitor` · `SQLite` · `Android AlarmManager` · `OkHttp`
 
-详细产品规则与重建顺序见 [V5.0 产品与开发基线](docs/requirements/AI智能备忘录产品与开发基线v5.0.md)，工程结构见 [架构设计](docs/ARCHITECTURE.md)。
+详细产品规则、工程结构和开发发布指南见 [需求文档](docx/需求文档.md)、[详细设计文档](docx/详细设计文档.md) 和 [开发文档](docx/开发文档.md)。
