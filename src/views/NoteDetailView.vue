@@ -111,6 +111,15 @@ async function startTitleEdit() {
   titleInputRef.value?.select();
 }
 
+function isInsideEditor(target: EventTarget | null, selector: string): boolean {
+  return target instanceof Element && Boolean(target.closest(selector));
+}
+
+function cancelEditOnOutsidePointer(event: PointerEvent) {
+  if (titleEditing.value && !isInsideEditor(event.target, '.title-editor')) cancelTitleEdit();
+  if (contentEditing.value && !isInsideEditor(event.target, '.content-editor')) cancelContentEdit();
+}
+
 function cancelTitleEdit() {
   titleEditing.value = false;
 }
@@ -199,10 +208,12 @@ onMounted(() => {
     if (contentEditing.value) { cancelContentEdit(); return true; }
     return false;
   });
+  document.addEventListener('pointerdown', cancelEditOnOutsidePointer, true);
   void loadNote();
 });
 onBeforeUnmount(() => {
   disposeBack?.();
+  document.removeEventListener('pointerdown', cancelEditOnOutsidePointer, true);
   if (copyNoticeTimer !== null) window.clearTimeout(copyNoticeTimer);
 });
 </script>
@@ -219,10 +230,10 @@ onBeforeUnmount(() => {
 
     <template v-else-if="note">
       <article class="note-editor-card" :class="{ completed: note.archivedAt !== null, deleted: note.deletedAt !== null, readonly: readOnly }">
-        <div class="paper-glow" aria-hidden="true"></div>
         <div class="title-row" :class="{ editing: titleEditing }">
           <div v-if="titleEditing" class="title-editor">
             <input ref="titleInputRef" v-model="editTitle" class="inline-edit-field title-input" type="text" maxlength="60" placeholder="输入便签主题" :disabled="busy" @keydown.enter.prevent="saveTitle" @keydown.esc.prevent="cancelTitleEdit" />
+            <button type="button" class="inline-cancel" :disabled="busy" @click="cancelTitleEdit">取消</button>
             <button type="button" class="inline-save" :disabled="busy" @click="saveTitle">{{ busy ? '保存中…' : '保存' }}</button>
           </div>
           <h2 v-else class="note-title-surface" :class="{ editable: !readOnly }" :role="readOnly ? undefined : 'button'" :tabindex="readOnly ? undefined : 0" :aria-label="readOnly ? note.title : `${note.title}，点击编辑主题`" @click="startTitleEdit" @keydown.enter.self="startTitleEdit">{{ note.title }}</h2>
@@ -284,14 +295,14 @@ onBeforeUnmount(() => {
 .error-banner { margin-bottom: 12px; padding: 10px 13px; border-radius: 16px; color: var(--danger-ink); font-size: 13px; }
 .note-editor-card { position: relative; isolation: isolate; overflow: visible; padding: 18px 15px 15px; border: 1px solid var(--glass-border); border-radius: 25px; background: linear-gradient(145deg, rgba(244,248,255,.92), rgba(248,244,255,.84) 48%, rgba(237,250,247,.88)); box-shadow: 0 14px 36px rgba(38,52,96,.13), inset 0 1px 0 rgba(255,255,255,.72); backdrop-filter: blur(var(--glass-blur)) saturate(145%); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(145%); }
 [data-theme="dark"] .note-editor-card { border-color: rgba(255,255,255,.13); background: linear-gradient(145deg, rgba(21,32,58,.94), rgba(29,28,59,.92) 48%, rgba(19,44,45,.92)); box-shadow: 0 16px 40px rgba(0,0,0,.36), inset 0 1px 0 rgba(255,255,255,.08); }
-.paper-glow { position: absolute; z-index: -1; inset: 7px 7px auto; height: 86px; border-radius: 19px 19px 42px 42px; background: linear-gradient(135deg, rgba(79,140,255,.1), rgba(151,117,255,.06) 55%, transparent); pointer-events: none; }
 .note-editor-card.deleted { opacity: .88; }
-.title-row { display: flex; align-items: flex-start; gap: 7px; }
+.title-row { display: flex; align-items: flex-start; gap: 7px; padding: 8px 7px; border: 1px solid rgba(79,140,255,.18); border-radius: 16px; background: linear-gradient(135deg, rgba(79,140,255,.16), rgba(160,132,255,.11) 55%, rgba(76,190,177,.09)); box-shadow: inset 0 1px 0 rgba(255,255,255,.58); }
+[data-theme="dark"] .title-row { border-color: rgba(127,166,255,.2); background: linear-gradient(135deg, rgba(79,140,255,.18), rgba(142,117,220,.13) 55%, rgba(63,153,145,.1)); box-shadow: inset 0 1px 0 rgba(255,255,255,.08); }
 .title-row.editing { flex-wrap: wrap; }
 .title-row.editing .title-editor { flex: 1 0 100%; width: 100%; }
 .title-row.editing .title-row-actions { margin-left: auto; }
 .title-row-actions { position: relative; z-index: 2; display: flex; flex: none; align-items: center; gap: 4px; }
-.note-title-surface { flex: 1; min-width: 0; margin: 0; overflow: hidden; padding: 5px 7px; border: 1px solid transparent; border-radius: 11px; color: var(--color-ink); font-size: 20px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.note-title-surface { flex: 1; min-width: 0; margin: 0; overflow: hidden; padding: 5px 7px; border: 1px solid transparent; border-radius: 11px; color: var(--color-ink); font-size: 20px; font-weight: 750; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 .note-title-surface.editable { cursor: text; }
 .note-title-surface.editable:hover, .note-title-surface.editable:focus-visible { border-color: rgba(79,140,255,.24); background: rgba(255,255,255,.38); outline: 0; }
 [data-theme="dark"] .note-title-surface.editable:hover, [data-theme="dark"] .note-title-surface.editable:focus-visible { background: rgba(255,255,255,.055); }

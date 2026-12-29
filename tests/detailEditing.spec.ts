@@ -24,6 +24,11 @@ describe('inline detail editing', () => {
     expect(memoDetail).toContain('class="priority-picker"');
     expect(memoDetail).toContain('@click="shiftReminder(-15)"');
     expect(memoDetail).toContain('@click="shiftReminder(15)"');
+    expect(memoDetail).toContain("document.addEventListener('pointerdown', cancelEditOnOutsidePointer, true);");
+    expect(memoDetail).toContain('>取消</button>');
+    expect(memoDetail).toContain('aria-hidden="true">🕒</span>计划时间');
+    expect(memoDetail).toContain('aria-hidden="true">⏰</span>提醒时间');
+    expect(memoDetail).toContain('.time-card-head .reminder-offset { color: var(--upcoming-accent);');
     expect(memoDetail).not.toContain("name: 'memo-edit'");
   });
 
@@ -37,6 +42,9 @@ describe('inline detail editing', () => {
     expect(noteTemplate).toContain('class="content-surface"');
     expect(noteTemplate).not.toContain('@click="startEdit"');
     expect(noteDetail).toContain("const readOnly = computed(() => Boolean(note.value && (note.value.deletedAt !== null || note.value.archivedAt !== null || busy.value)));");
+    expect(noteDetail).toContain("document.addEventListener('pointerdown', cancelEditOnOutsidePointer, true);");
+    expect(noteDetail).not.toContain('paper-glow');
+    expect(noteDetail).toContain('.title-row { display: flex; align-items: flex-start; gap: 7px; padding: 8px 7px;');
     expect(notesTemplate).toContain('@click="activateDeletedHistory(note)"');
   });
 
@@ -49,5 +57,21 @@ describe('inline detail editing', () => {
     expect(card).toContain(':class="{ active: alarmVisualOn, locked: speakerLockedOff }"');
     expect(card).toContain(':disabled="props.alarmBusy || speakerLockedOff"');
     expect(card).toContain('.repeat-trigger.inactive:disabled');
+  });
+
+  it('uses scrollable hour and minute wheels while preserving the 00/15/30/45 minute shortcuts', () => {
+    const picker = read('src/components/GlassDateTimePicker.vue');
+    const template = templateOf('src/components/GlassDateTimePicker.vue');
+
+    expect(template.match(/class="wheel-column"/g)).toHaveLength(2);
+    expect(template).toContain('class="minute-presets"');
+    expect(template).toContain('@click="setMinute(minute)"');
+    expect(template).not.toContain('上一小时');
+    expect(template).not.toContain('下一小时');
+    expect(template).not.toContain('上一分钟');
+    expect(template).not.toContain('下一分钟');
+    expect(picker).toContain('@scroll.passive="syncHourWheel"');
+    expect(picker).toContain('@scroll.passive="syncMinuteWheel"');
+    expect(picker).toContain('scroll-snap-type: y mandatory');
   });
 });

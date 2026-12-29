@@ -179,6 +179,15 @@ async function startTitleEdit() {
   titleInputRef.value?.select();
 }
 
+function isInsideEditor(target: EventTarget | null, selector: string): boolean {
+  return target instanceof Element && Boolean(target.closest(selector));
+}
+
+function cancelEditOnOutsidePointer(event: PointerEvent) {
+  if (titleEditing.value && !isInsideEditor(event.target, '.title-editor')) cancelTitleEdit();
+  if (contentEditing.value && !isInsideEditor(event.target, '.content-editor')) cancelContentEdit();
+}
+
 function cancelTitleEdit() {
   titleEditing.value = false;
   void refreshTitleOverflow();
@@ -311,11 +320,13 @@ onMounted(() => {
     if (contentEditing.value) { cancelContentEdit(); return true; }
     return false;
   });
+  document.addEventListener('pointerdown', cancelEditOnOutsidePointer, true);
   window.addEventListener('resize', refreshTitleOverflow);
   void loadMemo();
 });
 onBeforeUnmount(() => {
   disposeBack?.();
+  document.removeEventListener('pointerdown', cancelEditOnOutsidePointer, true);
   window.removeEventListener('resize', refreshTitleOverflow);
 });
 </script>
@@ -336,6 +347,7 @@ onBeforeUnmount(() => {
         <div class="title-row" :class="{ editing: titleEditing }">
           <div v-if="titleEditing" class="title-editor">
             <input ref="titleInputRef" v-model="editTitle" class="inline-edit-field title-input" type="text" maxlength="100" placeholder="输入备忘录标题" :disabled="busy" @keydown.enter.prevent="saveTitle" @keydown.esc.prevent="cancelTitleEdit" />
+            <button type="button" class="inline-cancel" :disabled="busy" @click="cancelTitleEdit">取消</button>
             <button type="button" class="inline-save" :disabled="busy" @click="saveTitle">{{ busy ? '保存中…' : '保存' }}</button>
           </div>
           <h2 v-else ref="titleViewportRef" class="detail-title-viewport editable-title" role="button" tabindex="0" :aria-label="`${memo.title}，点击编辑标题`" @click="startTitleEdit" @keydown.enter.self="startTitleEdit">
@@ -376,7 +388,7 @@ onBeforeUnmount(() => {
 
         <div v-if="alarmActive" class="time-card-stack">
           <section class="time-control-card plan-time-card">
-            <header class="time-card-head"><span><span class="time-card-icon" aria-hidden="true">▦</span>计划时间</span><small>每次调整 15 分钟</small></header>
+            <header class="time-card-head"><span><span class="time-card-icon" aria-hidden="true">🕒</span>计划时间</span><small>每次调整 15 分钟</small></header>
             <div class="time-adjust-row">
               <button type="button" class="time-step" :disabled="busy || !memo.scheduledAt" aria-label="计划时间提前 15 分钟" title="提前 15 分钟" @click="shiftSchedule(-15)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6" /></svg></button>
               <div class="time-value-shell"><GlassDateTimePicker :model-value="schedulePickerValue" title="修改计划时间" placeholder="未设置" :disabled="busy" @update:model-value="changeSchedule" /></div>
@@ -384,7 +396,7 @@ onBeforeUnmount(() => {
             </div>
           </section>
           <section class="time-control-card reminder-time-card" :class="{ emphasized: reminderHighlighted }">
-            <header class="time-card-head"><span><span class="time-card-icon" aria-hidden="true">♢</span>提醒时间</span><small class="reminder-offset">{{ reminderOffsetText }}</small></header>
+            <header class="time-card-head"><span><span class="time-card-icon" aria-hidden="true">⏰</span>提醒时间</span><small class="reminder-offset">{{ reminderOffsetText }}</small></header>
             <div class="time-adjust-row">
               <button type="button" class="time-step" :disabled="busy" aria-label="提醒时间提前 15 分钟" title="提前 15 分钟" @click="shiftReminder(-15)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6" /></svg></button>
               <div class="time-value-shell reminder-value-shell"><span class="reminder-detail-time">{{ reminderTime !== null ? formatDateTime(reminderTime) : '未开启' }}</span><span v-if="reminderStateText" class="reminder-state">{{ reminderStateText }}</span></div>
@@ -435,11 +447,12 @@ onBeforeUnmount(() => {
 [data-theme="dark"] .reminder-warning { border-color: rgba(251,191,36,.22); background: rgba(180,83,9,.18); color: #f5cc7a; }
 .detail-card { padding: 17px 15px !important; overflow: visible; }
 .detail-card.completed .content { opacity: .68; }
-.title-row { display: flex; align-items: flex-start; gap: 7px; }
+.title-row { display: flex; align-items: flex-start; gap: 7px; padding: 10px 9px; border: 1px solid rgba(79,140,255,.16); border-radius: 16px; background: linear-gradient(135deg, rgba(79,140,255,.15), rgba(160,132,255,.1) 55%, rgba(76,190,177,.08)); box-shadow: inset 0 1px 0 rgba(255,255,255,.56); }
+[data-theme="dark"] .title-row { border-color: rgba(127,166,255,.18); background: linear-gradient(135deg, rgba(79,140,255,.16), rgba(142,117,220,.12) 55%, rgba(63,153,145,.09)); box-shadow: inset 0 1px 0 rgba(255,255,255,.07); }
 .title-row.editing { flex-wrap: wrap; }
 .title-row.editing .title-editor { flex: 1 0 100%; width: 100%; }
 .title-row.editing .title-row-actions { margin-left: auto; }
-.detail-title-viewport { flex: 1; min-width: 0; margin: 0; overflow: hidden; color: var(--color-navy); font-size: 20px; line-height: 1.45; white-space: nowrap; }
+.detail-title-viewport { flex: 1; min-width: 0; margin: 0; overflow: hidden; color: var(--color-navy); font-size: 20px; font-weight: 750; line-height: 1.45; white-space: nowrap; }
 .editable-title { align-self: center; border-radius: 8px; cursor: text; }
 .editable-title:focus-visible { outline: 2px solid rgba(79,140,255,.42); outline-offset: 2px; }
 .detail-title-track { display: inline-flex; align-items: center; max-width: none; vertical-align: top; }
@@ -472,7 +485,7 @@ onBeforeUnmount(() => {
 .inline-cancel { border: 1px solid var(--glass-border); background: var(--control-bg); color: var(--color-muted); }
 .inline-save:active:not(:disabled), .inline-cancel:active:not(:disabled) { transform: scale(.94); }
 .inline-save:disabled, .inline-cancel:disabled { opacity: .5; cursor: wait; }
-.content-view { position: relative; min-height: 50px; margin-top: 13px; padding: 11px 34px 11px 12px; border: 1px solid rgba(79,110,247,.1); border-radius: 14px; background: linear-gradient(145deg, rgba(255,255,255,.44), rgba(244,248,255,.28)); cursor: text; transition: border-color .15s ease, background .15s ease; }
+.content-view { position: relative; min-height: 78px; margin-top: 12px; padding: 11px 34px 11px 12px; border: 1px solid rgba(79,110,247,.12); border-radius: 15px; background: linear-gradient(145deg, rgba(255,255,255,.48), rgba(244,248,255,.3)); cursor: text; transition: border-color .15s ease, background .15s ease; }
 .content-view:hover, .content-view:focus-visible { border-color: rgba(79,140,255,.28); background: rgba(255,255,255,.5); outline: 0; }
 .content { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; font-size: 14px; }
 .content.empty { color: var(--color-muted); font-size: 13px; }
@@ -487,10 +500,10 @@ onBeforeUnmount(() => {
 [data-theme="dark"] .time-control-card { border-color: rgba(127,166,255,.2); background: linear-gradient(145deg, rgba(43,63,106,.62), rgba(54,47,93,.56) 55%, rgba(34,71,72,.56)); box-shadow: inset 3px 0 0 rgba(127,166,255,.42), 0 5px 14px rgba(0,0,0,.16); }
 .time-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; padding: 0 2px; color: var(--color-ink); font-size: 11.5px; font-weight: 700; }
 .time-card-head > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-.time-card-icon { color: #5b7ed9; font-size: 13px; }
+.time-card-icon { flex: none; font-size: 14px; line-height: 1; }
 .time-card-head small { overflow: hidden; color: var(--color-muted); font-size: 9.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.time-card-head .reminder-offset { color: #5977bd; font-weight: 750; }
-[data-theme="dark"] .time-card-head .reminder-offset { color: #a9c4f5; }
+.time-card-head .reminder-offset { color: var(--upcoming-accent); font-weight: 750; }
+[data-theme="dark"] .time-card-head .reminder-offset { color: #ff9aa2; }
 .time-adjust-row { display: grid; grid-template-columns: 31px minmax(0, 1fr) 31px; align-items: center; gap: 6px; min-width: 0; }
 .time-step { display: grid; place-items: center; width: 31px; height: 38px; padding: 0; border: 1px solid rgba(79,110,247,.2); border-radius: 11px; background: rgba(255,255,255,.54); color: #5577cf; cursor: pointer; transition: transform .15s ease, background .15s ease; }
 .time-step svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }

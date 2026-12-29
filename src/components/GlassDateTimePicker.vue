@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { setBackHandler } from '@/utils/backHandler';
 import {
   buildCalendarDays, dateKey, formatChineseDate, formatLocalDateTimeValue,
-  padDateTimePart, parseLocalDateTimeValue,
+  padDateTimePart, parseLocalDateTimeValue, wheelIndexFromScroll,
 } from '@/utils/localDateTimePicker';
 
 const props = withDefaults(defineProps<{
@@ -21,16 +21,18 @@ const viewYear = ref(draft.value.getFullYear());
 const viewMonth = ref(draft.value.getMonth());
 const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
 const minutePresets = [0, 15, 30, 45];
+const WHEEL_ITEM_HEIGHT = 34;
+const hourOptions = Array.from({ length: 24 }, (_, index) => index);
+const minuteOptions = Array.from({ length: 60 }, (_, index) => index);
+const hourListRef = ref<HTMLElement | null>(null);
+const minuteListRef = ref<HTMLElement | null>(null);
 let disposeBack: (() => void) | null = null;
 
 const triggerText = computed(() => props.modelValue ? formatChineseDate(parseLocalDateTimeValue(props.modelValue)) : props.placeholder);
 const calendarDays = computed(() => buildCalendarDays(viewYear.value, viewMonth.value, new Date()));
 const selectedKey = computed(() => dateKey(draft.value));
 const monthTitle = computed(() => `${viewYear.value}年${viewMonth.value + 1}月`);
-const hourText = computed(() => padDateTimePart(draft.value.getHours()));
-const minuteText = computed(() => padDateTimePart(draft.value.getMinutes()));
-
-function openPicker() {
+async function openPicker() {
   if (props.disabled) return;
   const now = new Date();
   const initial = props.modelValue ? parseLocalDateTimeValue(props.modelValue, now) : now;
@@ -41,6 +43,11 @@ function openPicker() {
   open.value = true;
   disposeBack?.();
   disposeBack = setBackHandler(() => { close(); return true; });
+  await nextTick();
+  window.requestAnimationFrame(() => {
+    centerWheel(hourListRef.value, initial.getHours());
+    centerWheel(minuteListRef.value, initial.getMinutes());
+  });
 }
 
 function close() {
@@ -75,20 +82,35 @@ function quickDay(offset: number) {
   viewMonth.value = target.getMonth();
 }
 
-function stepHour(delta: number) {
-  draft.value = new Date(draft.value.getFullYear(), draft.value.getMonth(), draft.value.getDate(), draft.value.getHours() + delta, draft.value.getMinutes());
-  viewYear.value = draft.value.getFullYear();
-  viewMonth.value = draft.value.getMonth();
+function centerWheel(element: HTMLElement | null, index: number) {
+  if (!element) return;
+  element.scrollTop = index * WHEEL_ITEM_HEIGHT;
 }
 
-function stepMinute(delta: number) {
-  draft.value = new Date(draft.value.getFullYear(), draft.value.getMonth(), draft.value.getDate(), draft.value.getHours(), draft.value.getMinutes() + delta);
-  viewYear.value = draft.value.getFullYear();
-  viewMonth.value = draft.value.getMonth();
+function setHour(hour: number, center = true) {
+  const next = new Date(draft.value.getFullYear(), draft.value.getMonth(), draft.value.getDate(), hour, draft.value.getMinutes(), 0, 0);
+  draft.value = next;
+  if (center) centerWheel(hourListRef.value, hour);
 }
 
-function setMinute(minute: number) {
-  draft.value = new Date(draft.value.getFullYear(), draft.value.getMonth(), draft.value.getDate(), draft.value.getHours(), minute);
+function setMinute(minute: number, center = true) {
+  const next = new Date(draft.value.getFullYear(), draft.value.getMonth(), draft.value.getDate(), draft.value.getHours(), minute, 0, 0);
+  draft.value = next;
+  if (center) centerWheel(minuteListRef.value, minute);
+}
+
+function syncHourWheel() {
+  const element = hourListRef.value;
+  if (!element) return;
+  const hour = wheelIndexFromScroll(element.scrollTop, 23, WHEEL_ITEM_HEIGHT);
+  if (hour !== draft.value.getHours()) setHour(hour, false);
+}
+
+function syncMinuteWheel() {
+  const element = minuteListRef.value;
+  if (!element) return;
+  const minute = wheelIndexFromScroll(element.scrollTop, 59, WHEEL_ITEM_HEIGHT);
+  if (minute !== draft.value.getMinutes()) setMinute(minute, false);
 }
 
 function confirm() {
@@ -130,9 +152,17 @@ onBeforeUnmount(() => disposeBack?.());
             <div class="quick-days"><button type="button" @click="quickDay(0)">今天</button><button type="button" @click="quickDay(1)">明天</button><button type="button" @click="quickDay(2)">后天</button></div>
           </div>
           <div class="time-panel">
-            <div class="time-stepper"><span>小时</span><div><button type="button" aria-label="上一小时" @click="stepHour(-1)">−</button><strong>{{ hourText }}</strong><button type="button" aria-label="下一小时" @click="stepHour(1)">＋</button></div></div>
-            <div class="time-separator">:</div>
-            <div class="time-stepper"><span>分钟</span><div><button type="button" aria-label="上一分钟" @click="stepMinute(-1)">−</button><strong>{{ minuteText }}</strong><button type="button" aria-label="下一分钟" @click="stepMinute(1)">＋</button></div></div>
+            <div class="wheel-labels"><span>小时</span><i aria-hidden="true"></i><span>分钟</span></div>
+            <div class="wheel-pickers">
+              <span class="wheel-selection-band" aria-hidden="true"></span>
+              <div ref="hourListRef" class="wheel-column" role="listbox" aria-label="选择小时" @scroll.passive="syncHourWheel">
+                <button v-for="hour in hourOptions" :key="hour" type="button" class="wheel-option" :class="{ selected: draft.getHours() === hour }" role="option" :aria-selected="draft.getHours() === hour" @click="setHour(hour)">{{ padDateTimePart(hour) }}</button>
+              </div>
+              <span class="wheel-colon" aria-hidden="true">:</span>
+              <div ref="minuteListRef" class="wheel-column" role="listbox" aria-label="选择分钟" @scroll.passive="syncMinuteWheel">
+                <button v-for="minute in minuteOptions" :key="minute" type="button" class="wheel-option" :class="{ selected: draft.getMinutes() === minute }" role="option" :aria-selected="draft.getMinutes() === minute" @click="setMinute(minute)">{{ padDateTimePart(minute) }}</button>
+              </div>
+            </div>
             <div class="minute-presets"><button v-for="minute in minutePresets" :key="minute" type="button" :class="{ active: draft.getMinutes() === minute }" @click="setMinute(minute)">{{ padDateTimePart(minute) }}</button></div>
           </div>
           <footer class="glass-date-actions">
@@ -178,12 +208,18 @@ onBeforeUnmount(() => disposeBack?.());
 .calendar-day.selected { border-color: transparent; background: var(--accent); color: #fff; font-weight: 700; box-shadow: 0 4px 11px rgba(79, 110, 247, .24); opacity: 1; }
 .quick-days { display: flex; gap: 6px; margin-top: 8px; }
 .quick-days button { flex: 1; min-height: 28px; border: 1px solid var(--glass-border); border-radius: 9px; background: var(--control-bg); color: var(--color-ink); font-size: 10.5px; font-weight: 600; cursor: pointer; }
-.time-panel { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 7px; padding: 10px; border: 1px solid var(--glass-border); border-radius: 17px; background: var(--surface-tint); }
-.time-stepper > span { display: block; margin-bottom: 4px; color: var(--color-muted); font-size: 9.5px; text-align: center; }
-.time-stepper > div { display: grid; grid-template-columns: 30px 1fr 30px; align-items: center; gap: 5px; }
-.time-stepper button { display: grid; place-items: center; width: 30px; height: 32px; border: 1px solid var(--glass-border); border-radius: 10px; background: var(--control-bg); color: var(--accent); font-size: 17px; line-height: 1; cursor: pointer; }
-.time-stepper strong { color: var(--color-ink); font-size: 21px; font-variant-numeric: tabular-nums; line-height: 1; text-align: center; }
-.time-separator { padding-top: 13px; color: var(--color-muted); font-size: 20px; font-weight: 700; }
+.time-panel { display: flex; flex-direction: column; gap: 7px; padding: 10px; border: 1px solid var(--glass-border); border-radius: 17px; background: var(--surface-tint); }
+.wheel-labels { display: grid; grid-template-columns: minmax(0,1fr) 14px minmax(0,1fr); align-items: center; color: var(--color-muted); font-size: 9.5px; text-align: center; }
+.wheel-labels i { display: block; }
+.wheel-pickers { position: relative; display: grid; grid-template-columns: minmax(0,1fr) 14px minmax(0,1fr); align-items: center; gap: 4px; height: 102px; }
+.wheel-selection-band { position: absolute; top: 34px; right: 4px; left: 4px; height: 34px; border: 1px solid rgba(79,140,255,.24); border-radius: 12px; background: rgba(79,140,255,.11); box-shadow: inset 0 1px 0 rgba(255,255,255,.55); pointer-events: none; }
+[data-theme="dark"] .wheel-selection-band { border-color: rgba(127,166,255,.25); background: rgba(127,166,255,.13); box-shadow: inset 0 1px 0 rgba(255,255,255,.06); }
+.wheel-column { position: relative; z-index: 1; height: 102px; padding: 34px 0; overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.wheel-column::-webkit-scrollbar { display: none; }
+.wheel-option { display: grid; place-items: center; flex: none; width: 100%; height: 34px; padding: 0; border: 0; outline: 0; background: transparent; color: var(--color-muted); font: inherit; font-size: 14px; font-variant-numeric: tabular-nums; line-height: 34px; scroll-snap-align: center; cursor: pointer; transition: color .12s ease, font-size .12s ease; }
+.wheel-option.selected { color: var(--accent); font-size: 18px; font-weight: 750; }
+.wheel-option:focus-visible { box-shadow: inset 0 0 0 2px rgba(79,140,255,.35); border-radius: 10px; }
+.wheel-colon { position: relative; z-index: 1; color: var(--color-muted); font-size: 21px; font-weight: 700; line-height: 1; text-align: center; }
 .minute-presets { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
 .minute-presets button { min-height: 27px; border: 1px solid var(--glass-border); border-radius: 9px; background: var(--control-bg); color: var(--color-muted); font-size: 10.5px; cursor: pointer; }
 .minute-presets button.active { border-color: rgba(79, 140, 255, .32); background: rgba(79, 140, 255, .12); color: var(--accent); font-weight: 700; }

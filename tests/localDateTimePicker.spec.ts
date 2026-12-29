@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildCalendarDays, dateKey, formatChineseDate, formatLocalDateTimeValue,
-  parseLocalDateTimeValue, stepClockPart,
+  parseLocalDateTimeValue, stepClockPart, wheelIndexFromScroll,
 } from '@/utils/localDateTimePicker';
 
 describe('custom glass date-time picker utilities', () => {
@@ -32,5 +32,14 @@ describe('custom glass date-time picker utilities', () => {
   it('steps clock parts with wrap-around math', () => {
     expect(stepClockPart(23, 1, 24)).toBe(0);
     expect(stepClockPart(0, -1, 60)).toBe(59);
+  });
+
+  it('snaps hour and minute wheel scrolling to the nearest valid option', () => {
+    expect(wheelIndexFromScroll(0, 23)).toBe(0);
+    expect(wheelIndexFromScroll(16, 23)).toBe(0);
+    expect(wheelIndexFromScroll(17, 23)).toBe(1);
+    expect(wheelIndexFromScroll(7 * 34 + 10, 59)).toBe(7);
+    expect(wheelIndexFromScroll(99999, 23)).toBe(23);
+    expect(wheelIndexFromScroll(-20, 23)).toBe(0);
   });
 });

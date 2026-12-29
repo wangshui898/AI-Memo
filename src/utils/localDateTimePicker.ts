@@ -47,6 +47,12 @@ export function stepClockPart(value: number, delta: number, modulo: number): num
   return ((value + delta) % modulo + modulo) % modulo;
 }
 
+/** 将滚动列表的像素偏移吸附到最近条目，供小时/分钟滚轮共享。 */
+export function wheelIndexFromScroll(scrollTop: number, maxIndex: number, itemHeight = 34): number {
+  if (!Number.isFinite(scrollTop) || !Number.isFinite(itemHeight) || itemHeight <= 0 || maxIndex < 0) return 0;
+  return Math.max(0, Math.min(maxIndex, Math.round(scrollTop / itemHeight)));
+}
+
 export function formatChineseDate(date: Date): string {
   const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
   return `${date.getMonth() + 1}月${date.getDate()}日 ${weekdays[date.getDay()]} ${padDateTimePart(date.getHours())}:${padDateTimePart(date.getMinutes())}`;

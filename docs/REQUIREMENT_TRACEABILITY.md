@@ -8,8 +8,8 @@
 | 数据模型 | v15 迁移 16 表；业务/配置/密钥隔离 | `database/migrations.ts`、`services/` | 迁移/CRUD/备份隔离自动通过 |
 | 备忘录主页 | 六 smart view、分类 scope、缓存先显/后台刷新、四类历史清理、排序 | `MemoHomeView`、`MemoStore`、`memoSort.ts`、`memoService.ts` | 数据/排序/清理自动通过；真机视觉触控外部验收 |
 | 备忘录卡片 | 无摘要/创建；标题下偏移；淡蓝双时间；删除右上角；底栏分类/优先级/频率胶囊/喇叭/完成；频率关闭后下拉灰显保留，非重复喇叭锁定、重复喇叭可顺延恢复；过期喇叭关闭并清旧任务后显示 body Portal 顶部轻提示 | `MemoCard.vue`、`MemoHomeView.vue`、`reminderRepeat.ts` | 类型/构建、频率/恢复/Portal 结构回归通过；真机触控与外观外部验收 |
-| 备忘录新增/详情内联编辑 | 仅新增保留独立表单，旧编辑路由重定向详情；标题固定视口+marquee；标题/正文点击白底蓝框就地保存；分类/优先级下拉；两次等宽时间卡与左右15分钟箭头，提醒可跨提前/延后；时间仅响铃开启显示 | `MemoEditorView`、`MemoDetailView`、`GlassDateTimePicker`、`reminderTime.ts` | 时间偏移纯函数/详情结构/构建通过；真机 marquee/编辑器/面板/顶部操作外部验收 |
-| 便签 | 分类、置顶、复制、完成、恢复/批量删除、记录浮层；详情分层内联编辑主题正文、分类下拉、状态右侧复制；历史已完成/已删除打开只读预览，删除记录可恢复 | `NotesView`、`NoteDetailView`、`quickNoteService` | 服务/清理/详情结构回归通过；真机手势/浮层/预览外部验收 |
+| 备忘录新增/详情内联编辑 | 仅新增保留独立表单，旧编辑路由重定向详情；标题独立浅色底+固定视口+marquee，正文面2–3行；标题/正文白底蓝框内联，保存/回车落库，外部点击/返回/Esc/取消丢弃；分类/优先级下拉；计划🕒/提醒⏰等宽卡与左右15分钟箭头，提醒偏移红字、可跨提前/延后；计划时间弹窗小时分钟滚轮并保留00/15/30/45 | `MemoEditorView`、`MemoDetailView`、`GlassDateTimePicker`、`localDateTimePicker.ts`、`reminderTime.ts` | 偏移与滚轮索引纯函数/详情结构/构建通过；真机 marquee/滚轮触感/顶部操作外部验收 |
+| 便签 | 分类、置顶、复制、完成、恢复/批量删除、记录浮层；详情分层内联编辑主题正文、取消/保存、外部点击丢弃、分类下拉、状态右侧复制；标题小范围底色不覆盖正文；历史已完成/已删除打开只读预览，删除记录可恢复 | `NotesView`、`NoteDetailView`、`quickNoteService` | 服务/清理/详情结构回归通过；真机手势/浮层/预览外部验收 |
 | 分类/统计 | CRUD、转移/未分类、72 Emoji、收藏、分类与统计联动 | `CategoryManager`、`CategoryNav`、`StatisticsPanel` | 服务/统计用例通过；真机外观验收 |
 | 单一备忘录智能体 | 无路由、固定 JSON、时间/口语、小时/日/周/月重复创建与首次过点顺延、候选、追问、幂等、回读、安全撤回 | `assistantProtocol.ts`、`chatService.ts`、`assistantOperationService.ts`、`promptService.ts` | 单测/集成通过；真实模型语义外部验收 |
 | AI 结果卡 | 回读构造 create/update/delete/duplicate/重复规则；修改立即生效，仅黄色“撤回本次修改”5秒后自动隐藏；旧confirmed只读兼容/reverted持久化 | `AssistantActionCard.vue`、`assistantCards.ts`、`assistant.ts`、`AssistantView.vue`、`assistantUndo.ts` | `assistantCards` 3用例、`assistantUndo` 2用例通过；真机视觉/撤回触控验收 |
@@ -29,5 +29,5 @@
 
 ## 当前验证
 
-- 本地：typecheck、32 文件172用例、Vite build、Cap sync。
+- 本地：typecheck、32 文件174用例、Vite build、Cap sync。
 - Runner/真机/外部账号：见 [PROJECT_STATUS](PROJECT_STATUS.md) 外部待验收。
