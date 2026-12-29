@@ -1,11 +1,7 @@
 package top.wangshui898.aimemo;
 
-import android.app.AlarmManager;
-import android.app.PendingIntent;
 import android.content.Context;
-import android.content.Intent;
 import android.content.SharedPreferences;
-import android.os.Build;
 
 import org.json.JSONObject;
 
@@ -17,8 +13,6 @@ public final class ReminderRescheduler {
 
     public static void reschedule(Context context) {
         SharedPreferences prefs = context.getSharedPreferences("ai_memo_reminders", Context.MODE_PRIVATE);
-        AlarmManager manager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-        if (manager == null) return;
         long now = System.currentTimeMillis();
         for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
             String id = entry.getKey();
@@ -44,10 +38,7 @@ public final class ReminderRescheduler {
                 }
                 if (triggerAt <= now) {
                     // 没有重复规则且已经过点：删除残留元数据，避免下次冷启动继续尝试恢复旧闹钟。
-                    Intent stale = new Intent(context, ReminderReceiver.class);
-                    stale.setAction("top.wangshui898.aimemo.REMINDER");
-                    PendingIntent stalePending = PendingIntent.getBroadcast(context, id.hashCode(), stale, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-                    manager.cancel(stalePending);
+                    ReminderScheduling.cancel(context, id);
                     prefs.edit().remove(id).remove("triggered:" + id).commit();
                     continue;
                 }
@@ -62,31 +53,8 @@ public final class ReminderRescheduler {
 
                 String title = item.optString("title", "AI 备忘录提醒");
                 String body = item.optString("body", "");
-                Intent intent = new Intent(context, ReminderReceiver.class);
-                intent.setAction("top.wangshui898.aimemo.REMINDER");
-                intent.putExtra("id", id);
-                intent.putExtra("title", title);
-                intent.putExtra("body", body);
-                intent.putExtra("triggerAt", triggerAt);
-                intent.putExtra("originalTriggerAt", originalTriggerAt);
-                intent.putExtra("repeatRule", repeatRule);
-                intent.putExtra("ringCount", ringCount);
-                intent.putExtra("intervalMs", intervalMs);
-                intent.putExtra("soundEnabled", soundEnabled);
-                intent.putExtra("vibrateEnabled", vibrateEnabled);
-                intent.putExtra("ringIndex", ringIndex);
-                PendingIntent pending = PendingIntent.getBroadcast(context, id.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-                Intent show = new Intent(context, ReminderAlarmActivity.class);
-                show.setAction(ReminderNotifications.ACTION_ALARM_SCREEN);
-                show.putExtra("id", id);
-                show.putExtra("title", title);
-                show.putExtra("body", body);
-                show.putExtra("triggerAt", triggerAt);
-                show.putExtra("soundEnabled", soundEnabled);
-                show.putExtra("vibrateEnabled", vibrateEnabled);
-                show.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                PendingIntent showIntent = PendingIntent.getActivity(context, id.hashCode(), show, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-                schedule(manager, triggerAt, pending, showIntent);
+                ReminderScheduling.schedule(context, id, title, body, triggerAt, repeatRule, ringCount,
+                    intervalMs, soundEnabled, vibrateEnabled, ringIndex, originalTriggerAt);
             } catch (Exception ignored) {}
         }
         ReminderGuardService.syncState(context);
@@ -101,14 +69,6 @@ public final class ReminderRescheduler {
             if (entry.getValue() instanceof String) count += 1;
         }
         return count;
-    }
-
-    private static void schedule(AlarmManager manager, long triggerAt, PendingIntent pending, PendingIntent showIntent) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms()) {
-            manager.setAlarmClock(new AlarmManager.AlarmClockInfo(triggerAt, showIntent), pending);
-        } else {
-            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending);
-        }
     }
 
     static long nextTriggerTime(long lastTrigger, String repeatRule) {

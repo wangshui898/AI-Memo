@@ -59,6 +59,11 @@ export function wheelScrollTarget(optionTop: number, optionHeight: number, viewp
   return Math.max(0, optionTop + optionHeight / 2 - viewportHeight / 2);
 }
 
+/** 弹窗打开和程序定位期间忽略滚动回写，避免初始 scrollTop=0 把有效小时覆盖为零。 */
+export function shouldIgnoreWheelScroll(programmatic: boolean, opening: boolean): boolean {
+  return programmatic || opening;
+}
+
 /** 只有当前分钟与快捷档完全相等时才高亮，不做四舍五入或就近匹配。 */
 export function exactMinutePreset(minute: number, presets: readonly number[] = [0, 15, 30, 45]): number | null {
   return Number.isInteger(minute) && presets.includes(minute) ? minute : null;

@@ -9,15 +9,18 @@ describe('native alarm hardening contract', () => {
     const plugin = read('android/app/src/main/java/top/wangshui898/aimemo/NativeReminderPlugin.java');
     const receiver = read('android/app/src/main/java/top/wangshui898/aimemo/ReminderReceiver.java');
     const rescheduler = read('android/app/src/main/java/top/wangshui898/aimemo/ReminderRescheduler.java');
+    const scheduling = read('android/app/src/main/java/top/wangshui898/aimemo/ReminderScheduling.java');
 
     expect(plugin).toContain('putString(id, item.toString()).commit()');
     expect(plugin).toContain('editor.commit()');
     expect(receiver).toContain('putString(id, stored.toString()).commit()');
     expect(rescheduler).toContain('putString(id, item.toString()).commit()');
-    expect(plugin).toContain('manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)');
+    expect(scheduling).toContain('manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)');
+    expect(scheduling).toContain('manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, preArmAt, pending)');
     expect(plugin).toContain('public void pruneStored(PluginCall call)');
     expect(plugin).toContain('result.put("present", present)');
     expect(receiver).toContain('if (!prefs.contains(id)) return;');
+    expect(receiver).toContain('if (!ReminderScheduling.isPendingAt(context, id, triggerAt)) return;');
     expect(receiver).toContain('prefs.edit().remove(id).commit()');
   });
 
@@ -87,6 +90,8 @@ describe('native alarm hardening contract', () => {
   it('declares a background reminder guard, exact-alarm auto grant and boot re-scheduling', () => {
     const manifest = read('android/app/src/main/AndroidManifest.xml');
     const guard = read('android/app/src/main/java/top/wangshui898/aimemo/ReminderGuardService.java');
+    const scheduling = read('android/app/src/main/java/top/wangshui898/aimemo/ReminderScheduling.java');
+    const receiver = read('android/app/src/main/java/top/wangshui898/aimemo/ReminderReceiver.java');
     const main = read('src/main.ts');
 
     expect(manifest).toContain('android.permission.USE_EXACT_ALARM');
@@ -100,6 +105,13 @@ describe('native alarm hardening contract', () => {
     expect(manifest).toContain('android.intent.action.BOOT_COMPLETED');
     expect(manifest).toContain('android.intent.action.MY_PACKAGE_REPLACED');
     expect(guard).toContain('return START_STICKY;');
+    expect(manifest).toContain('android.permission.WAKE_LOCK');
+    expect(scheduling).toContain('static final long PREARM_LEAD_MS = 5 * 60_000L;');
+    expect(scheduling).toContain('PendingIntent.getForegroundService');
+    expect(guard).toContain('ReminderScheduling.ACTION_PREARM.equals(intent.getAction())');
+    expect(guard).toContain('acquireArmWakeLock(delay + ARM_GRACE_MS);');
+    expect(guard).toContain('sendBroadcast(ReminderScheduling.reminderIntentFrom(this, source));');
+    expect(receiver).toContain('if (!claimDelivery(context, id, triggerAt)) return;');
     expect(main).toContain('services.reminder.synchronizeNativeSchedules()');
   });
 });

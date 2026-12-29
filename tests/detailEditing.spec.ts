@@ -97,8 +97,14 @@ describe('inline detail editing', () => {
     expect(picker).toContain('@scroll.passive="syncMinuteWheel"');
     expect(picker).toContain('scroll-snap-type: y mandatory');
     expect(picker).toContain('if (!element || wheelIsProgrammatic(element)) return;');
+    expect(picker).toContain('wheelOpening = true;');
+    expect(picker).toContain('await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));');
+    expect(picker).toContain('if (!wheelActive || !open.value || session !== wheelOpenSession) return;');
+    expect(picker).toContain('shouldIgnoreWheelScroll(wheelTargets.get(element)?.locked === true, wheelOpening)');
+    expect(picker).toContain('if (wheelOpening) return;');
     expect(picker).toContain('element.scrollTo({ top: target, left: 0 })');
     expect(picker).toContain('window.setTimeout(pin, 220);');
+    expect(picker).toContain('if (!wheelActive || targetState?.token !== token || !targetState.locked) return;');
     expect(picker).toContain('wheelScrollTarget(option.offsetTop, option.offsetHeight, element.clientHeight)');
     expect(picker).toContain('const center = element.scrollTop + element.clientHeight / 2;');
     expect(picker).toContain('wheelTargets.set(element, { token, locked: true });');

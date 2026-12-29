@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { setBackHandler } from '@/utils/backHandler';
 import {
   buildCalendarDays, closestIndexToValue, dateKey, formatChineseDate, formatLocalDateTimeValue,
-  exactMinutePreset, padDateTimePart, parseLocalDateTimeValue, wheelScrollTarget,
+  exactMinutePreset, padDateTimePart, parseLocalDateTimeValue, shouldIgnoreWheelScroll, wheelScrollTarget,
 } from '@/utils/localDateTimePicker';
 
 const props = withDefaults(defineProps<{
@@ -28,6 +28,8 @@ const minuteListRef = ref<HTMLElement | null>(null);
 let disposeBack: (() => void) | null = null;
 let wheelActive = true;
 let wheelToken = 0;
+let wheelOpening = false;
+let wheelOpenSession = 0;
 const wheelTargets = new WeakMap<HTMLElement, { token: number; locked: boolean }>();
 
 const triggerText = computed(() => props.modelValue ? formatChineseDate(parseLocalDateTimeValue(props.modelValue)) : props.placeholder);
@@ -37,6 +39,8 @@ const monthTitle = computed(() => `${viewYear.value}年${viewMonth.value + 1}月
 const activeMinutePreset = computed(() => exactMinutePreset(draft.value.getMinutes()));
 async function openPicker() {
   if (props.disabled) return;
+  const session = ++wheelOpenSession;
+  wheelOpening = true;
   const now = new Date();
   const initial = props.modelValue ? parseLocalDateTimeValue(props.modelValue, now) : now;
   if (!props.modelValue) initial.setSeconds(0, 0);
@@ -47,13 +51,16 @@ async function openPicker() {
   disposeBack?.();
   disposeBack = setBackHandler(() => { close(); return true; });
   await nextTick();
-  window.requestAnimationFrame(() => {
-    centerWheel(hourListRef.value, initial.getHours());
-    centerWheel(minuteListRef.value, initial.getMinutes());
-  });
+  await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+  if (!wheelActive || !open.value || session !== wheelOpenSession) return;
+  centerWheel(hourListRef.value, initial.getHours());
+  centerWheel(minuteListRef.value, initial.getMinutes());
+  wheelOpening = false;
 }
 
 function close() {
+  wheelOpenSession += 1;
+  wheelOpening = false;
   open.value = false;
   disposeBack?.();
   disposeBack = null;
@@ -94,7 +101,8 @@ function centerWheel(element: HTMLElement | null, index: number) {
   const target = wheelScrollTarget(option.offsetTop, option.offsetHeight, element.clientHeight);
   wheelTargets.set(element, { token, locked: true });
   const pin = () => {
-    if (!wheelActive || wheelTargets.get(element)?.token !== token) return;
+    const targetState = wheelTargets.get(element);
+    if (!wheelActive || targetState?.token !== token || !targetState.locked) return;
     if (typeof element.scrollTo === 'function') element.scrollTo({ top: target, left: 0 });
     else element.scrollTop = target;
   };
@@ -106,10 +114,11 @@ function centerWheel(element: HTMLElement | null, index: number) {
 }
 
 function wheelIsProgrammatic(element: HTMLElement): boolean {
-  return wheelTargets.get(element)?.locked === true;
+  return shouldIgnoreWheelScroll(wheelTargets.get(element)?.locked === true, wheelOpening);
 }
 
 function releaseWheelLock(element: HTMLElement | null) {
+  if (wheelOpening) return;
   const target = element ? wheelTargets.get(element) : undefined;
   if (target) target.locked = false;
 }

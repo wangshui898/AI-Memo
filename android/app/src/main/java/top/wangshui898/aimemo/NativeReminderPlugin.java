@@ -2,7 +2,6 @@ package top.wangshui898.aimemo;
 
 import android.app.AlarmManager;
 import android.app.NotificationManager;
-import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -276,13 +275,16 @@ public class NativeReminderPlugin extends Plugin {
             for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
                 String id = entry.getKey();
                 if (id == null || id.equals("triggered") || id.startsWith("triggered:")) continue;
-                if (!(entry.getValue() instanceof String)) continue;
+                if (!(entry.getValue() instanceof String)) {
+                    if (id.startsWith("claim:") && !keep.contains(id.substring("claim:".length()))) editor.remove(id);
+                    continue;
+                }
                 if (keep.contains(id)) {
                     presentIds.add(id);
                     continue;
                 }
                 cancelAlarm(id);
-                editor.remove(id).remove("triggered:" + id);
+                editor.remove(id).remove("triggered:" + id).remove("claim:" + id);
                 pruned += 1;
             }
             for (String id : new HashSet<>(triggered)) {
@@ -357,48 +359,12 @@ public class NativeReminderPlugin extends Plugin {
     private void setAlarm(String id, String title, String body, long triggerAt, String repeatRule,
                           int ringCount, long intervalMs, boolean soundEnabled, boolean vibrateEnabled,
                           int ringIndex, long originalTriggerAt) {
-        AlarmManager manager = (AlarmManager) getContext().getSystemService(Context.ALARM_SERVICE);
-        Intent intent = new Intent(getContext(), ReminderReceiver.class);
-        intent.setAction("top.wangshui898.aimemo.REMINDER");
-        intent.putExtra("id", id);
-        intent.putExtra("title", title);
-        intent.putExtra("body", body);
-        intent.putExtra("triggerAt", triggerAt);
-        intent.putExtra("originalTriggerAt", originalTriggerAt);
-        intent.putExtra("repeatRule", repeatRule);
-        intent.putExtra("ringCount", ringCount);
-        intent.putExtra("intervalMs", intervalMs);
-        intent.putExtra("soundEnabled", soundEnabled);
-        intent.putExtra("vibrateEnabled", vibrateEnabled);
-        intent.putExtra("ringIndex", ringIndex);
-        PendingIntent pending = PendingIntent.getBroadcast(getContext(), id.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        if (manager != null) {
-            Intent show = new Intent(getContext(), ReminderAlarmActivity.class);
-            show.setAction(ReminderNotifications.ACTION_ALARM_SCREEN);
-            show.putExtra("id", id);
-            show.putExtra("title", title);
-            show.putExtra("body", body == null ? "" : body);
-            show.putExtra("triggerAt", triggerAt);
-            show.putExtra("soundEnabled", soundEnabled);
-            show.putExtra("vibrateEnabled", vibrateEnabled);
-            show.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            PendingIntent showIntent = PendingIntent.getActivity(getContext(), id.hashCode(), show, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms()) {
-                manager.setAlarmClock(new AlarmManager.AlarmClockInfo(triggerAt, showIntent), pending);
-            } else {
-                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending);
-            }
-        }
+        ReminderScheduling.schedule(getContext(), id, title, body, triggerAt, repeatRule, ringCount,
+            intervalMs, soundEnabled, vibrateEnabled, ringIndex, originalTriggerAt);
     }
 
     private void cancelAlarm(String id) {
-        AlarmManager manager = (AlarmManager) getContext().getSystemService(Context.ALARM_SERVICE);
-        Intent intent = new Intent(getContext(), ReminderReceiver.class);
-        intent.setAction("top.wangshui898.aimemo.REMINDER");
-        PendingIntent pending = PendingIntent.getBroadcast(getContext(), id.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        if (manager != null) {
-            manager.cancel(pending);
-        }
+        ReminderScheduling.cancel(getContext(), id);
     }
 
     private boolean canScheduleExactAlarms() {

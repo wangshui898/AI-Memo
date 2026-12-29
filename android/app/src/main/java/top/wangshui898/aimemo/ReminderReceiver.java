@@ -1,12 +1,9 @@
 package top.wangshui898.aimemo;
 
-import android.app.AlarmManager;
-import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.os.Build;
 
 import androidx.core.content.ContextCompat;
 
@@ -28,13 +25,17 @@ public class ReminderReceiver extends BroadcastReceiver {
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         // 取消会同步删除待触发元数据；即使广播已在队列中，也不能让迟到的旧任务再次响铃。
         if (!prefs.contains(id)) return;
+        long triggerAt = intent.getLongExtra("triggerAt", System.currentTimeMillis());
+        // 用户已改期时旧广播仍可能从厂商队列迟到；只有与当前待触发 triggerAt 完全一致才可认领。
+        if (!ReminderScheduling.isPendingAt(context, id, triggerAt)) return;
+        // 系统闹钟和守护服务提前唤醒后的精确触发可能同时到达；同一个计划时刻只允许响一次。
+        if (!claimDelivery(context, id, triggerAt)) return;
 
         int ringIndex = Math.max(0, intent.getIntExtra("ringIndex", 0));
         int ringCount = Math.max(1, Math.min(3, intent.getIntExtra("ringCount", 1)));
         long intervalMs = Math.max(60000L, intent.getLongExtra("intervalMs", 300000L));
         boolean soundEnabled = intent.getBooleanExtra("soundEnabled", true);
         boolean vibrateEnabled = intent.getBooleanExtra("vibrateEnabled", true);
-        long triggerAt = intent.getLongExtra("triggerAt", System.currentTimeMillis());
         long originalTriggerAt = intent.getLongExtra("originalTriggerAt", triggerAt);
         boolean ringStarted = false;
         if (soundEnabled || vibrateEnabled) {
@@ -88,37 +89,16 @@ public class ReminderReceiver extends BroadcastReceiver {
     private void scheduleNext(Context context, String id, String title, String body, String repeatRule,
                               long triggerAt, long originalTriggerAt, int ringIndex, int ringCount, long intervalMs,
                               boolean soundEnabled, boolean vibrateEnabled) {
-        Intent nextIntent = new Intent(context, ReminderReceiver.class);
-        nextIntent.setAction("top.wangshui898.aimemo.REMINDER");
-        nextIntent.putExtra("id", id);
-        nextIntent.putExtra("title", title);
-        nextIntent.putExtra("body", body);
-        nextIntent.putExtra("triggerAt", triggerAt);
-        nextIntent.putExtra("originalTriggerAt", originalTriggerAt);
-        nextIntent.putExtra("repeatRule", repeatRule);
-        nextIntent.putExtra("ringIndex", ringIndex);
-        nextIntent.putExtra("ringCount", ringCount);
-        nextIntent.putExtra("intervalMs", intervalMs);
-        nextIntent.putExtra("soundEnabled", soundEnabled);
-        nextIntent.putExtra("vibrateEnabled", vibrateEnabled);
-        PendingIntent pending = PendingIntent.getBroadcast(context, id.hashCode(), nextIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        AlarmManager manager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-        if (manager == null) return;
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms()) {
-            Intent show = new Intent(context, ReminderAlarmActivity.class);
-            show.setAction(ReminderNotifications.ACTION_ALARM_SCREEN);
-            show.putExtra("id", id);
-            show.putExtra("title", title);
-            show.putExtra("body", body == null ? "" : body);
-            show.putExtra("triggerAt", triggerAt);
-            show.putExtra("soundEnabled", soundEnabled);
-            show.putExtra("vibrateEnabled", vibrateEnabled);
-            show.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            PendingIntent showIntent = PendingIntent.getActivity(context, id.hashCode(), show, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            manager.setAlarmClock(new AlarmManager.AlarmClockInfo(triggerAt, showIntent), pending);
-        } else {
-            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending);
-        }
+        ReminderScheduling.schedule(context, id, title, body, triggerAt, repeatRule, ringCount,
+            intervalMs, soundEnabled, vibrateEnabled, ringIndex, originalTriggerAt);
+    }
+
+    private static synchronized boolean claimDelivery(Context context, String id, long triggerAt) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String key = "claim:" + id;
+        if (prefs.getLong(key, Long.MIN_VALUE) == triggerAt) return false;
+        prefs.edit().putLong(key, triggerAt).commit();
+        return true;
     }
 
     private void storePending(Context context, String id, String title, String body, long triggerAt, long originalTriggerAt,

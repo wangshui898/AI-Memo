@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildCalendarDays, closestIndexToValue, dateKey, formatChineseDate, formatLocalDateTimeValue,
-  exactMinutePreset, parseLocalDateTimeValue, stepClockPart, wheelIndexFromScroll, wheelScrollTarget,
+  exactMinutePreset, parseLocalDateTimeValue, shouldIgnoreWheelScroll, stepClockPart, wheelIndexFromScroll, wheelScrollTarget,
 } from '@/utils/localDateTimePicker';
 
 describe('custom glass date-time picker utilities', () => {
@@ -50,6 +50,13 @@ describe('custom glass date-time picker utilities', () => {
     expect(wheelScrollTarget(100, 30, 100)).toBe(65);
     expect(wheelScrollTarget(Number.NaN, 34, 102)).toBe(0);
     expect(wheelScrollTarget(34, 34, 0)).toBe(0);
+  });
+
+  it('ignores wheel scroll feedback while the picker is opening or programmatically positioning', () => {
+    expect(shouldIgnoreWheelScroll(false, true)).toBe(true);
+    expect(shouldIgnoreWheelScroll(true, false)).toBe(true);
+    expect(shouldIgnoreWheelScroll(true, true)).toBe(true);
+    expect(shouldIgnoreWheelScroll(false, false)).toBe(false);
   });
 
   it('highlights a minute shortcut only for an exact quarter-hour match', () => {
