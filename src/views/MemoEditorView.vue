@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { getServiceRegistry } from '@/services/runtime';
 import { useMemoStore } from '@/stores/memo';
 import { useAssistantStore } from '@/stores/assistant';
+import BackButton from '@/components/BackButton.vue';
 import NaturalLanguageMemoPrompt from '@/components/NaturalLanguageMemoPrompt.vue';
 import GlassDateTimePicker from '@/components/GlassDateTimePicker.vue';
 import GlassOptionPicker from '@/components/GlassOptionPicker.vue';
@@ -281,7 +282,7 @@ onMounted(async () => {
 <template>
   <section class="page editor-page">
     <header class="editor-header">
-      <button type="button" class="back-button" aria-label="返回" @click="goBack">‹</button>
+      <BackButton label="返回" @click="goBack" />
       <div>
         <h1 class="page-title">{{ isEdit ? '编辑备忘录' : '新增备忘录' }}</h1>
         <p class="page-subtitle">标题必填，其余信息按需填写。</p>
@@ -358,20 +359,6 @@ onMounted(async () => {
 .editor-header > div:first-of-type {
   flex: 1;
   min-width: 0;
-}
-
-.back-button {
-  flex: none;
-  width: 36px;
-  min-height: 36px; height: auto;
-  margin-top: 2px;
-  border: 1px solid var(--color-line);
-  border-radius: 10px;
-  background: var(--color-surface);
-  color: var(--color-navy);
-  font-size: calc(28px * var(--font-scale-title));
-  line-height: 1;
-  cursor: pointer;
 }
 
 .editor-header .page-title {

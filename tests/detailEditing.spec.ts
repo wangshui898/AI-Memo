@@ -78,5 +78,7 @@ describe('inline detail editing', () => {
     expect(picker).toContain('if (!element || wheelIsProgrammatic(element)) return;');
     expect(picker).toContain('element.scrollTo({ top: target, left: 0 })');
     expect(picker).toContain('window.setTimeout(pin, 220);');
+    expect(picker).toContain('exactMinutePreset(draft.value.getMinutes())');
+    expect(template).toContain(':class="{ active: activeMinutePreset === minute }"');
   });
 });

@@ -4,6 +4,14 @@
 
 ## [未发布] - 2026-12-29
 
+### 快捷分钟严格匹配与实际分钟及圆润全局返回按钮
+
+- 新增 `exactMinutePreset(minute)`：仅当前分钟与 0/15/30/45 完全相等时返回该值，其余（13、26、39、59）返回 null；分钟滚轮与底部快捷档共用此严格判断，不做就近取整/四舍五入，模板同时写 `.active` 与 `aria-pressed`。
+- 浏览器逐项验证：选择13、26、39分时 wheel 当前项分别正确选中但底部快捷档 active 数均为0；选择00/15/30/45时分别只有自身 active 且 `aria-pressed=true`。
+- 新增共享 `BackButton.vue`：采用本地 NaviX 项目 `M14.5 5.5 8 12l6.5 6.5`、2px stroke、round linecap/linejoin 的圆头线条，以及40px圆形毛玻璃底座和按压缩放。
+- MemoDetail、NoteDetail、MemoEditor、SettingsView 全部改为引用 BackButton，移除字符 `‹`、原棱角按钮样式和设置页旧的尖角 path。
+- 新增 `tests/backButton.spec.ts` 验证四入口共享组件与圆头路径；`localDateTimePicker`/`detailEditing` 补充快捷档严格相等测试。类型检查、Vitest 34文件181用例、Vite生产构建通过；390×844浏览器预览确认13/26/39不高亮、整刻分钟正确高亮、返回图标为圆头圆形玻璃按钮。
+
 ### 修复快捷分钟不定位并收紧默认字体层级
 
 - 修复滚轮先乱滚再点 00/15/30/45 时不能定位的问题：点击快捷档或条目后写入 WeakMap 定位 token，260ms 内 `syncHourWheel/syncMinuteWheel` 忽略 scroll 回写；通过 `scrollTo` 在立即、rAF、50/130/220ms 连续 pin 到 `index×34px`，新点击会令旧 token 失效，避免旧惯性覆盖新目标。

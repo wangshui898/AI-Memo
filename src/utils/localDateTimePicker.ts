@@ -53,6 +53,11 @@ export function wheelIndexFromScroll(scrollTop: number, maxIndex: number, itemHe
   return Math.max(0, Math.min(maxIndex, Math.round(scrollTop / itemHeight)));
 }
 
+/** 只有当前分钟与快捷档完全相等时才高亮，不做四舍五入或就近匹配。 */
+export function exactMinutePreset(minute: number, presets: readonly number[] = [0, 15, 30, 45]): number | null {
+  return Number.isInteger(minute) && presets.includes(minute) ? minute : null;
+}
+
 export function formatChineseDate(date: Date): string {
   const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
   return `${date.getMonth() + 1}月${date.getDate()}日 ${weekdays[date.getDay()]} ${padDateTimePart(date.getHours())}:${padDateTimePart(date.getMinutes())}`;

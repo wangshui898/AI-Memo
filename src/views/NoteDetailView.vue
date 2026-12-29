@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import BackButton from '@/components/BackButton.vue';
 import { getServiceRegistry } from '@/services/runtime';
 import { useUiStore } from '@/stores/ui';
 import { setBackHandler } from '@/utils/backHandler';
@@ -221,7 +222,7 @@ onBeforeUnmount(() => {
 <template>
   <section class="page note-detail-page">
     <header class="detail-header">
-      <button type="button" class="back-button" aria-label="返回便签列表" @click="router.push({ name: 'notes' })">‹</button>
+      <BackButton label="返回便签列表" @click="router.push({ name: 'notes' })" />
       <h1 class="page-title">便签详情</h1>
     </header>
 
@@ -292,7 +293,6 @@ onBeforeUnmount(() => {
 .note-detail-page { padding-bottom: calc(var(--nav-clearance) + 24px); }
 .detail-header { display: flex; align-items: center; gap: 10px; margin-bottom: 13px; }
 .detail-header .page-title { margin: 0; font-size: calc(20px * var(--font-scale-title)); }
-.back-button { width: 36px; min-height: 36px; height: auto; border: 1px solid var(--glass-border); border-radius: 12px; background: var(--glass-bg); color: var(--color-navy); font-size: calc(28px * var(--font-scale-title)); line-height: 1; cursor: pointer; box-shadow: var(--glass-shadow); }
 .error-banner { margin-bottom: 12px; padding: 10px 13px; border-radius: 16px; color: var(--danger-ink); font-size: calc(13px * var(--font-scale-control)); }
 .note-editor-card { position: relative; isolation: isolate; overflow: visible; padding: 15px 14px 13px; border: 1px solid var(--glass-border); border-radius: 24px; background: linear-gradient(145deg, rgba(244,248,255,.92), rgba(248,244,255,.84) 48%, rgba(237,250,247,.88)); box-shadow: 0 14px 36px rgba(38,52,96,.13), inset 0 1px 0 rgba(255,255,255,.72); backdrop-filter: blur(var(--glass-blur)) saturate(145%); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(145%); }
 [data-theme="dark"] .note-editor-card { border-color: rgba(255,255,255,.13); background: linear-gradient(145deg, rgba(21,32,58,.94), rgba(29,28,59,.92) 48%, rgba(19,44,45,.92)); box-shadow: 0 16px 40px rgba(0,0,0,.36), inset 0 1px 0 rgba(255,255,255,.08); }

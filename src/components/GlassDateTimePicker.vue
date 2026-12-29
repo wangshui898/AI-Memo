@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { setBackHandler } from '@/utils/backHandler';
 import {
   buildCalendarDays, dateKey, formatChineseDate, formatLocalDateTimeValue,
-  padDateTimePart, parseLocalDateTimeValue, wheelIndexFromScroll,
+  exactMinutePreset, padDateTimePart, parseLocalDateTimeValue, wheelIndexFromScroll,
 } from '@/utils/localDateTimePicker';
 
 const props = withDefaults(defineProps<{
@@ -35,6 +35,7 @@ const triggerText = computed(() => props.modelValue ? formatChineseDate(parseLoc
 const calendarDays = computed(() => buildCalendarDays(viewYear.value, viewMonth.value, new Date()));
 const selectedKey = computed(() => dateKey(draft.value));
 const monthTitle = computed(() => `${viewYear.value}年${viewMonth.value + 1}月`);
+const activeMinutePreset = computed(() => exactMinutePreset(draft.value.getMinutes()));
 async function openPicker() {
   if (props.disabled) return;
   const now = new Date();
@@ -186,7 +187,7 @@ onBeforeUnmount(() => {
                 <button v-for="minute in minuteOptions" :key="minute" type="button" class="wheel-option" :class="{ selected: draft.getMinutes() === minute }" role="option" :aria-selected="draft.getMinutes() === minute" @click="setMinute(minute)">{{ padDateTimePart(minute) }}</button>
               </div>
             </div>
-            <div class="minute-presets"><button v-for="minute in minutePresets" :key="minute" type="button" :class="{ active: draft.getMinutes() === minute }" @click="setMinute(minute)">{{ padDateTimePart(minute) }}</button></div>
+            <div class="minute-presets"><button v-for="minute in minutePresets" :key="minute" type="button" :class="{ active: activeMinutePreset === minute }" :aria-pressed="activeMinutePreset === minute" @click="setMinute(minute)">{{ padDateTimePart(minute) }}</button></div>
           </div>
           <footer class="glass-date-actions">
             <button v-if="allowClear && modelValue" type="button" class="glass-date-clear" @click="clear">清除时间</button>

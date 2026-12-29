@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import BackButton from '@/components/BackButton.vue';
 import GlassDateTimePicker from '@/components/GlassDateTimePicker.vue';
 import { getServiceRegistry } from '@/services/runtime';
 import { useMemoStore } from '@/stores/memo';
@@ -334,7 +335,7 @@ onBeforeUnmount(() => {
 <template>
   <section class="page detail-page">
     <header class="detail-header">
-      <button type="button" class="back-button" aria-label="返回备忘录列表" @click="router.push({ name: 'memo' })">‹</button>
+      <BackButton label="返回备忘录列表" @click="router.push({ name: 'memo' })" />
       <h1 class="page-title">备忘录详情</h1>
     </header>
 
@@ -440,7 +441,6 @@ onBeforeUnmount(() => {
 .detail-page { padding-bottom: calc(var(--nav-clearance) + 24px); }
 .detail-header { display: flex; align-items: center; gap: 10px; margin-bottom: 13px; }
 .detail-header .page-title { margin: 0; font-size: calc(20px * var(--font-scale-title)); }
-.back-button { width: 36px; min-height: 36px; height: auto; border: 1px solid var(--glass-border); border-radius: 12px; background: var(--glass-bg); color: var(--color-navy); font-size: calc(28px * var(--font-scale-title)); line-height: 1; cursor: pointer; box-shadow: var(--glass-shadow); }
 .error-banner { margin-bottom: 12px; padding: 10px 12px; border: 1px solid #f3c1bc; border-radius: 14px; background: #fff3f2; color: #b42318; font-size: calc(13px * var(--font-scale-control)); line-height: 1.55; }
 [data-theme="dark"] .error-banner { border-color: rgba(238,107,115,.28); background: rgba(127,29,29,.25); color: #ffb4b9; }
 .reminder-warning { margin-bottom: 12px; padding: 10px 12px; border: 1px solid rgba(217,119,6,.24); border-radius: 14px; background: rgba(255,247,224,.78); color: #9a5b08; font-size: calc(12px * var(--font-scale-control)); line-height: 1.6; }

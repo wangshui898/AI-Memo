@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { usePreferencesStore } from '@/stores/preferences';
 import { setBackHandler } from '@/utils/backHandler';
 import AppearancePanel from '@/components/AppearancePanel.vue';
+import BackButton from '@/components/BackButton.vue';
 import AboutPanel from '@/components/AboutPanel.vue';
 import AlarmSettingsPanel from '@/components/AlarmSettingsPanel.vue';
 import AppIconPanel from '@/components/AppIconPanel.vue';
@@ -61,9 +62,7 @@ function goBack() {
 <template>
   <section class="page settings-page">
     <header class="settings-header">
-      <button type="button" class="round-back" aria-label="返回" @click="goBack">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7" /></svg>
-      </button>
+      <BackButton label="返回" @click="goBack" />
       <h1 class="settings-title">{{ activeSection ? rows.find((row) => row.id === activeSection)?.title : '设置' }}</h1>
     </header>
 
@@ -100,8 +99,6 @@ function goBack() {
 <style scoped>
 .settings-page { position: relative; padding-top: calc(var(--safe-top) + 14px); padding-bottom: calc(var(--nav-clearance) + 8px); }
 .settings-header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
-.round-back { display: grid; place-items: center; flex: 0 0 auto; width: 38px; height: 38px; padding: 0; border: 1px solid rgba(255,255,255,.86); border-radius: 50%; background: rgba(255,255,255,.45); color: #1d2636; cursor: pointer; box-shadow: 0 8px 24px rgba(75,98,140,.13); backdrop-filter: blur(22px) saturate(150%); -webkit-backdrop-filter: blur(22px) saturate(150%); }
-.round-back svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .settings-title { margin: 0; color: var(--color-ink); font-size: calc(20px * var(--font-scale-title)); font-weight: 600; letter-spacing: .2px; }
 .settings-list { display: flex; flex-direction: column; gap: 11px; }
 .setting-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 62px !important; padding: 11px 17px !important; border-radius: 21px !important; color: inherit; text-align: left; cursor: pointer; }
@@ -117,6 +114,5 @@ function goBack() {
 :deep(.section-heading p), :deep(.hint) { display: none; }
 :deep(.modal-grid) { display: flex !important; flex-direction: column !important; gap: 0 !important; }
 :deep(.modal-field-row), :deep(.field-row) { display: flex !important; flex-direction: column !important; }
-[data-theme="dark"] .round-back { background: rgba(30,41,59,.55); border-color: rgba(255,255,255,.12); color: #eef4ff; }
 [data-theme="dark"] .chevron { color: #cbd5e1; }
 </style>
