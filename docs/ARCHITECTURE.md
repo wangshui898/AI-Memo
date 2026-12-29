@@ -113,6 +113,7 @@ View/Service → OkHttp/Android 原生插件 → AlarmManager、通知、铃声�
 - 闹钟次数：一次/三次胶囊与 Memo 频率胶囊共用紫蓝渐变、右侧 chevron、同款渐变菜单；锁定项增强渐变/阴影，Teleport 遮罩保证首击只关闭菜单。`status=triggered` 后按钮加 `disabled-reminded` 并 disabled，置灰不可点；菜单若正展开随状态刷新自动关闭。
 - 便签详情：`.note-editor-card` 以玻璃外层、独立标题面和正文纸面形成层级；标题与右侧分类/状态/复制按钮共用 `.title-row` 很浅的小范围渐变底（`padding:3px 6px`、圆角14、`align-items:center`），高度随主题文字和操作按钮自适应，不使用延伸到正文的 paper-glow。正常记录点击主题/正文进入白底蓝框 inline editor，标题编辑器同时有取消/保存；外部 `pointerdown`、返回键、Esc 与取消均只丢草稿，不落库。分类用标题右侧自绘下拉，顶部状态徽标右侧保留复制图标，底部在删除前新增“复制”按钮。`deletedAt`/`archivedAt` 非空详情只读，已删除记录可加载并提供恢复；记录浮层中 completed/deleted 非批量行均调用 `openDetail` 预览。
 - 字体体系：偏好保存 `fontSizes: {title,heading,body,control,caption}`，默认均100，范围85–125、5为步长并由 `normalizeFontScale` 夹取；`apply()` 写 `--font-scale-*` 为小数倍率。全应用所有 `font-size` 均写成 `calc(<原px> * var(--font-scale-*))`：≥20 归 title，16–19.9 归 heading，14–15.9 归 body，>11–13.9 归 control，≤11 归 caption。AppearancePanel 为每类提供减/滑块/加、百分比与恢复默认，写入 localStorage 并随配置备份。
+- 外观折叠：`AppearancePanel` 仅保留外观职责，四个 `.appearance-fold` 原生 `<details>` 无 `open` 属性，默认全部收起；顺序为主题配置、字体大小、分类排序、底部导航。`summary` 左侧先放 `.fold-chevron`，`[open]` 时 `rotate(90deg)`，其后图标、标题与动态摘要（主题/卡片高度、五类字体说明、分类数、可见导航数）。`fold-body` 以分隔线和 padding 向下展开，复用原主题配置、字体滑块、分类排序和导航显示控制。五类字体说明明确包含设置页标题、设置分组、设置项名称、设置选项/输入/下拉、设置说明，使设置页全部文字随对应类别变化。
 - 字号自适应：凡同时声明文字大小与固定 `height` 的样式块均改为 `min-height:<原值>;height:auto`；卡片和列表主体本身只靠 padding/min-height。`.stat-card` 使用 `min-width:100px;width:auto;min-height:36px;height:auto`，TopBar 搜索框和 BottomNav 也使用最小高度。图标、圆点、进度条、滚轮条目/选中带等无文字几何仍可固定。
 - 备份/初始化页面：说明文字只保留目录名、连接状态、模式、文件名和必要动态反馈；备份配置、本地目录、WebDAV、备份模式/位置、本地/WebDAV 操作、初始化标题与两张初始化卡的静态说明统一替换为 `SettingInfo`。
 - 设置说明：全局 `SettingInfo.vue` 为标题后 21px 圆形说明按钮，点击按按钮 rect 计算 fixed 浮层位置/宽度/最大高度；Teleport 透明遮罩 z80、说明卡 z81，支持滚动、外部首击、resize/scroll/系统返回关闭，深色模式与减少动态效果适配。该组件已用于闹钟、备份恢复、初始化、模型、智能体、关于、权限、头像、APP 图标、分类等静态说明；动态结果与错误保持可见。
@@ -122,6 +123,6 @@ View/Service → OkHttp/Android 原生插件 → AlarmManager、通知、铃声�
 
 ## 10. 自动验证与外部边界
 
-自动：vue-tsc、Vitest 33 文件177用例、Vite build、Cap sync。测试使用 SQL.js 真迁移库和 fake transport/bridge，验证业务边界。
+自动：vue-tsc、Vitest 33 文件178用例、Vite build、Cap sync。测试使用 SQL.js 真迁移库和 fake transport/bridge，验证业务边界。
 
 外部：Java/Gradle 编译，真实 Android AlarmManager/铃声/FGS/权限，SecureStorage/动态图标，IME，真实模型/云语音账号，WebDAV 服务，GitHub Release/Artifact，未知来源授权与 APK 覆盖升级。不得把单测等同于这些验收。

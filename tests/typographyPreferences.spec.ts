@@ -111,4 +111,19 @@ describe('typography preferences', () => {
     expect(topBar).toContain('min-height: 44px;');
     expect(bottomNav).toContain('min-height: var(--bottom-nav-height);');
   });
+
+  it('keeps the four appearance sections collapsed by default and includes settings typography in the font categories', () => {
+    const panel = readFileSync(resolve(process.cwd(), 'src/components/AppearancePanel.vue'), 'utf8');
+    const titles = [...panel.matchAll(/<span class="fold-copy"><strong>([^<]+)<\/strong>/g)].map((match) => match[1]);
+
+    expect(titles).toEqual(['主题配置', '字体大小', '分类排序', '底部导航']);
+    expect(panel.match(/<details class="appearance-fold glass-surface">/g)).toHaveLength(4);
+    expect(panel).not.toMatch(/<details[^>]*\bopen\b/);
+    expect(panel.indexOf('class="fold-chevron"')).toBeLessThan(panel.indexOf('class="fold-icon"'));
+    expect(panel).toContain('页面大标题、详情标题和设置页标题');
+    expect(panel).toContain('设置分组、弹窗标题和卡片主题');
+    expect(panel).toContain('正文、段落和设置项名称');
+    expect(panel).toContain('设置选项、按钮、输入和下拉菜单');
+    expect(panel).toContain('设置说明、时间、状态和导航小字');
+  });
 });
