@@ -178,55 +178,55 @@ onBeforeUnmount(() => disposeBack?.());
 </template>
 
 <style scoped>
-.glass-date-trigger { display: flex; align-items: center; gap: 7px; width: 100%; min-width: 0; min-height: 38px; border: 1px solid var(--glass-border); border-radius: 14px; background: var(--field-bg); padding: 8px 10px; color: var(--color-ink); font: inherit; font-size: 13px; font-weight: 550; text-align: left; cursor: pointer; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16); transition: border-color .15s ease, box-shadow .15s ease; }
-.glass-date-trigger.compact { min-height: 31px; border-radius: 999px; padding: 4px 10px; font-size: 12px; }
+.glass-date-trigger { display: flex; align-items: center; gap: 7px; width: 100%; min-width: 0; min-height: 38px; border: 1px solid var(--glass-border); border-radius: 14px; background: var(--field-bg); padding: 8px 10px; color: var(--color-ink); font: inherit; font-size: calc(13px * var(--font-scale-control)); font-weight: 550; text-align: left; cursor: pointer; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16); transition: border-color .15s ease, box-shadow .15s ease; }
+.glass-date-trigger.compact { min-height: 31px; border-radius: 999px; padding: 4px 10px; font-size: calc(12px * var(--font-scale-control)); }
 .glass-date-trigger:focus-visible { outline: 0; border-color: rgba(79, 140, 255, .58); box-shadow: 0 0 0 3px rgba(79, 140, 255, .12); }
 .glass-date-trigger:disabled { opacity: .52; cursor: wait; }
 .glass-date-trigger.empty .glass-date-text { color: var(--color-muted); }
-.glass-date-icon { flex: none; font-size: 14px; line-height: 1; }
+.glass-date-icon { flex: none; font-size: calc(14px * var(--font-scale-body)); line-height: 1; }
 .glass-date-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .glass-date-trigger svg { flex: none; width: 15px; height: 15px; fill: none; stroke: var(--color-muted); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .glass-date-layer { position: fixed; inset: 0; z-index: 116; display: flex; align-items: center; justify-content: center; padding: 15px; background: rgba(15, 23, 42, .34); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .glass-date-sheet { display: flex; flex-direction: column; gap: 10px; width: min(100%, 440px); max-height: 92vh; overflow-y: auto; padding: 15px; }
 .glass-date-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .glass-date-head > div { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.glass-date-head > div > span { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 10px; background: rgba(79, 140, 255, .13); font-size: 15px; }
-.glass-date-head h2 { margin: 0 !important; font-size: 17px !important; line-height: 1.3; }
-.glass-date-close { display: grid; place-items: center; flex: none; width: 31px; height: 31px; border: 0; border-radius: 10px; background: var(--control-bg); color: var(--color-muted); font-size: 21px; line-height: 1; cursor: pointer; }
+.glass-date-head > div > span { display: grid; place-items: center; width: 30px; min-height: 30px; height: auto; border-radius: 10px; background: rgba(79, 140, 255, .13); font-size: calc(15px * var(--font-scale-body)); }
+.glass-date-head h2 { margin: 0 !important; font-size: calc(17px * var(--font-scale-heading)) !important; line-height: 1.3; }
+.glass-date-close { display: grid; place-items: center; flex: none; width: 31px; min-height: 31px; height: auto; border: 0; border-radius: 10px; background: var(--control-bg); color: var(--color-muted); font-size: calc(21px * var(--font-scale-title)); line-height: 1; cursor: pointer; }
 .glass-date-summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 11px; border: 1px solid var(--glass-border); border-radius: 13px; background: var(--surface-tint); }
-.glass-date-summary span { color: var(--color-muted); font-size: 10.5px; }
-.glass-date-summary strong { color: var(--accent); font-size: 12px; text-align: right; }
+.glass-date-summary span { color: var(--color-muted); font-size: calc(10.5px * var(--font-scale-caption)); }
+.glass-date-summary strong { color: var(--accent); font-size: calc(12px * var(--font-scale-control)); text-align: right; }
 .calendar-panel { padding: 10px; border: 1px solid var(--glass-border); border-radius: 17px; background: var(--surface-tint); }
 .calendar-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; }
-.calendar-head strong { color: var(--color-ink); font-size: 13px; }
-.calendar-head button { display: grid; place-items: center; width: 29px; height: 29px; border: 1px solid var(--glass-border); border-radius: 9px; background: var(--control-bg); color: var(--color-ink); font-size: 20px; line-height: 1; cursor: pointer; }
-.weekday-row { display: grid; grid-template-columns: repeat(7, 1fr); margin-bottom: 3px; color: var(--color-muted); font-size: 9.5px; text-align: center; }
+.calendar-head strong { color: var(--color-ink); font-size: calc(13px * var(--font-scale-control)); }
+.calendar-head button { display: grid; place-items: center; width: 29px; min-height: 29px; height: auto; border: 1px solid var(--glass-border); border-radius: 9px; background: var(--control-bg); color: var(--color-ink); font-size: calc(20px * var(--font-scale-title)); line-height: 1; cursor: pointer; }
+.weekday-row { display: grid; grid-template-columns: repeat(7, 1fr); margin-bottom: 3px; color: var(--color-muted); font-size: calc(9.5px * var(--font-scale-caption)); text-align: center; }
 .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
-.calendar-day { display: grid; place-items: center; aspect-ratio: 1; min-width: 0; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--color-ink); font-size: 11.5px; cursor: pointer; }
+.calendar-day { display: grid; place-items: center; aspect-ratio: 1; min-width: 0; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--color-ink); font-size: calc(11.5px * var(--font-scale-control)); cursor: pointer; }
 .calendar-day.outside { color: var(--color-muted); opacity: .42; }
 .calendar-day.today { border-color: rgba(79, 140, 255, .28); color: var(--accent); font-weight: 700; }
 .calendar-day.selected { border-color: transparent; background: var(--accent); color: #fff; font-weight: 700; box-shadow: 0 4px 11px rgba(79, 110, 247, .24); opacity: 1; }
 .quick-days { display: flex; gap: 6px; margin-top: 8px; }
-.quick-days button { flex: 1; min-height: 28px; border: 1px solid var(--glass-border); border-radius: 9px; background: var(--control-bg); color: var(--color-ink); font-size: 10.5px; font-weight: 600; cursor: pointer; }
+.quick-days button { flex: 1; min-height: 28px; border: 1px solid var(--glass-border); border-radius: 9px; background: var(--control-bg); color: var(--color-ink); font-size: calc(10.5px * var(--font-scale-caption)); font-weight: 600; cursor: pointer; }
 .time-panel { display: flex; flex-direction: column; gap: 7px; padding: 10px; border: 1px solid var(--glass-border); border-radius: 17px; background: var(--surface-tint); }
-.wheel-labels { display: grid; grid-template-columns: minmax(0,1fr) 14px minmax(0,1fr); align-items: center; color: var(--color-muted); font-size: 9.5px; text-align: center; }
+.wheel-labels { display: grid; grid-template-columns: minmax(0,1fr) 14px minmax(0,1fr); align-items: center; color: var(--color-muted); font-size: calc(9.5px * var(--font-scale-caption)); text-align: center; }
 .wheel-labels i { display: block; }
 .wheel-pickers { position: relative; display: grid; grid-template-columns: minmax(0,1fr) 14px minmax(0,1fr); align-items: center; gap: 4px; height: 102px; }
 .wheel-selection-band { position: absolute; top: 34px; right: 4px; left: 4px; height: 34px; border: 1px solid rgba(79,140,255,.24); border-radius: 12px; background: rgba(79,140,255,.11); box-shadow: inset 0 1px 0 rgba(255,255,255,.55); pointer-events: none; }
 [data-theme="dark"] .wheel-selection-band { border-color: rgba(127,166,255,.25); background: rgba(127,166,255,.13); box-shadow: inset 0 1px 0 rgba(255,255,255,.06); }
 .wheel-column { position: relative; z-index: 1; height: 102px; padding: 34px 0; overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .wheel-column::-webkit-scrollbar { display: none; }
-.wheel-option { display: grid; place-items: center; flex: none; width: 100%; height: 34px; padding: 0; border: 0; outline: 0; background: transparent; color: var(--color-muted); font: inherit; font-size: 14px; font-variant-numeric: tabular-nums; line-height: 34px; scroll-snap-align: center; cursor: pointer; transition: color .12s ease, font-size .12s ease; }
-.wheel-option.selected { color: var(--accent); font-size: 18px; font-weight: 750; }
+.wheel-option { display: grid; place-items: center; flex: none; width: 100%; min-height: 34px; height: auto; padding: 0; border: 0; outline: 0; background: transparent; color: var(--color-muted); font: inherit; font-size: calc(14px * var(--font-scale-body)); font-variant-numeric: tabular-nums; line-height: 34px; scroll-snap-align: center; cursor: pointer; transition: color .12s ease, font-size .12s ease; }
+.wheel-option.selected { color: var(--accent); font-size: calc(18px * var(--font-scale-heading)); font-weight: 750; }
 .wheel-option:focus-visible { box-shadow: inset 0 0 0 2px rgba(79,140,255,.35); border-radius: 10px; }
-.wheel-colon { position: relative; z-index: 1; color: var(--color-muted); font-size: 21px; font-weight: 700; line-height: 1; text-align: center; }
+.wheel-colon { position: relative; z-index: 1; color: var(--color-muted); font-size: calc(21px * var(--font-scale-title)); font-weight: 700; line-height: 1; text-align: center; }
 .minute-presets { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
-.minute-presets button { min-height: 27px; border: 1px solid var(--glass-border); border-radius: 9px; background: var(--control-bg); color: var(--color-muted); font-size: 10.5px; cursor: pointer; }
+.minute-presets button { min-height: 27px; border: 1px solid var(--glass-border); border-radius: 9px; background: var(--control-bg); color: var(--color-muted); font-size: calc(10.5px * var(--font-scale-caption)); cursor: pointer; }
 .minute-presets button.active { border-color: rgba(79, 140, 255, .32); background: rgba(79, 140, 255, .12); color: var(--accent); font-weight: 700; }
 .glass-date-actions { display: flex; align-items: center; gap: 7px; margin-top: 1px; }
 .action-spacer { flex: 1; }
-.glass-date-actions .modal-button { flex: 0 0 82px; min-height: 37px; font-size: 12px; cursor: pointer; }
-.glass-date-clear { border: 0; background: transparent; color: var(--danger); padding: 7px 4px; font-size: 11px; font-weight: 600; cursor: pointer; }
+.glass-date-actions .modal-button { flex: 0 0 82px; min-height: 37px; font-size: calc(12px * var(--font-scale-control)); cursor: pointer; }
+.glass-date-clear { border: 0; background: transparent; color: var(--danger); padding: 7px 4px; font-size: calc(11px * var(--font-scale-caption)); font-weight: 600; cursor: pointer; }
 .glass-date-pop-enter-active, .glass-date-pop-leave-active { transition: opacity .16s ease, transform .18s cubic-bezier(.2, .8, .2, 1); }
 .glass-date-pop-enter-from, .glass-date-pop-leave-to { opacity: 0; transform: translateY(7px) scale(.97); }
 @media (max-width: 480px) { .glass-date-layer { align-items: flex-end; padding: 12px 10px calc(var(--safe-bottom) + 12px); } .glass-date-sheet { width: 100%; max-height: 90vh; border-radius: 24px !important; } }

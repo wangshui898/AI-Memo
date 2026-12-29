@@ -126,30 +126,30 @@ function reminderOffsetLabel(item: AssistantActionCardItem): string {
   --tone-border: rgba(100, 116, 139, .24);
 }
 .action-head { display: flex; align-items: center; gap: 7px; margin-bottom: 9px; }
-.action-badge { display: inline-flex; align-items: center; gap: 5px; min-height: 23px; padding: 0 9px; border: 1px solid var(--tone-border); border-radius: 999px; background: var(--tone-surface); color: var(--tone); font-size: 11px; font-weight: 750; line-height: 1; white-space: nowrap; }
+.action-badge { display: inline-flex; align-items: center; gap: 5px; min-height: 23px; padding: 0 9px; border: 1px solid var(--tone-border); border-radius: 999px; background: var(--tone-surface); color: var(--tone); font-size: calc(11px * var(--font-scale-caption)); font-weight: 750; line-height: 1; white-space: nowrap; }
 .action-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
-.action-type { color: var(--color-muted); font-size: 11px; font-weight: 650; }
+.action-type { color: var(--color-muted); font-size: calc(11px * var(--font-scale-caption)); font-weight: 650; }
 .action-items { display: flex; flex-direction: column; gap: 9px; }
 .action-item + .action-item { padding-top: 9px; border-top: 1px solid var(--separator); }
-.action-item h3 { margin: 0; color: #111827; font-size: 15px; font-weight: 750; line-height: 1.4; overflow-wrap: anywhere; }
-.action-content { margin: 4px 0 0; color: var(--color-ink); font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; opacity: .82; }
-.action-changes { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; padding: 7px 9px; border: 1px solid rgba(217, 145, 28, .2); border-radius: 11px; background: rgba(245, 158, 11, .09); color: #8a5a0a; font-size: 11.5px; line-height: 1.45; }
+.action-item h3 { margin: 0; color: #111827; font-size: calc(15px * var(--font-scale-body)); font-weight: 750; line-height: 1.4; overflow-wrap: anywhere; }
+.action-content { margin: 4px 0 0; color: var(--color-ink); font-size: calc(13px * var(--font-scale-control)); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; opacity: .82; }
+.action-changes { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; padding: 7px 9px; border: 1px solid rgba(217, 145, 28, .2); border-radius: 11px; background: rgba(245, 158, 11, .09); color: #8a5a0a; font-size: calc(11.5px * var(--font-scale-control)); line-height: 1.45; }
 .action-changes span { position: relative; padding-left: 10px; overflow-wrap: anywhere; }
 .action-changes span::before { position: absolute; top: .55em; left: 1px; width: 4px; height: 4px; border-radius: 50%; background: #d28a16; content: ""; }
 .action-meta { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 0; padding-top: 7px; border-top: 1px solid var(--separator); }
 .action-meta > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.action-meta dt { flex: none; color: var(--color-muted); font-size: 10.5px; }
-.action-meta dd { margin: 0; color: var(--color-ink); font-size: 11px; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.action-meta dt { flex: none; color: var(--color-muted); font-size: calc(10.5px * var(--font-scale-caption)); }
+.action-meta dd { margin: 0; color: var(--color-ink); font-size: calc(11px * var(--font-scale-caption)); font-weight: 600; text-align: right; overflow-wrap: anywhere; }
 .reminder-time-row dd { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; }
-.reminder-offset { padding: 2px 6px; border-radius: 999px; background: rgba(245, 158, 11, .13); color: #9a5b08; font-size: 9.5px; font-style: normal; font-weight: 700; white-space: nowrap; }
-.action-notice { margin: 8px 0 0; padding: 6px 8px; border-radius: 9px; background: rgba(245, 158, 11, .1); color: #9a5b08; font-size: 10.5px; line-height: 1.45; }
+.reminder-offset { padding: 2px 6px; border-radius: 999px; background: rgba(245, 158, 11, .13); color: #9a5b08; font-size: calc(9.5px * var(--font-scale-caption)); font-style: normal; font-weight: 700; white-space: nowrap; }
+.action-notice { margin: 8px 0 0; padding: 6px 8px; border-radius: 9px; background: rgba(245, 158, 11, .1); color: #9a5b08; font-size: calc(10.5px * var(--font-scale-caption)); line-height: 1.45; }
 .action-feedback { display: flex; justify-content: flex-end; margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--separator); }
-.feedback-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 34px; padding: 0 12px; border-radius: 999px; font: inherit; font-size: 12px; font-weight: 700; line-height: 1; cursor: pointer; transition: transform .15s ease, filter .15s ease, opacity .15s ease; }
+.feedback-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 34px; padding: 0 12px; border-radius: 999px; font: inherit; font-size: calc(12px * var(--font-scale-control)); font-weight: 700; line-height: 1; cursor: pointer; transition: transform .15s ease, filter .15s ease, opacity .15s ease; }
 .feedback-button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .feedback-button:active:not(:disabled) { transform: scale(.95); }
 .feedback-button:disabled { opacity: .5; cursor: wait; }
 .feedback-button.undo { min-width: 118px; border: 1px solid rgba(210, 138, 22, .42); background: rgba(245, 158, 11, .17); color: #9a5b08; }
-.action-state { display: flex; align-items: center; gap: 5px; margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--separator); font-size: 11px; font-weight: 650; }
+.action-state { display: flex; align-items: center; gap: 5px; margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--separator); font-size: calc(11px * var(--font-scale-caption)); font-weight: 650; }
 .action-state svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .action-state.confirmed { color: #0f9b82; }
 .action-state.reverted-state { color: var(--color-muted); }

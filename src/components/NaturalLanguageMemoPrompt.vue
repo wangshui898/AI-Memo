@@ -103,21 +103,21 @@ function submit() {
 .natural-language-icon { display: grid; place-items: center; flex: none; width: 29px; height: 29px; border: 1px solid rgba(255, 255, 255, .28); border-radius: 10px; background: rgba(255, 255, 255, .17); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2); }
 .natural-language-launcher.busy .natural-language-icon { animation: naturalLanguagePulse 1.1s ease-in-out infinite; }
 .natural-language-icon svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.natural-language-label { color: #fff; font-size: 11.5px; font-weight: 750; line-height: 1.2; letter-spacing: .1px; white-space: nowrap; text-shadow: 0 1px 2px rgba(24, 37, 94, .2); }
+.natural-language-label { color: #fff; font-size: calc(11.5px * var(--font-scale-control)); font-weight: 750; line-height: 1.2; letter-spacing: .1px; white-space: nowrap; text-shadow: 0 1px 2px rgba(24, 37, 94, .2); }
 .natural-language-dock { position: fixed; right: max(16px, calc((100vw - 760px) / 2 + 16px)); bottom: calc(var(--nav-clearance) + 6px); left: max(16px, calc((100vw - 760px) / 2 + 16px)); z-index: 42; }
 .natural-language-dismiss { position: fixed; inset: 0; z-index: 41; background: transparent; -webkit-tap-highlight-color: transparent; }
 .natural-language-bar { display: flex; flex-direction: column; gap: 5px; width: 100%; padding: 7px; border: 1px solid var(--glass-border); border-radius: 19px; background: linear-gradient(145deg, rgba(238, 244, 255, .98), rgba(246, 242, 255, .98) 52%, rgba(234, 248, 247, .98)); box-shadow: 0 13px 34px rgba(38, 52, 96, .2); }
 [data-theme="dark"] .natural-language-bar { background: linear-gradient(145deg, rgba(15, 23, 42, .98), rgba(21, 28, 50, .98) 52%, rgba(17, 33, 36, .98)); box-shadow: 0 13px 34px rgba(0, 0, 0, .4); }
 .natural-language-field { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.natural-language-field input { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--glass-border); border-radius: 13px; outline: 0; background: var(--field-bg); color: var(--color-ink); font-size: 13px; caret-color: var(--accent); appearance: none; -webkit-appearance: none; box-shadow: none; }
+.natural-language-field input { flex: 1; min-width: 0; min-height: 40px; height: auto; padding: 0 12px; border: 1px solid var(--glass-border); border-radius: 13px; outline: 0; background: var(--field-bg); color: var(--color-ink); font-size: calc(13px * var(--font-scale-control)); caret-color: var(--accent); appearance: none; -webkit-appearance: none; box-shadow: none; }
 .natural-language-field input:focus { border-color: rgba(79, 110, 247, .42); box-shadow: none; }
 .natural-language-field input::placeholder { color: var(--color-muted); opacity: .72; }
 .natural-language-recognize { display: grid; place-items: center; flex: 0 0 auto; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 13px; background: var(--accent); color: #fff; box-shadow: 0 6px 14px rgba(79, 110, 247, .24); cursor: pointer; transition: transform .16s ease, opacity .16s ease; }
 .natural-language-recognize:active { transform: scale(.94); }
 .natural-language-recognize:disabled { opacity: .42; cursor: not-allowed; box-shadow: none; }
 .natural-language-recognize svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
-.natural-language-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; color: var(--color-muted); font-size: 9.5px; line-height: 1.35; }
-.natural-language-meta button { border: 0; padding: 1px 3px; background: transparent; color: var(--accent); font-size: 10px; cursor: pointer; }
+.natural-language-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; color: var(--color-muted); font-size: calc(9.5px * var(--font-scale-caption)); line-height: 1.35; }
+.natural-language-meta button { border: 0; padding: 1px 3px; background: transparent; color: var(--accent); font-size: calc(10px * var(--font-scale-caption)); cursor: pointer; }
 .natural-language-pop-enter-active, .natural-language-pop-leave-active { transition: opacity .17s ease, transform .19s ease; }
 .natural-language-pop-enter-from, .natural-language-pop-leave-to { opacity: 0; transform: translateY(10px) scale(.985); }
 @keyframes naturalLanguagePulse { 0%, 100% { opacity: .55; transform: scale(.97); } 50% { opacity: .9; transform: scale(1); } }

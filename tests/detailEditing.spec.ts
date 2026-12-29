@@ -44,7 +44,8 @@ describe('inline detail editing', () => {
     expect(noteDetail).toContain("const readOnly = computed(() => Boolean(note.value && (note.value.deletedAt !== null || note.value.archivedAt !== null || busy.value)));");
     expect(noteDetail).toContain("document.addEventListener('pointerdown', cancelEditOnOutsidePointer, true);");
     expect(noteDetail).not.toContain('paper-glow');
-    expect(noteDetail).toContain('.title-row { display: flex; align-items: flex-start; gap: 7px; padding: 8px 7px;');
+    expect(noteDetail).toContain('.title-row { display: flex; align-items: center; gap: 6px; padding: 3px 6px;');
+    expect(noteDetail).toContain('class="button button-copy" @click="copyNote">复制</button>');
     expect(notesTemplate).toContain('@click="activateDeletedHistory(note)"');
   });
 

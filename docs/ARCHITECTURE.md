@@ -108,10 +108,12 @@ View/Service → OkHttp/Android 原生插件 → AlarmManager、通知、铃声�
 - 所有菜单关闭第一击由遮罩/根 click capture 完整消费；避免 pointerdown 先删遮罩造成 click 穿透。
 - AI 聊天自动贴底：按钮 footer 出现后按最终高度 nextTick+RAF；键盘 resize 同步 visualViewport。
 - Memo 卡片：无正文摘要/创建时间；红字偏移在标题下；淡蓝双时间卡；删除在右上角末位；正常流底栏分类/优先级 + 频率胶囊/喇叭/完成，完成最右。频率胶囊只要 reminder 行存在就显示；alarm 未 scheduled/已过期时以 inactive 灰色禁用但保留布局。`cancelled && repeatRule===null` 时仅喇叭锁定禁用；周期已关闭时喇叭仍可交给 store 顺延恢复。过期 scheduled 点击先撤销旧原生任务再显示 body Portal toast（z72、约2.6秒）。
-- Memo 详情：标题 h2 作为 `overflow:hidden; flex:1; min-width:0` 固定视口，右侧 `title-row-actions` z2/flex:none 顺序为分类胶囊、30px 响铃按钮、待办/已完成徽标；整条标题行有独立浅蓝紫渐变底和 16px 圆角，正文面在其下 `min-height:78px` 保持约 2–3 行，视觉与标题分离。标题编辑态换行独占整行，标题/正文进入白底蓝框 input/textarea，旁边同时有取消和保存。`document.pointerdown` 捕获阶段比较 `.title-editor/.content-editor`，外部点击取消草稿；返回键与 Esc 同样取消，只有保存/回车调用 `memoStore.updateMemo`。优先级自绘下拉，旧 `/memo/:id/edit` 只重定向详情。`alarmActive` 时显示计划/提醒等宽渐变卡，计划使用 🕒、提醒使用 ⏰，提醒偏移保持红字。每条为 31px 左箭头 + `minmax(0,1fr)` 时间壳 + 31px 右箭头；计划箭头 ±15 分钟改 `scheduledAt`，提醒箭头 ±15 分钟经 `shiftReminderOffset` 移动实际提醒并跨提前/延后零点；每次修改按 repeatRule 取未来触发时间并重排原生任务。
+- Memo 详情：标题 h2 作为 `overflow:hidden; flex:1; min-width:0` 固定视口，右侧 `title-row-actions` z2/flex:none 顺序为分类胶囊、30px 响铃按钮、待办/已完成徽标；标题行是很浅的蓝紫渐变底、14px 圆角、`padding:3px 6px`，`align-items:center`，高度由标题字号与右侧操作中较高者加内边距决定，不再固定。正文面在下方 `min-height:78px` 保持约 2–3 行。标题编辑态换行独占整行，标题/正文进入白底蓝框 input/textarea，旁边同时有取消和保存。`document.pointerdown` 捕获阶段比较 `.title-editor/.content-editor`，外部点击取消草稿；返回键与 Esc 同样取消，只有保存/回车调用 `memoStore.updateMemo`。优先级自绘下拉，旧 `/memo/:id/edit` 只重定向详情。`alarmActive` 时显示计划/提醒等宽渐变卡，计划使用 🕒、提醒使用 ⏰，提醒偏移保持红字。每条为 31px 左箭头 + `minmax(0,1fr)` 时间壳 + 31px 右箭头；计划箭头 ±15 分钟改 `scheduledAt`，提醒箭头 ±15 分钟经 `shiftReminderOffset` 移动实际提醒并跨提前/延后零点；每次修改按 repeatRule 取未来触发时间并重排原生任务。
 - `GlassDateTimePicker` 时间区改为小时/分钟两个 `wheel-column`：`scroll-snap-type:y mandatory`、34px 条目、上下 34px 留白与固定选中带，滚动事件用 `wheelIndexFromScroll` 四舍五入并夹取到 0–23/0–59；打开时滚动到当前值，点击条目或 00/15/30/45 快捷档同步滚动位置。移除了小时/分钟加减按钮，日历和确认流程不变。
 - 闹钟次数：一次/三次胶囊与 Memo 频率胶囊共用紫蓝渐变、右侧 chevron、同款渐变菜单；锁定项增强渐变/阴影，Teleport 遮罩保证首击只关闭菜单。`status=triggered` 后按钮加 `disabled-reminded` 并 disabled，置灰不可点；菜单若正展开随状态刷新自动关闭。
-- 便签详情：`.note-editor-card` 以玻璃外层、独立标题面和正文纸面形成层级；标题与右侧分类/状态/复制按钮共用 `.title-row` 小范围渐变底（padding 8×7、圆角16），不再使用延伸到正文的 paper-glow。正常记录点击主题/正文进入白底蓝框 inline editor，标题编辑器同时有取消/保存；外部 `pointerdown`、返回键、Esc 与取消均只丢草稿，不落库。分类用标题右侧自绘下拉，状态徽标右侧复制图标。`deletedAt`/`archivedAt` 非空详情只读，已删除记录可加载并提供恢复；记录浮层中 completed/deleted 非批量行均调用 `openDetail` 预览。
+- 便签详情：`.note-editor-card` 以玻璃外层、独立标题面和正文纸面形成层级；标题与右侧分类/状态/复制按钮共用 `.title-row` 很浅的小范围渐变底（`padding:3px 6px`、圆角14、`align-items:center`），高度随主题文字和操作按钮自适应，不使用延伸到正文的 paper-glow。正常记录点击主题/正文进入白底蓝框 inline editor，标题编辑器同时有取消/保存；外部 `pointerdown`、返回键、Esc 与取消均只丢草稿，不落库。分类用标题右侧自绘下拉，顶部状态徽标右侧保留复制图标，底部在删除前新增“复制”按钮。`deletedAt`/`archivedAt` 非空详情只读，已删除记录可加载并提供恢复；记录浮层中 completed/deleted 非批量行均调用 `openDetail` 预览。
+- 字体体系：偏好保存 `fontSizes: {title,heading,body,control,caption}`，默认均100，范围85–125、5为步长并由 `normalizeFontScale` 夹取；`apply()` 写 `--font-scale-*` 为小数倍率。全应用所有 `font-size` 均写成 `calc(<原px> * var(--font-scale-*))`：≥20 归 title，16–19.9 归 heading，14–15.9 归 body，>11–13.9 归 control，≤11 归 caption。AppearancePanel 为每类提供减/滑块/加、百分比与恢复默认，写入 localStorage 并随配置备份。
+- 字号自适应：凡同时声明文字大小与固定 `height` 的样式块均改为 `min-height:<原值>;height:auto`；卡片和列表主体本身只靠 padding/min-height。`.stat-card` 使用 `min-width:100px;width:auto;min-height:36px;height:auto`，TopBar 搜索框和 BottomNav 也使用最小高度。图标、圆点、进度条、滚轮条目/选中带等无文字几何仍可固定。
 - 备份/初始化页面：说明文字只保留目录名、连接状态、模式、文件名和必要动态反馈；备份配置、本地目录、WebDAV、备份模式/位置、本地/WebDAV 操作、初始化标题与两张初始化卡的静态说明统一替换为 `SettingInfo`。
 - 设置说明：全局 `SettingInfo.vue` 为标题后 21px 圆形说明按钮，点击按按钮 rect 计算 fixed 浮层位置/宽度/最大高度；Teleport 透明遮罩 z80、说明卡 z81，支持滚动、外部首击、resize/scroll/系统返回关闭，深色模式与减少动态效果适配。该组件已用于闹钟、备份恢复、初始化、模型、智能体、关于、权限、头像、APP 图标、分类等静态说明；动态结果与错误保持可见。
 - `SettingsView` 当前顺序固定为：头像 → 分类 → 外观 → 模型 → 智能体 → 闹钟 → APP 图标 → 备份与恢复 → 统计 → 权限 → 关于；即闹钟紧邻 APP 图标上方、备份恢复紧邻统计上方。
@@ -120,6 +122,6 @@ View/Service → OkHttp/Android 原生插件 → AlarmManager、通知、铃声�
 
 ## 10. 自动验证与外部边界
 
-自动：vue-tsc、Vitest 32 文件174用例、Vite build、Cap sync。测试使用 SQL.js 真迁移库和 fake transport/bridge，验证业务边界。
+自动：vue-tsc、Vitest 33 文件177用例、Vite build、Cap sync。测试使用 SQL.js 真迁移库和 fake transport/bridge，验证业务边界。
 
 外部：Java/Gradle 编译，真实 Android AlarmManager/铃声/FGS/权限，SecureStorage/动态图标，IME，真实模型/云语音账号，WebDAV 服务，GitHub Release/Artifact，未知来源授权与 APK 覆盖升级。不得把单测等同于这些验收。

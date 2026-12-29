@@ -17,6 +17,12 @@
   --glass-blur: 22px;
   --card-padding-y: 15px;
   --card-control-height: 74px;
+  /* Typography scales. Every font-size declaration uses one of these five categories. */
+  --font-scale-title: 1;
+  --font-scale-heading: 1;
+  --font-scale-body: 1;
+  --font-scale-control: 1;
+  --font-scale-caption: 1;
 
   --glass-bg: rgba(255, 255, 255, var(--glass-opacity));
   --glass-bg-strong: rgba(255, 255, 255, var(--glass-opacity-strong));
@@ -105,7 +111,7 @@ body {
   background-attachment: fixed;
   color: var(--color-ink);
   font-family: "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
-  font-size: 15px;
+  font-size: calc(15px * var(--font-scale-body));
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
@@ -127,7 +133,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   margin: 0 auto;
   padding: calc(var(--safe-top) + 16px) calc(var(--safe-right) + 16px) var(--nav-clearance) calc(var(--safe-left) + 16px);
 }
-.page-title { margin: 0 0 4px; font-size: 24px; font-weight: 700; color: var(--color-ink); letter-spacing: .2px; }
+.page-title { margin: 0 0 4px; font-size: calc(24px * var(--font-scale-title)); font-weight: 700; color: var(--color-ink); letter-spacing: .2px; }
 .page-subtitle { margin: 0 0 16px; color: var(--color-muted); }
 .card {
   padding: 16px;
@@ -181,7 +187,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   box-shadow: 0 26px 68px rgba(0, 0, 0, .48) !important;
 }
 .modal-card, .glass-modal, .icon-picker-dialog { border-radius: 24px !important; }
-.modal-card h3, .glass-modal h2 { margin-bottom: 14px; color: var(--color-ink); font-size: 19px; font-weight: 700; letter-spacing: .1px; }
+.modal-card h3, .glass-modal h2 { margin-bottom: 14px; color: var(--color-ink); font-size: calc(19px * var(--font-scale-heading)); font-weight: 700; letter-spacing: .1px; }
 .modal-actions .button, .glass-modal .glass-button, .modal-button {
   min-height: 40px;
   border: 1px solid var(--glass-border) !important;

@@ -56,12 +56,12 @@ onMounted(checkAll);
 .check-button:disabled { opacity: .6; }
 .permission-list { display: flex; flex-direction: column; }
 .permission-row { display: flex; align-items: center; gap: 10px; padding: 12px 2px; border-bottom: 1px solid var(--color-line); }
-.permission-icon { font-size: 21px; }
+.permission-icon { font-size: calc(21px * var(--font-scale-title)); }
 .permission-text { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
 .permission-title { display: flex; align-items: center; gap: 6px; }
-.permission-text strong { color: var(--color-ink); font-size: 14px; }
-.permission-text small { color: var(--color-muted); font-size: 10.5px; }
-.status { color: #b45309; font-size: 11px; }
+.permission-text strong { color: var(--color-ink); font-size: calc(14px * var(--font-scale-body)); }
+.permission-text small { color: var(--color-muted); font-size: calc(10.5px * var(--font-scale-caption)); }
+.status { color: #b45309; font-size: calc(11px * var(--font-scale-caption)); }
 .status.ok { color: #0f8b74; }
-.go-button { border: 0; border-radius: 9px; padding: 6px 9px; background: rgba(79,140,255,.14); color: var(--accent); font-size: 11px; cursor: pointer; }
+.go-button { border: 0; border-radius: 9px; padding: 6px 9px; background: rgba(79,140,255,.14); color: var(--accent); font-size: calc(11px * var(--font-scale-caption)); cursor: pointer; }
 </style>

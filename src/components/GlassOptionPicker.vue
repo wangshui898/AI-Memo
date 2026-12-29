@@ -72,10 +72,10 @@ onBeforeUnmount(() => disposeBack?.());
 </template>
 
 <style scoped>
-.glass-picker-trigger { display: flex; align-items: center; gap: 7px; width: 100%; min-width: 0; min-height: 38px; border: 1px solid var(--glass-border); border-radius: 14px; background: var(--field-bg); padding: 8px 10px; color: var(--color-ink); font: inherit; font-size: 13px; font-weight: 550; text-align: left; cursor: pointer; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16); transition: border-color .15s ease, box-shadow .15s ease; }
+.glass-picker-trigger { display: flex; align-items: center; gap: 7px; width: 100%; min-width: 0; min-height: 38px; border: 1px solid var(--glass-border); border-radius: 14px; background: var(--field-bg); padding: 8px 10px; color: var(--color-ink); font: inherit; font-size: calc(13px * var(--font-scale-control)); font-weight: 550; text-align: left; cursor: pointer; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16); transition: border-color .15s ease, box-shadow .15s ease; }
 .glass-picker-trigger:focus-visible { outline: 0; border-color: rgba(79, 140, 255, .58); box-shadow: 0 0 0 3px rgba(79, 140, 255, .12); }
 .glass-picker-trigger:disabled { opacity: .52; cursor: wait; }
-.glass-picker-trigger-icon { flex: none; font-size: 15px; }
+.glass-picker-trigger-icon { flex: none; font-size: calc(15px * var(--font-scale-body)); }
 .glass-picker-trigger-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .glass-picker-trigger-label.muted { color: var(--color-muted); }
 .glass-picker-trigger svg { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--color-muted); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
@@ -83,16 +83,16 @@ onBeforeUnmount(() => disposeBack?.());
 .glass-picker-sheet { display: flex; flex-direction: column; width: min(100%, 410px); max-height: min(72vh, 540px); overflow: hidden; padding: 15px; }
 .glass-picker-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
 .glass-picker-head > div { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.glass-picker-mark { display: grid; place-items: center; width: 29px; height: 29px; border-radius: 10px; background: rgba(79, 140, 255, .13); color: var(--accent); font-size: 13px; }
-.glass-picker-head h2 { margin: 0 !important; font-size: 17px !important; line-height: 1.3; }
-.glass-picker-close { display: grid; place-items: center; flex: none; width: 31px; height: 31px; border: 0; border-radius: 10px; background: var(--control-bg); color: var(--color-muted); font-size: 21px; line-height: 1; cursor: pointer; }
+.glass-picker-mark { display: grid; place-items: center; width: 29px; min-height: 29px; height: auto; border-radius: 10px; background: rgba(79, 140, 255, .13); color: var(--accent); font-size: calc(13px * var(--font-scale-control)); }
+.glass-picker-head h2 { margin: 0 !important; font-size: calc(17px * var(--font-scale-heading)) !important; line-height: 1.3; }
+.glass-picker-close { display: grid; place-items: center; flex: none; width: 31px; min-height: 31px; height: auto; border: 0; border-radius: 10px; background: var(--control-bg); color: var(--color-muted); font-size: calc(21px * var(--font-scale-title)); line-height: 1; cursor: pointer; }
 .glass-picker-list { display: flex; flex: 1; flex-direction: column; gap: 5px; min-height: 0; padding: 7px; overflow-y: auto; border: 1px solid var(--glass-border); border-radius: 17px; background: var(--surface-tint); overscroll-behavior: contain; }
 .glass-option { display: flex; flex: none; align-items: center; gap: 9px; width: 100%; min-height: 46px; border: 1px solid transparent; border-radius: 13px; background: transparent; padding: 8px 9px; color: var(--color-ink); text-align: left; cursor: pointer; }
 .glass-option.active { border-color: rgba(79, 140, 255, .28); background: rgba(79, 140, 255, .11); }
-.glass-option-icon { display: grid; place-items: center; flex: none; width: 29px; height: 29px; border-radius: 10px; background: var(--control-bg); font-size: 16px; }
+.glass-option-icon { display: grid; place-items: center; flex: none; width: 29px; min-height: 29px; height: auto; border-radius: 10px; background: var(--control-bg); font-size: calc(16px * var(--font-scale-heading)); }
 .glass-option-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
-.glass-option-copy strong { overflow: hidden; font-size: 13px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
-.glass-option-copy small { color: var(--color-muted); font-size: 10px; line-height: 1.35; }
+.glass-option-copy strong { overflow: hidden; font-size: calc(13px * var(--font-scale-control)); font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.glass-option-copy small { color: var(--color-muted); font-size: calc(10px * var(--font-scale-caption)); line-height: 1.35; }
 .glass-option-check { flex: none; width: 17px; height: 17px; fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .glass-picker-pop-enter-active, .glass-picker-pop-leave-active { transition: opacity .16s ease, transform .18s cubic-bezier(.2, .8, .2, 1); }
 .glass-picker-pop-enter-from, .glass-picker-pop-leave-to { opacity: 0; transform: translateY(7px) scale(.97); }

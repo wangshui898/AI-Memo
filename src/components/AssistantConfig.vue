@@ -300,49 +300,49 @@ onMounted(load);
 <style scoped>
 .assistant-config { display: flex; flex-direction: column; gap: 14px; }
 .intro-card { display: flex; align-items: flex-start; gap: 13px; padding: 15px; border-radius: 20px; }
-.assistant-badge { display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 15px; background: rgba(79,110,247,.13); font-size: 24px; }
+.assistant-badge { display: grid; place-items: center; flex: none; width: 46px; min-height: 46px; height: auto; border-radius: 15px; background: rgba(79,110,247,.13); font-size: calc(24px * var(--font-scale-title)); }
 .intro-copy { flex: 1; min-width: 0; }
 .intro-title-line, .remote-title-line { display: flex; align-items: center; gap: 6px; }
-.intro-card h2 { margin: 0 0 3px; color: var(--color-ink); font-size: 17px; }
-.intro-card p { margin: 0; color: var(--color-muted); font-size: 12px; line-height: 1.65; }
+.intro-card h2 { margin: 0 0 3px; color: var(--color-ink); font-size: calc(17px * var(--font-scale-heading)); }
+.intro-card p { margin: 0; color: var(--color-muted); font-size: calc(12px * var(--font-scale-control)); line-height: 1.65; }
 .workflow-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--separator); }
-.workflow-line span { flex: none; color: var(--accent); font-size: 11px; font-weight: 650; }
-.workflow-line p { flex: 1; min-width: 190px; font-size: 11.5px; }
-.setting-field { display: flex; flex-direction: column; gap: 6px; color: var(--color-ink); font-size: 13px; font-weight: 600; }
+.workflow-line span { flex: none; color: var(--accent); font-size: calc(11px * var(--font-scale-caption)); font-weight: 650; }
+.workflow-line p { flex: 1; min-width: 190px; font-size: calc(11.5px * var(--font-scale-control)); }
+.setting-field { display: flex; flex-direction: column; gap: 6px; color: var(--color-ink); font-size: calc(13px * var(--font-scale-control)); font-weight: 600; }
 .setting-field select, .setting-field textarea, .setting-field input { width: 100%; border: 1px solid var(--glass-border); border-radius: 14px; padding: 10px 12px; background: var(--field-bg); color: var(--color-ink); font: inherit; font-weight: 400; outline: 0; }
 .setting-field textarea { line-height: 1.65; resize: vertical; }
-.setting-field small { color: var(--color-muted); font-size: 11px; font-weight: 400; line-height: 1.55; }
+.setting-field small { color: var(--color-muted); font-size: calc(11px * var(--font-scale-caption)); font-weight: 400; line-height: 1.55; }
 .remote-prompt-card { display: flex; flex-direction: column; gap: 11px; padding: 13px; border: 1px solid var(--glass-border); border-radius: 18px; background: var(--surface-tint); }
 .remote-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .remote-head > div { flex: 1; min-width: 0; }
-.remote-head strong { color: var(--color-ink); font-size: 13.5px; }
-.remote-head p { margin: 4px 0 0; color: var(--color-muted); font-size: 11px; line-height: 1.55; }
-.remote-switch { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid var(--glass-border); border-radius: 999px; background: var(--control-bg); color: var(--color-muted); font-size: 10.5px; font-weight: 600; cursor: pointer; }
+.remote-head strong { color: var(--color-ink); font-size: calc(13.5px * var(--font-scale-control)); }
+.remote-head p { margin: 4px 0 0; color: var(--color-muted); font-size: calc(11px * var(--font-scale-caption)); line-height: 1.55; }
+.remote-switch { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid var(--glass-border); border-radius: 999px; background: var(--control-bg); color: var(--color-muted); font-size: calc(10.5px * var(--font-scale-caption)); font-weight: 600; cursor: pointer; }
 .remote-switch input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); }
 .remote-record { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .remote-record > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 9px 10px; border: 1px solid var(--separator); border-radius: 13px; background: var(--field-bg); }
-.remote-record span { color: var(--color-muted); font-size: 10px; }
-.remote-record strong { overflow: hidden; color: var(--color-ink); font-size: 12px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.remote-record span { color: var(--color-muted); font-size: calc(10px * var(--font-scale-caption)); }
+.remote-record strong { overflow: hidden; color: var(--color-ink); font-size: calc(12px * var(--font-scale-control)); font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
 .remote-record strong.remote-succeeded { color: #0f8a75; }
 .remote-record strong.remote-failed { color: var(--danger-ink); }
-.remote-record small { color: var(--color-muted); font-size: 9.5px; line-height: 1.45; word-break: break-word; }
+.remote-record small { color: var(--color-muted); font-size: calc(9.5px * var(--font-scale-caption)); line-height: 1.45; word-break: break-word; }
 .remote-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.remote-inline { margin: 0; color: var(--color-muted); font-size: 10.5px; line-height: 1.5; }
-.remote-prompt-card code { padding: 1px 4px; border-radius: 5px; background: var(--control-bg); font-size: 10px; }
+.remote-inline { margin: 0; color: var(--color-muted); font-size: calc(10.5px * var(--font-scale-caption)); line-height: 1.5; }
+.remote-prompt-card code { padding: 1px 4px; border-radius: 5px; background: var(--control-bg); font-size: calc(10px * var(--font-scale-caption)); }
 .advanced-settings, .final-prompt { padding: 11px 13px; border: 1px solid var(--glass-border); border-radius: 16px; background: var(--surface-tint); }
-.advanced-settings summary, .final-prompt summary { color: var(--color-ink); font-size: 13px; font-weight: 600; cursor: pointer; }
+.advanced-settings summary, .final-prompt summary { color: var(--color-ink); font-size: calc(13px * var(--font-scale-control)); font-weight: 600; cursor: pointer; }
 .advanced-grid { display: grid; gap: 10px; margin-top: 12px; }
-.final-prompt p { margin: 10px 0 8px; color: var(--color-muted); font-size: 11px; line-height: 1.6; }
-.final-prompt pre { max-height: 280px; margin: 0; padding: 11px; overflow: auto; border-radius: 12px; background: var(--field-bg); color: var(--color-muted); font: 11px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
+.final-prompt p { margin: 10px 0 8px; color: var(--color-muted); font-size: calc(11px * var(--font-scale-caption)); line-height: 1.6; }
+.final-prompt pre { max-height: 280px; margin: 0; padding: 11px; overflow: auto; border-radius: 12px; background: var(--field-bg); color: var(--color-muted); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: calc(11px * var(--font-scale-caption)); line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
 .config-actions { display: flex; justify-content: flex-end; gap: 9px; }
 .button { border: 1px solid var(--glass-border); border-radius: 12px; padding: 9px 14px; cursor: pointer; }
 .button:disabled { opacity: .5; cursor: not-allowed; }
 .button-primary { border-color: transparent; background: var(--accent); color: #fff; }
 .button-secondary { background: var(--control-bg); color: var(--color-ink); }
-.notice { padding: 9px 11px; border-radius: 12px; font-size: 12px; }
+.notice { padding: 9px 11px; border-radius: 12px; font-size: calc(12px * var(--font-scale-control)); }
 .notice.error { background: var(--danger-surface); color: var(--danger-ink); }
 .notice.success { background: rgba(16,155,128,.12); color: #0f766e; }
-.empty-card { padding: 24px 16px; border: 1px dashed var(--glass-border); border-radius: 16px; color: var(--color-muted); text-align: center; font-size: 13px; }
+.empty-card { padding: 24px 16px; border: 1px dashed var(--glass-border); border-radius: 16px; color: var(--color-muted); text-align: center; font-size: calc(13px * var(--font-scale-control)); }
 [data-theme="dark"] .notice.success { color: #72d7c3; }
 @media (max-width: 390px) { .remote-record { grid-template-columns: 1fr; } }
 </style>

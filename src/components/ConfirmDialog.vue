@@ -57,7 +57,7 @@ const ui = useUiStore();
 h2 {
   margin: 0 0 9px;
   color: var(--color-ink);
-  font-size: 17.5px;
+  font-size: calc(17.5px * var(--font-scale-heading));
   font-weight: 650;
   line-height: 1.4;
   letter-spacing: .1px;
@@ -66,7 +66,7 @@ p {
   max-width: 272px;
   margin: 0 auto 20px;
   color: var(--color-muted);
-  font-size: 14px;
+  font-size: calc(14px * var(--font-scale-body));
   line-height: 1.62;
 }
 .confirm-actions { display: flex; gap: 12px; }
@@ -76,7 +76,7 @@ p {
   padding: 11px 10px;
   border: 0;
   border-radius: 12px;
-  font-size: 15px;
+  font-size: calc(15px * var(--font-scale-body));
   font-weight: 600;
   cursor: pointer;
   transition: transform .15s ease, filter .15s ease, opacity .15s ease;

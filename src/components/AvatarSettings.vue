@@ -76,11 +76,11 @@ function resizeImage(file: File, size: number): Promise<string> {
 .avatar-title-line { display: flex; align-items: center; gap: 6px; margin-bottom: 15px; }
 .avatar-title-line h3 { margin: 0; }
 .avatar-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; margin-top: 16px; }
-.avatar-buttons button { border: 0; border-radius: 16px; padding: 13px 10px; font-size: 15px; font-weight: 600; cursor: pointer; }
+.avatar-buttons button { border: 0; border-radius: 16px; padding: 13px 10px; font-size: calc(15px * var(--font-scale-body)); font-weight: 600; cursor: pointer; }
 .avatar-buttons .primary { background: #5277f5; color: #fff; box-shadow: 0 8px 20px rgba(82,119,245,.24); }
 .avatar-buttons .secondary { background: rgba(190,201,220,.42); color: #20283a; }
-.avatar-message { margin-top: 10px; color: var(--accent); font-size: 12px; }
-h3 { margin: 4px 0 0; color: var(--color-ink); font-size: 15px; }
+.avatar-message { margin-top: 10px; color: var(--accent); font-size: calc(12px * var(--font-scale-control)); }
+h3 { margin: 4px 0 0; color: var(--color-ink); font-size: calc(15px * var(--font-scale-body)); }
 .avatar-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 13px; justify-items: center; padding-bottom: 8px; }
 .avatar-option { display: grid; place-items: center; padding: 4px; border: 2px solid transparent; border-radius: 50%; background: transparent; cursor: pointer; }
 .avatar-option.active { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79,140,255,.16); }

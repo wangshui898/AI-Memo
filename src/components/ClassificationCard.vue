@@ -120,10 +120,10 @@ onBeforeUnmount(() => {
 <style scoped>
 .classification-card { padding: 14px; border: 1px solid #bfe3dd; border-radius: 14px; background: #f2faf8; }
 .headline { color: var(--color-brand); font-weight: 700; }
-.memo-title { margin: 5px 0 7px; color: var(--color-navy); font-size: 15px; }
-.recommend { color: var(--color-muted); font-size: 13px; }
+.memo-title { margin: 5px 0 7px; color: var(--color-navy); font-size: calc(15px * var(--font-scale-body)); }
+.recommend { color: var(--color-muted); font-size: calc(13px * var(--font-scale-control)); }
 .recommend strong { color: var(--color-ink); }
-.error { margin-top: 7px; color: #b42318; font-size: 12px; }
+.error { margin-top: 7px; color: #b42318; font-size: calc(12px * var(--font-scale-control)); }
 .adjust-row { display: flex; gap: 8px; margin-top: 10px; }
 .adjust-row select { flex: 1; border: 1px solid var(--color-line); border-radius: 9px; padding: 8px; }
 .actions { display: flex; gap: 8px; margin-top: 12px; }
@@ -131,5 +131,5 @@ onBeforeUnmount(() => {
 .button:disabled { opacity: 0.6; cursor: not-allowed; }
 .button-primary { background: var(--color-brand); color: #fff; }
 .button-secondary { border-color: var(--color-line); background: #fff; color: var(--color-ink); }
-.countdown { margin-top: 8px; color: var(--color-muted); font-size: 12px; }
+.countdown { margin-top: 8px; color: var(--color-muted); font-size: calc(12px * var(--font-scale-control)); }
 </style>

@@ -28,9 +28,10 @@ const preferences = usePreferencesStore();
   align-items: center;
   flex: 1;
   min-width: 0;
-  height: 44px;
+  min-height: 44px;
+  height: auto;
   gap: 8px;
-  padding: 0 14px;
+  padding: 7px 14px;
   border: 1px solid var(--glass-border);
   border-radius: 22px;
   background: var(--glass-bg);
@@ -42,11 +43,11 @@ const preferences = usePreferencesStore();
 }
 .compact-search:focus-within { border-color: rgba(79, 110, 247, .32); box-shadow: 0 0 0 3px rgba(79, 110, 247, .1), var(--glass-shadow); }
 .compact-search svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-.compact-search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--color-ink); font-size: 14px; }
+.compact-search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--color-ink); font-size: calc(14px * var(--font-scale-body)); }
 .compact-search input::-webkit-search-cancel-button { display: none; }
-.top-bar.compact .compact-search { height: 38px; gap: 7px; padding: 0 12px; border-radius: 19px; }
+.top-bar.compact .compact-search { min-height: 38px; height: auto; gap: 7px; padding: 5px 12px; border-radius: 19px; }
 .top-bar.compact .compact-search svg { width: 16px; height: 16px; }
-.top-bar.compact .compact-search input { font-size: 13px; }
+.top-bar.compact .compact-search input { font-size: calc(13px * var(--font-scale-control)); }
 .small-avatar {
   display: grid;
   place-items: center;

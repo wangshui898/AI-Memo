@@ -8,8 +8,8 @@
 | 数据模型 | v15 迁移 16 表；业务/配置/密钥隔离 | `database/migrations.ts`、`services/` | 迁移/CRUD/备份隔离自动通过 |
 | 备忘录主页 | 六 smart view、分类 scope、缓存先显/后台刷新、四类历史清理、排序 | `MemoHomeView`、`MemoStore`、`memoSort.ts`、`memoService.ts` | 数据/排序/清理自动通过；真机视觉触控外部验收 |
 | 备忘录卡片 | 无摘要/创建；标题下偏移；淡蓝双时间；删除右上角；底栏分类/优先级/频率胶囊/喇叭/完成；频率关闭后下拉灰显保留，非重复喇叭锁定、重复喇叭可顺延恢复；过期喇叭关闭并清旧任务后显示 body Portal 顶部轻提示 | `MemoCard.vue`、`MemoHomeView.vue`、`reminderRepeat.ts` | 类型/构建、频率/恢复/Portal 结构回归通过；真机触控与外观外部验收 |
-| 备忘录新增/详情内联编辑 | 仅新增保留独立表单，旧编辑路由重定向详情；标题独立浅色底+固定视口+marquee，正文面2–3行；标题/正文白底蓝框内联，保存/回车落库，外部点击/返回/Esc/取消丢弃；分类/优先级下拉；计划🕒/提醒⏰等宽卡与左右15分钟箭头，提醒偏移红字、可跨提前/延后；计划时间弹窗小时分钟滚轮并保留00/15/30/45 | `MemoEditorView`、`MemoDetailView`、`GlassDateTimePicker`、`localDateTimePicker.ts`、`reminderTime.ts` | 偏移与滚轮索引纯函数/详情结构/构建通过；真机 marquee/滚轮触感/顶部操作外部验收 |
-| 便签 | 分类、置顶、复制、完成、恢复/批量删除、记录浮层；详情分层内联编辑主题正文、取消/保存、外部点击丢弃、分类下拉、状态右侧复制；标题小范围底色不覆盖正文；历史已完成/已删除打开只读预览，删除记录可恢复 | `NotesView`、`NoteDetailView`、`quickNoteService` | 服务/清理/详情结构回归通过；真机手势/浮层/预览外部验收 |
+| 备忘录新增/详情内联编辑 | 仅新增保留独立表单，旧编辑路由重定向详情；标题很浅底色+3×6内边距+高度随字号自适应、固定视口+marquee，正文面2–3行；标题/正文白底蓝框内联，保存/回车落库，外部点击/返回/Esc/取消丢弃；分类/优先级下拉；计划🕒/提醒⏰等宽卡与左右15分钟箭头，提醒偏移红字、可跨提前/延后；计划时间弹窗小时分钟滚轮并保留00/15/30/45 | `MemoEditorView`、`MemoDetailView`、`GlassDateTimePicker`、`localDateTimePicker.ts`、`reminderTime.ts` | 偏移/滚轮索引/详情结构/构建通过；真机 marquee/滚轮/顶部操作外部验收 |
+| 便签 | 分类、置顶、复制、完成、恢复/批量删除、记录浮层；详情分层内联编辑主题正文、取消/保存、外部点击丢弃、分类下拉、顶部状态复制；标题很浅小范围底色且高度自适应，不覆盖正文；底部完成/返回/复制/删除四按钮；历史完成/删除只读预览，删除可恢复 | `NotesView`、`NoteDetailView`、`quickNoteService` | 服务/清理/详情结构回归通过；真机手势/浮层/预览外部验收 |
 | 分类/统计 | CRUD、转移/未分类、72 Emoji、收藏、分类与统计联动 | `CategoryManager`、`CategoryNav`、`StatisticsPanel` | 服务/统计用例通过；真机外观验收 |
 | 单一备忘录智能体 | 无路由、固定 JSON、时间/口语、小时/日/周/月重复创建与首次过点顺延、候选、追问、幂等、回读、安全撤回 | `assistantProtocol.ts`、`chatService.ts`、`assistantOperationService.ts`、`promptService.ts` | 单测/集成通过；真实模型语义外部验收 |
 | AI 结果卡 | 回读构造 create/update/delete/duplicate/重复规则；修改立即生效，仅黄色“撤回本次修改”5秒后自动隐藏；旧confirmed只读兼容/reverted持久化 | `AssistantActionCard.vue`、`assistantCards.ts`、`assistant.ts`、`AssistantView.vue`、`assistantUndo.ts` | `assistantCards` 3用例、`assistantUndo` 2用例通过；真机视觉/撤回触控验收 |
@@ -24,10 +24,10 @@
 | 初始化 | 配置/数据初始化；5秒双确认；清密钥/配置/业务；失败保护 | `InitializationPanel`、`initializationService` | 3集成用例通过；原生密钥/图标/闹钟真机验收 |
 | 更新发布 | 提交正文编号更新项→连续编号Release notes/update.json.notes/更新卡；缺正文时标题编号兜底；提交标记/手动dispatch可写majorUpdate；main push自动版本化Release/update.json/Artifact | workflow、`releaseNotes.mjs`、`releaseMetadata.mjs`、`updateService.ts` | `releaseNotes` 2用例、清单字段/说明文件/发布脚本通过；Actions参数解析与自动Release外部验收 |
 | App 内更新 | 默认手动；启动/回前台仅majorUpdate自动弹窗，可关闭或7天忽略；检查时加速/官方并行竞速+短超时；先验清单再下载，流式SHA最终校验；available不显示进度，点下载后才显示且无说明；后台持久化；失败重试；异步OkHttp不堵原生桥；系统安装器并关闭旧任务；新版本清旧提示 | `UpdateDialog`、`AboutPanel`、`updateStore`、`AppUpdaterPlugin`、`appUpdaterBridge`、`main.ts` | 并行竞速/回退/持久化/失败重试/升级清旧状态/普通更新静默/重大更新弹窗/忽略期通过；Java/真机下载安装与并发响应外部验收 |
-| UI/手势/IME/返回 | 玻璃主题、按压、拖拽、防误触、键盘贴底；系统返回逐层/主界面双击；设置顺序与 SettingInfo 静态说明点击弹出 | `SettingsView`、`SettingInfo.vue`、`styles/`、`useLongPressReorder`、`backHandler.ts`、`backNavigation.ts`、各设置组件 | 返回窗口纯函数与构建通过；真机设置顺序/说明浮层/触控/IME/按键外部验收 |
+| UI/手势/字号/IME/返回 | 玻璃主题、按压、拖拽、防误触、键盘贴底；五类字号85%–125%独立缩放、持久化/备份/默认、全量font-size变量化；65处文字固定高度改最小高度自适应、统计卡宽度随内容；系统返回逐层/主界面双击；设置顺序与SettingInfo | `SettingsView`、`AppearancePanel`、`preferences.ts`、`styles/`、各视图 | 字号归一化/持久化/CSS变量/全量分类/无固定文字高度自动通过；390×844最大字号预览通过；真机触控/IME/按键外部验收 |
 | 隐私/安全 | SecureStorage、无密钥备份、HTTPS 更新、系统签名/未知来源约束 | security/native/service | 自动代码路径验证；原生/厂商行为真机验收 |
 
 ## 当前验证
 
-- 本地：typecheck、32 文件174用例、Vite build、Cap sync。
+- 本地：typecheck、33 文件177用例、Vite build、Cap sync。
 - Runner/真机/外部账号：见 [PROJECT_STATUS](PROJECT_STATUS.md) 外部待验收。

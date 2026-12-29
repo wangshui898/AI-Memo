@@ -77,6 +77,6 @@ const emit = defineEmits<{
 }
 
 .category-icon {
-  font-size: 14px;
+  font-size: calc(14px * var(--font-scale-body));
 }
 </style>

@@ -70,13 +70,13 @@ onMounted(async () => {
 <style scoped>
 .webdav-panel { display: flex; flex-direction: column; gap: 12px; }
 .webdav-form { display: flex; flex-direction: column; gap: 12px; padding: 15px; border-radius: 21px; }
-.glass-field { display: flex; flex-direction: column; gap: 5px; color: var(--color-ink); font-size: 12px; font-weight: 650; }
+.glass-field { display: flex; flex-direction: column; gap: 5px; color: var(--color-ink); font-size: calc(12px * var(--font-scale-control)); font-weight: 650; }
 .glass-field input { width: 100%; border: 1px solid var(--glass-border); border-radius: 14px; outline: 0; background: var(--field-bg); padding: 10px 11px; color: var(--color-ink); font: inherit; font-weight: 400; }
 .glass-field input:focus { border-color: rgba(79, 140, 255, .55); box-shadow: 0 0 0 3px rgba(79, 140, 255, .11); }
-.webdav-feedback { padding: 9px 11px; border-radius: 12px; background: rgba(16, 155, 128, .1); color: #0f8b74; font-size: 11.5px; line-height: 1.5; }
+.webdav-feedback { padding: 9px 11px; border-radius: 12px; background: rgba(16, 155, 128, .1); color: #0f8b74; font-size: calc(11.5px * var(--font-scale-control)); line-height: 1.5; }
 .webdav-feedback.error { background: var(--danger-surface); color: var(--danger-ink); }
 .webdav-actions { display: flex; gap: 9px; }
-.webdav-button { flex: 1; min-height: 40px; border: 1px solid var(--glass-border); border-radius: 14px; background: var(--control-bg); color: var(--color-ink); font-size: 12.5px; font-weight: 650; cursor: pointer; }
+.webdav-button { flex: 1; min-height: 40px; border: 1px solid var(--glass-border); border-radius: 14px; background: var(--control-bg); color: var(--color-ink); font-size: calc(12.5px * var(--font-scale-control)); font-weight: 650; cursor: pointer; }
 .webdav-button.primary { border-color: transparent; background: var(--accent); color: #fff; box-shadow: 0 7px 18px rgba(79, 110, 247, .22); }
 .webdav-button:disabled { opacity: .5; cursor: wait; }
 </style>

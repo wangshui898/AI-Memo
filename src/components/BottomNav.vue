@@ -61,7 +61,8 @@ const icons: Record<string, string[]> = {
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
   gap: 4px;
-  height: var(--bottom-nav-height);
+  min-height: var(--bottom-nav-height);
+  height: auto;
   padding: 6px 8px;
   border: 1px solid var(--glass-border);
   border-radius: 24px;
@@ -84,7 +85,7 @@ const icons: Record<string, string[]> = {
   border-radius: 18px;
   color: var(--color-muted);
   text-decoration: none;
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--font-scale-caption));
   font-weight: 500;
   line-height: 1.2;
   transition: color .18s ease, background .18s ease, transform .18s ease;

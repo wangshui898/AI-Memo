@@ -76,7 +76,7 @@ onBeforeUnmount(() => {
 .setting-info-button:active { transform: scale(.9); }
 .setting-info-button.open { border-color: rgba(79, 140, 255, .32); background: rgba(79, 140, 255, .13); color: var(--accent); }
 .setting-info-dismiss { position: fixed; inset: 0; z-index: 80; background: transparent; touch-action: none; }
-.setting-info-popover { position: fixed; z-index: 81; overflow-y: auto; padding: 10px 12px; border: 1px solid rgba(255, 255, 255, .82); border-radius: 14px; background: linear-gradient(145deg, rgba(238, 244, 255, .985) 0%, rgba(246, 242, 255, .985) 52%, rgba(234, 248, 247, .985) 100%); box-shadow: 0 14px 34px rgba(30, 45, 82, .22); color: var(--color-ink); font-size: 11px; font-weight: 500; line-height: 1.62; white-space: pre-line; overflow-wrap: anywhere; }
+.setting-info-popover { position: fixed; z-index: 81; overflow-y: auto; padding: 10px 12px; border: 1px solid rgba(255, 255, 255, .82); border-radius: 14px; background: linear-gradient(145deg, rgba(238, 244, 255, .985) 0%, rgba(246, 242, 255, .985) 52%, rgba(234, 248, 247, .985) 100%); box-shadow: 0 14px 34px rgba(30, 45, 82, .22); color: var(--color-ink); font-size: calc(11px * var(--font-scale-caption)); font-weight: 500; line-height: 1.62; white-space: pre-line; overflow-wrap: anywhere; }
 .setting-info-pop-enter-active, .setting-info-pop-leave-active { transition: opacity .14s ease, transform .16s ease; }
 .setting-info-pop-enter-from, .setting-info-pop-leave-to { opacity: 0; transform: translateY(-4px) scale(.975); }
 [data-theme="dark"] .setting-info-button { border-color: rgba(255, 255, 255, .13); background: rgba(255, 255, 255, .07); }

@@ -6,6 +6,31 @@ export type CardHeightMode = 'compact' | 'standard' | 'comfortable';
 export type GlassRadiusMode = 'small' | 'medium' | 'large';
 export type GlassBlurMode = 'light' | 'standard' | 'strong';
 export type GlassOpacityMode = 'clear' | 'standard' | 'solid';
+export const FONT_SIZE_CATEGORIES = ['title', 'heading', 'body', 'control', 'caption'] as const;
+export type FontSizeCategory = typeof FONT_SIZE_CATEGORIES[number];
+export type FontSizeSettings = Record<FontSizeCategory, number>;
+export const FONT_SIZE_MIN = 85;
+export const FONT_SIZE_MAX = 125;
+export const FONT_SIZE_DEFAULT = 100;
+export const FONT_SIZE_STEP = 5;
+
+export function normalizeFontScale(value: unknown): number {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return FONT_SIZE_DEFAULT;
+  const clamped = Math.max(FONT_SIZE_MIN, Math.min(FONT_SIZE_MAX, numeric));
+  return Math.round(clamped / FONT_SIZE_STEP) * FONT_SIZE_STEP;
+}
+
+export function normalizeFontSizes(value: unknown): FontSizeSettings {
+  const source = value && typeof value === 'object' ? value as Partial<Record<FontSizeCategory, unknown>> : {};
+  return {
+    title: normalizeFontScale(source.title),
+    heading: normalizeFontScale(source.heading),
+    body: normalizeFontScale(source.body),
+    control: normalizeFontScale(source.control),
+    caption: normalizeFontScale(source.caption),
+  };
+}
 
 export const PREFERENCES_STORAGE_KEY = 'aimemo.preferences.v2';
 
@@ -22,12 +47,14 @@ interface PersistedPreferences {
   glassRadius: GlassRadiusMode;
   glassBlur: GlassBlurMode;
   glassOpacity: GlassOpacityMode;
+  fontSizes: FontSizeSettings;
 }
 
 const DEFAULTS: PersistedPreferences = {
   theme: 'system', accent: '#4f8cff', navOrder: ['memo', 'assistant', 'alarm', 'notes'], hiddenNav: [], onboardingDone: false,
   avatar: 'preset:default', categoryOrder: [], hiddenCategories: [],
   cardHeight: 'standard', glassRadius: 'medium', glassBlur: 'standard', glassOpacity: 'standard',
+  fontSizes: { title: 100, heading: 100, body: 100, control: 100, caption: 100 },
 };
 
 function defaultPreferences(): PersistedPreferences {
@@ -37,12 +64,16 @@ function defaultPreferences(): PersistedPreferences {
     hiddenNav: [...DEFAULTS.hiddenNav],
     categoryOrder: [...DEFAULTS.categoryOrder],
     hiddenCategories: [...DEFAULTS.hiddenCategories],
+    fontSizes: { ...DEFAULTS.fontSizes },
   };
 }
 
 function read(): PersistedPreferences {
   if (typeof localStorage === 'undefined') return defaultPreferences();
-  try { return { ...defaultPreferences(), ...(JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) || '{}') as Partial<PersistedPreferences>) }; }
+  try {
+    const stored = JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) || '{}') as Partial<PersistedPreferences>;
+    return { ...defaultPreferences(), ...stored, fontSizes: normalizeFontSizes(stored.fontSizes) };
+  }
   catch { return defaultPreferences(); }
 }
 
@@ -76,6 +107,7 @@ export const usePreferencesStore = defineStore('preferences', {
           theme: this.theme, accent: this.accent, navOrder: this.navOrder, hiddenNav: this.hiddenNav, onboardingDone: this.onboardingDone,
           avatar: this.avatar, categoryOrder: this.categoryOrder, hiddenCategories: this.hiddenCategories,
           cardHeight: this.cardHeight, glassRadius: this.glassRadius, glassBlur: this.glassBlur, glassOpacity: this.glassOpacity,
+          fontSizes: { ...this.fontSizes },
         }));
         if (typeof window !== 'undefined') window.dispatchEvent(new Event('aimemo:config-changed'));
       }
@@ -94,7 +126,9 @@ export const usePreferencesStore = defineStore('preferences', {
     setGlassRadius(value: GlassRadiusMode) { this.glassRadius = value; this.persist(); },
     setGlassBlur(value: GlassBlurMode) { this.glassBlur = value; this.persist(); },
     setGlassOpacity(value: GlassOpacityMode) { this.glassOpacity = value; this.persist(); },
-    resetAppearance() { this.theme = DEFAULTS.theme; this.accent = DEFAULTS.accent; this.cardHeight = DEFAULTS.cardHeight; this.glassRadius = DEFAULTS.glassRadius; this.glassBlur = DEFAULTS.glassBlur; this.glassOpacity = DEFAULTS.glassOpacity; this.persist(); },
+    setFontSize(category: FontSizeCategory, value: number) { this.fontSizes = { ...this.fontSizes, [category]: normalizeFontScale(value) }; this.persist(); },
+    resetFontSizes() { this.fontSizes = { ...DEFAULTS.fontSizes }; this.persist(); },
+    resetAppearance() { this.theme = DEFAULTS.theme; this.accent = DEFAULTS.accent; this.cardHeight = DEFAULTS.cardHeight; this.glassRadius = DEFAULTS.glassRadius; this.glassBlur = DEFAULTS.glassBlur; this.glassOpacity = DEFAULTS.glassOpacity; this.fontSizes = { ...DEFAULTS.fontSizes }; this.persist(); },
     markOnboardingDone() { this.onboardingDone = true; this.persist(); },
     reloadFromStorage() { Object.assign(this, read()); this.apply(); },
     apply() {
@@ -113,6 +147,9 @@ export const usePreferencesStore = defineStore('preferences', {
       const [normal, strong] = OPACITY[this.glassOpacity];
       root.style.setProperty('--glass-opacity', String(normal));
       root.style.setProperty('--glass-opacity-strong', String(strong));
+      for (const category of FONT_SIZE_CATEGORIES) {
+        root.style.setProperty(`--font-scale-${category}`, String(this.fontSizes[category] / 100));
+      }
     },
   },
 });

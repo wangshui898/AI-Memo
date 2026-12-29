@@ -74,15 +74,15 @@ onMounted(() => { applyPreset(30); void load(); });
 .range-buttons button.active { border-color: var(--accent); background: var(--accent); color: #fff; }
 .date-row { display: flex; align-items: center; gap: 8px; }
 .date-row input { flex: 1; min-width: 0; border: 1px solid var(--color-line); border-radius: 10px; padding: 9px 10px; background: transparent; color: var(--color-ink); }
-.range-label { margin: 7px 0 13px; color: var(--color-muted); font-size: 11px; }
+.range-label { margin: 7px 0 13px; color: var(--color-muted); font-size: calc(11px * var(--font-scale-caption)); }
 .empty { padding: 24px; color: var(--color-muted); text-align: center; }
 .summary-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin-bottom: 16px; }
 .summary-grid div { display: flex; flex-direction: column; gap: 3px; padding: 11px; border: 1px solid var(--color-line); border-radius: 14px; }
-.summary-grid strong { color: var(--color-ink); font-size: 22px; }
-.summary-grid span { color: var(--color-muted); font-size: 11px; }
+.summary-grid strong { color: var(--color-ink); font-size: calc(22px * var(--font-scale-title)); }
+.summary-grid span { color: var(--color-muted); font-size: calc(11px * var(--font-scale-caption)); }
 .detail-block { padding: 12px 0; border-top: 1px solid var(--color-line); }
-.detail-block h3 { margin: 0 0 7px; color: var(--color-ink); font-size: 14px; }
-.muted { margin: 0; color: var(--color-muted); font-size: 12px; }
-.usage-row { display: flex; justify-content: space-between; padding: 6px 0; color: var(--color-ink); font-size: 13px; }
+.detail-block h3 { margin: 0 0 7px; color: var(--color-ink); font-size: calc(14px * var(--font-scale-body)); }
+.muted { margin: 0; color: var(--color-muted); font-size: calc(12px * var(--font-scale-control)); }
+.usage-row { display: flex; justify-content: space-between; padding: 6px 0; color: var(--color-ink); font-size: calc(13px * var(--font-scale-control)); }
 .usage-row strong { color: var(--accent); }
 </style>
