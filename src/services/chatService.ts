@@ -192,23 +192,17 @@ export class ChatService {
     const categories = await services.category.listEnabled();
     const pending = await services.assistantOperations.findLatestAwaiting(input.conversationId);
     const now = Date.now();
-    const modifying = pending?.action === 'update'
-      || /(改|修改|更新|调整|换成|调到|改到|标记|完成|重启|重新打开|开启提醒|打开提醒|关闭提醒|关掉提醒|关闭闹钟|关掉闹钟|开启闹钟)/.test(input.userMessage);
-    const needsKnownItems = pending?.action === 'delete' || modifying
-      || /(取消|删|不去了|不开了|不吃|不去|不参加|不需要|不要了|撤销|去掉|查询|查一下|有哪些|有什么)/.test(input.userMessage);
-    let knownItems: Array<{ type: 'memo' | 'note'; title: string; scheduledAt?: number | null; status?: 'active' | 'completed' }> | undefined;
-    if (needsKnownItems) {
-      const [pendingMemos, completedMemos, notes] = await Promise.all([
-        services.memo.list({ smartView: 'pending' }),
-        modifying ? services.memo.list({ smartView: 'completed' }) : Promise.resolve([]),
-        services.quickNotes.list(false),
-      ]);
-      const memos = [...pendingMemos, ...completedMemos];
-      knownItems = [
-        ...memos.map((memo) => ({ type: 'memo' as const, title: memo.title, scheduledAt: memo.scheduledAt, status: memo.status })),
-        ...(modifying ? [] : notes.map((note) => ({ type: 'note' as const, title: note.title, scheduledAt: null }))),
-      ].slice(0, 60);
-    }
+    // 事项上下文每轮常驻注入：意图判断交给模型，APP 只负责保证模型始终看得到数据。
+    const [pendingMemos, completedMemos, notes] = await Promise.all([
+      services.memo.list({ smartView: 'pending' }),
+      services.memo.list({ smartView: 'completed' }),
+      services.quickNotes.list(false),
+    ]);
+    const knownItems: Array<{ type: 'memo' | 'note'; title: string; scheduledAt?: number | null; status?: 'active' | 'completed' }> = [
+      ...pendingMemos.slice(0, 40).map((memo) => ({ type: 'memo' as const, title: memo.title, scheduledAt: memo.scheduledAt, status: memo.status })),
+      ...notes.slice(0, 10).map((note) => ({ type: 'note' as const, title: note.title, scheduledAt: null })),
+      ...completedMemos.slice(0, 10).map((memo) => ({ type: 'memo' as const, title: memo.title, scheduledAt: memo.scheduledAt, status: memo.status })),
+    ];
     const systemPrompt = buildAssistantSystemPrompt({
       editablePrompt: effectivePrompt.content || DEFAULT_ASSISTANT_PROMPT,
       now,
@@ -518,7 +512,11 @@ export class ChatService {
       terms: rawTarget.terms.length ? rawTarget.terms : rawTarget.query ? [rawTarget.query] : [],
       period: rawTarget.period ?? inferTimePeriod(input.userMessage),
     };
-    const candidates = await operations.resolveCandidates(target);
+    let candidates = await operations.resolveCandidates(target);
+    if (!candidates.length && (target.dateExpr || target.timeExpr || target.period)) {
+      // 时间线索可能说错或与记录对不上：先去掉时间条件按词义重试，不让删除落空。
+      candidates = await operations.resolveCandidates({ ...target, dateExpr: null, timeExpr: null, period: null });
+    }
     if (!candidates.length) {
       if (!pending) await operations.create({ id: freshId, conversationId: input.conversationId ?? null, userMessage: input.userMessage, action: 'delete', payload: { target } });
       const message = target.query ? `没有找到与「${target.query}」匹配的备忘录或便签。` : '没有找到符合条件的备忘录或便签。';
@@ -619,7 +617,11 @@ export class ChatService {
       }
       const target: AssistantTarget = { ...rawTarget, kind: 'memo', terms: rawTarget.terms.length ? rawTarget.terms : rawTarget.query ? [rawTarget.query] : [] };
       payload = { ...payload, target };
-      const matches = await operations.resolveCandidates(target, now, { includeCompleted: true });
+      let matches = await operations.resolveCandidates(target, now, { includeCompleted: true });
+      if (!matches.length && (target.dateExpr || target.timeExpr || target.period)) {
+        // 模型可能把要改成的新时间误填进 target，或旧时间线索有偏差：先去掉时间条件按词义重试，再考虑新建兜底。
+        matches = await operations.resolveCandidates({ ...target, dateExpr: null, timeExpr: null, period: null }, now, { includeCompleted: true });
+      }
       const fallbackPlan = await this.rescheduleFallbackCreatePlan(services, args, target, matches);
       if (fallbackPlan) {
         // 修改意图匹配不到进行中的记录（或只匹配到已完成旧记录）且带了新时间：语义匹配后直接新建，不让操作落空。

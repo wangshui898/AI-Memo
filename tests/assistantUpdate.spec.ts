@@ -332,4 +332,50 @@ describe('assistant memo update and automatic revert', () => {
     expect(result.finalText).toContain('没有找到');
     expect(await services.memo.list()).toHaveLength(0);
   });
+
+  it('retries the update without time filters so a misplaced new time in target still updates the existing memo', async () => {
+    const memo = await services.memo.create({
+      title: '订饭', content: '', categoryId: null,
+      scheduledAt: new Date(2026, 11, 26, 10, 30, 0, 0).getTime(), priority: 'normal', timezone: 'Asia/Shanghai',
+    });
+    replies.push(JSON.stringify({
+      action: 'update',
+      target: { query: '订饭', terms: ['订饭'], kind: 'memo', date_expr: 'today', time_expr: '10:40' },
+      time_expr: '10:40',
+    }));
+    const result = await new ChatService().send({ conversationId: 'conversation-retry-update', userMessage: '把订饭改到十点40' });
+    expect(result.finalText).toContain('已修改备忘录');
+    const memos = await services.memo.list({ smartView: 'pending' });
+    expect(memos).toHaveLength(1);
+    expect(memos[0]).toMatchObject({ id: memo.id, title: '订饭', scheduledAt: new Date(2026, 11, 26, 10, 40, 0, 0).getTime(), status: 'active' });
+  });
+
+  it('retries the delete without time filters so a wrong time clue still cancels the memo', async () => {
+    await services.memo.create({
+      title: '订饭', content: '', categoryId: null,
+      scheduledAt: new Date(2026, 11, 26, 10, 30, 0, 0).getTime(), priority: 'normal', timezone: 'Asia/Shanghai',
+    });
+    replies.push(JSON.stringify({
+      action: 'delete',
+      target: { query: '订饭', terms: ['订饭'], kind: 'memo', date_expr: 'today', time_expr: '11:00' },
+    }));
+    const result = await new ChatService().send({ conversationId: 'conversation-retry-delete', userMessage: '把订饭取消了吧' });
+    expect(result.finalText).toContain('已取消备忘录「订饭」');
+    expect(await services.memo.list({ smartView: 'pending' })).toHaveLength(0);
+  });
+
+  it('injects the known items context into every chat turn even for plain creates', async () => {
+    await services.memo.create({
+      title: '开会', content: '', categoryId: null,
+      scheduledAt: new Date(2026, 11, 26, 15, 0, 0, 0).getTime(), priority: 'normal', timezone: 'Asia/Shanghai',
+    });
+    replies.push(JSON.stringify({ action: 'create', title: '买牛奶', schedule_requested: false }));
+    await new ChatService().send({ conversationId: 'conversation-context', userMessage: '记一下买牛奶' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const body = JSON.parse((fetchMock.mock.calls[0]?.[1] as { body: string }).body);
+    const systemMessage = body.messages[0]?.content as string;
+    expect(systemMessage).toContain('现有事项');
+    expect(systemMessage).toContain('备忘录:开会');
+    expect(systemMessage).toContain('供 create/update/delete/query 做语义判断');
+  });
 });

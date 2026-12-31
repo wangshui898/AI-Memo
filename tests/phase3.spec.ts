@@ -102,6 +102,16 @@ describe('phase 3 assistant language protocol', () => {
     expect(prompt).toContain('不依赖固定关键词');
     expect(prompt).toContain('输出前自检');
     expect(prompt).toContain('只提取第一件最明确的参数');
+    expect(prompt).toContain('target 的日期/时刻/时段只用来描述');
+    expect(prompt).toContain('要改到的新时间绝不能填进 target');
+    expect(prompt).toContain('要改成的 date_expr/time_expr 只放顶层字段，绝不能把新时间填进 target');
+    expect(prompt).toContain('period=afternoon');
+    const contextItems = buildAssistantSystemPrompt({
+      now: new Date(2026, 11, 31, 9, 0, 0, 0).getTime(),
+      knownItems: [{ type: 'memo', title: '订饭', scheduledAt: new Date(2026, 11, 30, 10, 30, 0, 0).getTime(), status: 'active' }],
+    });
+    expect(contextItems).toContain('供 create/update/delete/query 做语义判断');
+    expect(contextItems).toContain('判断是否该新建时对照这里避免重复');
   });
 
   it('builds a trimmed extract-only prompt for voice capture', () => {
