@@ -17,6 +17,7 @@ describe('phase 3 assistant language protocol', () => {
     expect(plan.timeExpr).toBe('15:00');
     expect(plan.scheduleRequested).toBe(true);
     expect(parseAssistantPlan('{"action":"delete","target":{"query":"饭局","kind":"auto"}}').target?.query).toBe('饭局');
+    expect(parseAssistantPlan('{"action":"delete","target":{"id":"3F9A2C1E","query":"饭局"}}').target?.id).toBe('3F9A2C1E');
     expect(parseAssistantPlan('{"action":"delete","candidate_index":"2"}').candidateIndex).toBe(2);
     const multi = parseAssistantPlan('{"action":"delete","candidate_indexes":[1,"2",2]}');
     expect(multi.candidateIndexes).toEqual([1, 2]);
@@ -106,12 +107,14 @@ describe('phase 3 assistant language protocol', () => {
     expect(prompt).toContain('要改到的新时间绝不能填进 target');
     expect(prompt).toContain('要改成的 date_expr/time_expr 只放顶层字段，绝不能把新时间填进 target');
     expect(prompt).toContain('period=afternoon');
+    expect(prompt).toContain('优先把对应短编号填进 target.id');
     const contextItems = buildAssistantSystemPrompt({
       now: new Date(2026, 11, 31, 9, 0, 0, 0).getTime(),
-      knownItems: [{ type: 'memo', title: '订饭', scheduledAt: new Date(2026, 11, 30, 10, 30, 0, 0).getTime(), status: 'active' }],
+      knownItems: [{ type: 'memo', id: '3f9a2c1e-7b1d-4c2a-9e8f-1a2b3c4d5e6f', title: '订饭', scheduledAt: new Date(2026, 11, 30, 10, 30, 0, 0).getTime(), status: 'active' }],
     });
     expect(contextItems).toContain('供 create/update/delete/query 做语义判断');
     expect(contextItems).toContain('判断是否该新建时对照这里避免重复');
+    expect(contextItems).toContain('3f9a2c1e 备忘录:订饭');
   });
 
   it('builds a trimmed extract-only prompt for voice capture', () => {

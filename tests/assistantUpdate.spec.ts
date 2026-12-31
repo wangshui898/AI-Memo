@@ -378,4 +378,49 @@ describe('assistant memo update and automatic revert', () => {
     expect(systemMessage).toContain('备忘录:开会');
     expect(systemMessage).toContain('供 create/update/delete/query 做语义判断');
   });
+
+  it('cancels a memo directly by the id short code even when the wording differs completely', async () => {
+    const memo = await services.memo.create({
+      title: '有饭局', content: '', categoryId: null,
+      scheduledAt: new Date(2026, 11, 26, 18, 0, 0, 0).getTime(), priority: 'normal', timezone: 'Asia/Shanghai',
+    });
+    replies.push(JSON.stringify({
+      action: 'delete',
+      target: { id: memo.id.slice(0, 8), query: '晚上不去吃饭', terms: ['有饭局'], kind: 'memo' },
+    }));
+    const result = await new ChatService().send({ conversationId: 'conversation-id-delete', userMessage: '晚上不去吃饭了' });
+    expect(result.finalText).toContain('已取消备忘录「有饭局」');
+    expect(await services.memo.list({ smartView: 'pending' })).toHaveLength(0);
+  });
+
+  it('updates a memo directly by the id short code without relying on title wording', async () => {
+    const memo = await services.memo.create({
+      title: '有饭局', content: '', categoryId: null,
+      scheduledAt: new Date(2026, 11, 26, 18, 0, 0, 0).getTime(), priority: 'normal', timezone: 'Asia/Shanghai',
+    });
+    replies.push(JSON.stringify({
+      action: 'update',
+      target: { id: memo.id.slice(0, 8), query: '吃饭', terms: ['有饭局'], kind: 'memo' },
+      time_expr: '19:30',
+    }));
+    const result = await new ChatService().send({ conversationId: 'conversation-id-update', userMessage: '晚上吃饭改到七点半' });
+    expect(result.finalText).toContain('已修改备忘录');
+    const memos = await services.memo.list({ smartView: 'pending' });
+    expect(memos).toHaveLength(1);
+    expect(memos[0]).toMatchObject({ id: memo.id, scheduledAt: new Date(2026, 11, 26, 19, 30, 0, 0).getTime(), status: 'active' });
+  });
+
+  it('falls back to wording matching when the id short code does not resolve', async () => {
+    await services.memo.create({
+      title: '订饭', content: '', categoryId: null,
+      scheduledAt: new Date(2026, 11, 26, 10, 30, 0, 0).getTime(), priority: 'normal', timezone: 'Asia/Shanghai',
+    });
+    replies.push(JSON.stringify({
+      action: 'delete',
+      target: { id: '00000000', query: '订饭', terms: ['订饭'], kind: 'memo' },
+    }));
+    const result = await new ChatService().send({ conversationId: 'conversation-id-fallback', userMessage: '把订饭取消了吧' });
+    expect(result.finalText).toContain('已取消备忘录「订饭」');
+    expect(await services.memo.list({ smartView: 'pending' })).toHaveLength(0);
+  });
 });

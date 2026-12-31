@@ -198,10 +198,10 @@ export class ChatService {
       services.memo.list({ smartView: 'completed' }),
       services.quickNotes.list(false),
     ]);
-    const knownItems: Array<{ type: 'memo' | 'note'; title: string; scheduledAt?: number | null; status?: 'active' | 'completed' }> = [
-      ...pendingMemos.slice(0, 40).map((memo) => ({ type: 'memo' as const, title: memo.title, scheduledAt: memo.scheduledAt, status: memo.status })),
-      ...notes.slice(0, 10).map((note) => ({ type: 'note' as const, title: note.title, scheduledAt: null })),
-      ...completedMemos.slice(0, 10).map((memo) => ({ type: 'memo' as const, title: memo.title, scheduledAt: memo.scheduledAt, status: memo.status })),
+    const knownItems: Array<{ type: 'memo' | 'note'; id?: string | null; title: string; scheduledAt?: number | null; status?: 'active' | 'completed' }> = [
+      ...pendingMemos.slice(0, 40).map((memo) => ({ type: 'memo' as const, id: memo.id, title: memo.title, scheduledAt: memo.scheduledAt, status: memo.status })),
+      ...notes.slice(0, 10).map((note) => ({ type: 'note' as const, id: note.id, title: note.title, scheduledAt: null })),
+      ...completedMemos.slice(0, 10).map((memo) => ({ type: 'memo' as const, id: memo.id, title: memo.title, scheduledAt: memo.scheduledAt, status: memo.status })),
     ];
     const systemPrompt = buildAssistantSystemPrompt({
       editablePrompt: effectivePrompt.content || DEFAULT_ASSISTANT_PROMPT,

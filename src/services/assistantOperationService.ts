@@ -758,6 +758,25 @@ export class AssistantOperationService {
 
   async resolveCandidates(target: AssistantTarget | null, now = Date.now(), options: { includeCompleted?: boolean } = {}): Promise<OperationCandidate[]> {
     const kind = target?.kind ?? 'auto';
+    const idCode = String(target?.id ?? '').trim().toLowerCase().replace(/[^0-9a-z]/g, '');
+    if (idCode) {
+      const rows: Array<{ type: 'memo' | 'note'; id: string; title: string; scheduledAt: number | null }> = [];
+      if (kind !== 'note') {
+        const memoRows = options.includeCompleted
+          ? [...await this.memos.list({ smartView: 'pending' }), ...await this.memos.list({ smartView: 'completed' })]
+          : await this.memos.list({ smartView: 'pending' });
+        for (const memo of memoRows) rows.push({ type: 'memo', id: memo.id, title: memo.title, scheduledAt: memo.scheduledAt });
+      }
+      if (kind !== 'memo') {
+        for (const note of await this.notes.list(false)) rows.push({ type: 'note', id: note.id, title: note.title, scheduledAt: null });
+      }
+      const hits = rows.filter((row) => row.id.toLowerCase().startsWith(idCode));
+      const hit = hits.length === 1 ? hits[0] : undefined;
+      if (hit) {
+        return [{ type: hit.type, id: hit.id, title: hit.title, scheduledAt: hit.scheduledAt }];
+      }
+      // 短码过期、抄错或命中多条时不猜：落回下面的词义匹配兜底。
+    }
     const stopWords = new Set(['取消', '删除', '删掉', '去掉', '撤销', '备忘录', '便签', '一下', '那个', '这个']);
     const primaryTerms = [target?.query ?? '', ...(target?.terms ?? [])]
       .map(normalizeText)
