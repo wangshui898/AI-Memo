@@ -483,4 +483,85 @@ describe('assistant memo update and automatic revert', () => {
     expect(memos[0]).toMatchObject({ title: '去吃饭', scheduledAt: new Date(2026, 11, 26, 19, 30, 0, 0).getTime() });
     expect(memos[0]?.id).not.toBe(memo.id);
   });
+
+  it('applies the same update to multiple selected memos and reverts all of them', async () => {
+    const first = await services.memo.create({ title: '部门周会', scheduledAt: new Date(2026, 11, 26, 14, 0, 0, 0).getTime() });
+    const second = await services.memo.create({ title: '项目评审', scheduledAt: new Date(2026, 11, 26, 16, 0, 0, 0).getTime() });
+    await services.reminder.schedule(first.id, new Date(2026, 11, 26, 14, 0, 0, 0).getTime());
+    await services.reminder.schedule(second.id, new Date(2026, 11, 26, 16, 0, 0, 0).getTime());
+    replies.push(JSON.stringify({
+      action: 'update',
+      target: { query: '下午的两个安排', terms: ['部门周会', '项目评审'], kind: 'memo' },
+      date_expr: 'today', time_expr: '20:00',
+    }));
+    const ambiguous = await new ChatService().send({ conversationId: 'conversation-batch', userMessage: '把下午的两个安排都改到八点' });
+    expect(ambiguous.finalText).toContain('找到多条可能的备忘录');
+    expect(ambiguous.finalText).toContain('回复序号选择');
+    expect(ambiguous.finalText).toContain('部门周会');
+    expect(ambiguous.finalText).toContain('项目评审');
+    expect((await services.memo.findById(first.id))?.scheduledAt).toBe(new Date(2026, 11, 26, 14, 0, 0, 0).getTime());
+
+    replies.push(JSON.stringify({ action: 'update', candidate_indexes: [1, 2] }));
+    const chosen = await new ChatService().send({ conversationId: 'conversation-batch', userMessage: '两个都改' });
+    expect(chosen.finalText).toContain('已修改 2 条备忘录');
+    const at8 = new Date(2026, 11, 26, 20, 0, 0, 0).getTime();
+    expect((await services.memo.findById(first.id))?.scheduledAt).toBe(at8);
+    expect((await services.memo.findById(second.id))?.scheduledAt).toBe(at8);
+    expect((await services.reminder.findByMemoId(first.id))).toMatchObject({ status: 'scheduled', remindAt: at8 });
+    expect((await services.reminder.findByMemoId(second.id))).toMatchObject({ status: 'scheduled', remindAt: at8 });
+
+    replies.push(JSON.stringify({ action: 'chat', reply: null, revert_previous: true }));
+    const reverted = await new ChatService().send({ conversationId: 'conversation-batch', userMessage: '这次批量改错了，全部还原' });
+    expect(reverted.finalText).toContain('已把刚才改错的内容还原');
+    expect((await services.memo.findById(first.id))?.scheduledAt).toBe(new Date(2026, 11, 26, 14, 0, 0, 0).getTime());
+    expect((await services.memo.findById(second.id))?.scheduledAt).toBe(new Date(2026, 11, 26, 16, 0, 0, 0).getTime());
+    expect((await services.reminder.findByMemoId(first.id))).toMatchObject({ status: 'scheduled', remindAt: new Date(2026, 11, 26, 14, 0, 0, 0).getTime() });
+    expect((await services.reminder.findByMemoId(second.id))).toMatchObject({ status: 'scheduled', remindAt: new Date(2026, 11, 26, 16, 0, 0, 0).getTime() });
+  });
+
+  it('lists deleted candidates on restore intent and restores them all on request', async () => {
+    const first = await services.memo.create({ title: '去吃饭', scheduledAt: new Date(2026, 11, 26, 18, 20, 0, 0).getTime() });
+    const second = await services.memo.create({ title: '去吃饭', scheduledAt: new Date(2026, 11, 27, 12, 0, 0, 0).getTime() });
+    await services.memo.remove(first.id);
+    await services.memo.remove(second.id);
+    replies.push(JSON.stringify({
+      action: 'update',
+      target: { query: '去吃饭', terms: ['去吃饭'], kind: 'memo' },
+      status: 'active',
+    }));
+    const asked = await new ChatService().send({ conversationId: 'conversation-restore-multi', userMessage: '我还是去吃饭吧' });
+    expect(asked.finalText).toContain('已删除的记录');
+    expect(asked.finalText).toContain('回复序号恢复');
+    expect(await services.memo.list({ smartView: 'pending' })).toHaveLength(0);
+
+    replies.push(JSON.stringify({ action: 'update', candidate_indexes: [1, 2] }));
+    const chosen = await new ChatService().send({ conversationId: 'conversation-restore-multi', userMessage: '全部恢复' });
+    expect(chosen.finalText).toContain('已恢复 2 条备忘录');
+    const memos = await services.memo.list({ smartView: 'pending' });
+    expect(memos).toHaveLength(2);
+    expect((await services.reminder.findByMemoId(first.id))).toMatchObject({ status: 'scheduled', remindAt: new Date(2026, 11, 26, 18, 20, 0, 0).getTime() });
+    expect((await services.reminder.findByMemoId(second.id))).toMatchObject({ status: 'scheduled', remindAt: new Date(2026, 11, 27, 12, 0, 0, 0).getTime() });
+  });
+
+  it('confirms a single deleted candidate by wording before restoring it', async () => {
+    const memo = await services.memo.create({ title: '还书', scheduledAt: new Date(2026, 11, 26, 18, 0, 0, 0).getTime() });
+    await services.memo.remove(memo.id);
+    replies.push(JSON.stringify({
+      action: 'update',
+      target: { query: '还书', terms: ['还书'], kind: 'memo' },
+      status: 'active',
+    }));
+    const asked = await new ChatService().send({ conversationId: 'conversation-restore-single', userMessage: '昨天那个还书我还是想要回来' });
+    expect(asked.finalText).toContain('已删除的记录');
+    expect(asked.finalText).toContain('还书');
+    expect(await services.memo.list({ smartView: 'pending' })).toHaveLength(0);
+
+    replies.push(JSON.stringify({ action: 'update', candidate_index: 1 }));
+    const chosen = await new ChatService().send({ conversationId: 'conversation-restore-single', userMessage: '恢复' });
+    expect(chosen.finalText).toContain('已恢复 1 条备忘录');
+    const memos = await services.memo.list({ smartView: 'pending' });
+    expect(memos).toHaveLength(1);
+    expect(memos[0]).toMatchObject({ id: memo.id, status: 'active' });
+    expect(await services.reminder.findByMemoId(memo.id)).toMatchObject({ status: 'scheduled', remindAt: new Date(2026, 11, 26, 18, 0, 0, 0).getTime() });
+  });
 });

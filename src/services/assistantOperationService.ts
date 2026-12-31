@@ -477,15 +477,27 @@ export class AssistantOperationService {
     before: Memo,
     reminderBefore: Reminder | null,
     patch: AssistantMemoUpdatePatch,
+    batchIndex?: number,
   ): Promise<{ memo: Memo; reminderScheduled: boolean | null; reminderWarning: string | null }> {
     const operation = await this.findById(operationId);
-    const payload: Record<string, unknown> = {
-      ...(operation?.payload ?? {}),
+    const snapshot = {
       before: this.memoSnapshot(before),
       reminderBefore: this.reminderSnapshot(reminderBefore),
       updatePatch: patch as unknown as Record<string, unknown>,
     };
-    await this.updatePlanned(operationId, 'update', payload, 'memo', before.id);
+    let payload: Record<string, unknown>;
+    if (batchIndex === undefined) {
+      payload = { ...(operation?.payload ?? {}), ...snapshot };
+      await this.updatePlanned(operationId, 'update', payload, 'memo', before.id);
+    } else {
+      // 批量修改：把每条记录的快照按序累积，撤回时逐条还原。
+      const base = operation?.payload ?? {};
+      const batch = Array.isArray(base.batch) ? [...(base.batch as Array<Record<string, unknown>>)] : [];
+      batch[batchIndex] = snapshot;
+      const first = batch[0] as Record<string, unknown> | undefined;
+      payload = { ...base, batch, before: first?.before, reminderBefore: first?.reminderBefore, updatePatch: first?.updatePatch };
+      await this.updatePlanned(operationId, 'update', payload, batchIndex === 0 ? 'memo' : null, batchIndex === 0 ? before.id : null);
+    }
     let touched = false;
     try {
       if (Object.keys(patch).some((key) => key !== 'status' && key !== 'reminderAction')) {
@@ -515,40 +527,61 @@ export class AssistantOperationService {
     }
   }
 
-  async revertLatestUpdate(operationId: string): Promise<{ memo: Memo; reminderWarning: string | null }> {
+  async revertLatestUpdate(operationId: string): Promise<{ memos: Memo[]; warnings: string[]; failures: string[] }> {
     const operation = await this.findById(operationId);
     if (!operation || operation.action !== 'update' || operation.status !== 'succeeded') {
       throw new Error('找不到可以还原的修改记录。');
     }
     if (operation.result?.reverted === true) throw new Error('这条修改已经还原过了。');
-    const before = operation.payload.before as AssistantMemoSnapshot | undefined;
-    const reminderBefore = operation.payload.reminderBefore as AssistantReminderSnapshot | undefined;
-    const originalPatch = operation.payload.updatePatch as AssistantMemoUpdatePatch | undefined;
-    if (!before?.id || !originalPatch || typeof originalPatch !== 'object') {
-      throw new Error('这条修改缺少可还原的快照。');
+    type BatchEntry = { before?: AssistantMemoSnapshot; reminderBefore?: AssistantReminderSnapshot; updatePatch?: AssistantMemoUpdatePatch };
+    const rawBatch = Array.isArray(operation.payload.batch) ? operation.payload.batch as BatchEntry[] : [];
+    const entries: BatchEntry[] = rawBatch.length
+      ? rawBatch
+      : [{
+          before: operation.payload.before as AssistantMemoSnapshot | undefined,
+          reminderBefore: operation.payload.reminderBefore as AssistantReminderSnapshot | undefined,
+          updatePatch: operation.payload.updatePatch as AssistantMemoUpdatePatch | undefined,
+        }];
+    const usable = entries.filter((entry) => Boolean(entry.before?.id) && Boolean(entry.updatePatch) && typeof entry.updatePatch === 'object');
+    if (!usable.length) throw new Error('这条修改缺少可还原的快照。');
+    const memos: Memo[] = [];
+    const warnings: string[] = [];
+    const failures: string[] = [];
+    for (const entry of usable) {
+      const before = entry.before as AssistantMemoSnapshot;
+      const originalPatch = entry.updatePatch as AssistantMemoUpdatePatch;
+      const reminderBefore = entry.reminderBefore ?? { status: null, remindAt: null, repeatRule: null };
+      try {
+        const current = await this.memos.findById(before.id);
+        if (!current) { failures.push(`「${before.title}」已经不存在，无法自动还原。`); continue; }
+        if (current.deletedAt !== null) { failures.push(`「${before.title}」已被删除，无法自动还原。`); continue; }
+        const { warning } = await this.restoreMemoPatch(before, reminderBefore, originalPatch);
+        const restored = await this.memos.findById(before.id);
+        if (!restored || restored.deletedAt !== null || !this.verifyMemoRestored(before, restored, originalPatch)) {
+          failures.push(`「${before.title}」自动还原后的回读校验未通过，请到备忘录详情手动确认。`);
+          continue;
+        }
+        memos.push(restored);
+        if (warning) warnings.push(warning);
+      } catch (error) {
+        failures.push(`「${before.title}」：${error instanceof Error ? error.message : '还原失败'}`);
+      }
     }
-    const current = await this.memos.findById(before.id);
-    if (!current) throw new Error('刚才修改的备忘录已经不存在，无法自动还原。');
-    if (current.deletedAt !== null) throw new Error('刚才修改的备忘录已被删除，无法自动还原。');
-    const { warning } = await this.restoreMemoPatch(before, reminderBefore ?? { status: null, remindAt: null, repeatRule: null }, originalPatch);
-    const restored = await this.memos.findById(before.id);
-    if (!restored || restored.deletedAt !== null || !this.verifyMemoRestored(before, restored, originalPatch)) {
-      throw new Error('自动还原后的回读校验未通过，请到备忘录详情手动确认。');
-    }
+    if (!memos.length) throw new Error(failures[0] ?? '自动还原没有完成。');
     const result: AssistantOperationResult = {
-      ...(operation.result ?? { summary: '', targetType: 'memo', targetId: before.id }),
+      ...(operation.result ?? { summary: '', targetType: 'memo', targetId: memos[0]!.id }),
       targetType: 'memo',
-      targetId: before.id,
+      targetId: memos[0]!.id,
       reversible: false,
       reverted: true,
-      reminderWarning: warning,
+      reminderWarning: warnings.length ? warnings.join('；') : null,
       card: operation.result?.card ? { ...operation.result.card, feedback: 'reverted', revertedAt: Date.now() } : undefined,
     };
     await this.driver.execute(
       'UPDATE assistant_operations SET payload = ?, result = ?, updated_at = ? WHERE id = ?',
       [JSON.stringify({ ...operation.payload, revertedAt: Date.now() }), JSON.stringify(result), Date.now(), operationId],
     );
-    return { memo: restored, reminderWarning: warning };
+    return { memos, warnings, failures };
   }
 
   private memoSnapshot(memo: Memo): AssistantMemoSnapshot {
@@ -756,16 +789,19 @@ export class AssistantOperationService {
     };
   }
 
-  async resolveCandidates(target: AssistantTarget | null, now = Date.now(), options: { includeCompleted?: boolean } = {}): Promise<OperationCandidate[]> {
+  async resolveCandidates(target: AssistantTarget | null, now = Date.now(), options: { includeCompleted?: boolean; includeDeleted?: boolean } = {}): Promise<OperationCandidate[]> {
+    const listMemos = async () => {
+      const rows = [...await this.memos.list({ smartView: 'pending' })];
+      if (options.includeCompleted) rows.push(...await this.memos.list({ smartView: 'completed' }));
+      if (options.includeDeleted) rows.push(...await this.memos.list({ smartView: 'deleted' }));
+      return rows;
+    };
     const kind = target?.kind ?? 'auto';
     const idCode = String(target?.id ?? '').trim().toLowerCase().replace(/[^0-9a-z]/g, '');
     if (idCode) {
       const rows: Array<{ type: 'memo' | 'note'; id: string; title: string; scheduledAt: number | null }> = [];
       if (kind !== 'note') {
-        const memoRows = options.includeCompleted
-          ? [...await this.memos.list({ smartView: 'pending' }), ...await this.memos.list({ smartView: 'completed' })]
-          : await this.memos.list({ smartView: 'pending' });
-        for (const memo of memoRows) rows.push({ type: 'memo', id: memo.id, title: memo.title, scheduledAt: memo.scheduledAt });
+        for (const memo of await listMemos()) rows.push({ type: 'memo', id: memo.id, title: memo.title, scheduledAt: memo.scheduledAt });
       }
       if (kind !== 'memo') {
         for (const note of await this.notes.list(false)) rows.push({ type: 'note', id: note.id, title: note.title, scheduledAt: null });
@@ -796,10 +832,7 @@ export class AssistantOperationService {
     const hasTimeFilter = Boolean(range || clock || target?.period);
     const memos: OperationCandidate[] = [];
     if (kind !== 'note') {
-      const memoRows = options.includeCompleted
-        ? [...await this.memos.list({ smartView: 'pending' }), ...await this.memos.list({ smartView: 'completed' })]
-        : await this.memos.list({ smartView: 'pending' });
-      for (const memo of memoRows) {
+      for (const memo of await listMemos()) {
         if (hasTimeFilter) {
           if (memo.scheduledAt === null) continue;
           if (range && (memo.scheduledAt < range[0] || memo.scheduledAt >= range[1])) continue;
