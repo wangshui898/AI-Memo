@@ -23,7 +23,7 @@ import { applyExplicitAdvanceReminder } from '@/utils/reminderOffset';
 import { reminderTriggerAt } from '@/utils/reminderTime';
 import { firstFutureReminderOccurrence, isSupportedReminderRepeatRule, normalizeReminderRepeatRule } from '@/utils/reminderRepeat';
 import type { AssistantMemoUpdatePatch, AssistantOperation, OperationCandidate } from './assistantOperationService';
-import type { AssistantActionCard } from '@/types/assistantCards';
+import type { AssistantActionCard, AssistantCandidateCard, AssistantCandidateVerb } from '@/types/assistantCards';
 import type { ServiceRegistry } from './index';
 import { getServiceRegistry } from './runtime';
 
@@ -53,12 +53,14 @@ export interface ChatReply {
   finalText: string;
   operationId?: string;
   card?: AssistantActionCard;
+  candidateCard?: AssistantCandidateCard;
   revertedOperationId?: string;
 }
 
 type ChatActionResult = Omit<AgentRunResult, 'iterations'> & {
   operationId?: string;
   card?: AssistantActionCard;
+  candidateCard?: AssistantCandidateCard;
   revertedOperationId?: string;
 };
 
@@ -248,7 +250,7 @@ export class ChatService {
     const plan = applyExplicitAdvanceReminder(input.userMessage, parsedPlan);
     const result = await this.handlePlan(services, input, plan, pending, categories, now);
     await services.statistics.recordModelRequests(model.id, model.modelName, attempts);
-    return { agent, model, result: { ...result, iterations: attempts }, finalText: result.finalText, operationId: result.operationId, card: result.card, revertedOperationId: result.revertedOperationId };
+    return { agent, model, result: { ...result, iterations: attempts }, finalText: result.finalText, operationId: result.operationId, card: result.card, candidateCard: result.candidateCard, revertedOperationId: result.revertedOperationId };
   }
 
   private async rescheduleFallbackCreatePlan(
@@ -361,6 +363,88 @@ export class ChatService {
     return { indexes: invalid ? [] : unique, invalid };
   }
 
+  /** 候选追问附带可点选的按钮卡片，选择后由 APP 本地执行，不经过模型。 */
+  private buildCandidateCard(operationId: string, verb: AssistantCandidateVerb, candidates: OperationCandidate[], deleted = false): AssistantCandidateCard {
+    return {
+      version: 1,
+      verb,
+      operationId,
+      occurredAt: Date.now(),
+      resolved: false,
+      resolvedAt: null,
+      options: candidates.map((candidate, index) => ({
+        index: index + 1,
+        type: candidate.type,
+        title: candidate.title,
+        scheduledAt: candidate.scheduledAt ?? null,
+        deleted,
+      })),
+    };
+  }
+
+  private selectionPlan(action: 'delete' | 'update', indexes: number[]): AssistantPlan {
+    return {
+      action,
+      title: null,
+      content: null,
+      categoryName: null,
+      dateExpr: null,
+      timeExpr: null,
+      repeatRule: null,
+      priority: null,
+      scheduleRequested: false,
+      revertPrevious: false,
+      remindBeforeMinutes: null,
+      remindAfterMinutes: null,
+      remindInMinutes: null,
+      status: null,
+      reminderAction: null,
+      clearFields: [],
+      target: null,
+      candidateIndex: indexes.length === 1 ? indexes[0]! : null,
+      candidateIndexes: indexes,
+      reply: null,
+    };
+  }
+
+  /** 候选卡片按钮的本地执行入口：按已确认的序号直接走既有删除/修改/恢复链路。 */
+  async applyCandidateSelection(input: { userMessage: string; operationId: string; indexes: number[] }): Promise<ChatActionResult> {
+    const services = getServiceRegistry();
+    const operations = services.assistantOperations;
+    const stale = () => this.reply('这条候选已经处理过了，请重新说一次想做的操作。');
+    const operation = await operations.findById(input.operationId);
+    if (!operation || operation.status !== 'awaiting_input') return stale();
+    const candidates = candidateList(operation.payload.candidates);
+    if (!candidates.length) return stale();
+    const verb: AssistantCandidateVerb = operation.payload.restoreIntent === true ? 'restore' : operation.action === 'delete' ? 'delete' : 'update';
+    const valid = [...new Set(input.indexes.filter((index) => Number.isInteger(index) && index >= 1 && index <= candidates.length))].sort((a, b) => a - b);
+    if (!valid.length) {
+      const question = `请选择 1 到 ${candidates.length} 之间的序号。`;
+      return { ...this.reply(question, operation.id), candidateCard: this.buildCandidateCard(operation.id, verb, candidates.slice(0, 10), verb === 'restore') };
+    }
+    const now = Date.now();
+    const synthetic: SendMessageInput = { userMessage: input.userMessage, history: [], conversationId: operation.conversationId };
+    if (operation.payload.restoreIntent === true) {
+      return this.handleRestoreSelection(services, synthetic, this.selectionPlan('update', valid), operation.id, operation.payload, candidates, now);
+    }
+    if (operation.action === 'delete') {
+      return this.handleDelete(services, synthetic, this.selectionPlan('delete', valid), operation);
+    }
+    if (operation.action !== 'update') return stale();
+    if (valid.length > 1) {
+      const args = operation.payload.updateArgs && typeof operation.payload.updateArgs === 'object' ? operation.payload.updateArgs as UpdateArgs : null;
+      if (!args) {
+        const message = '候选缺少修改参数，请重新说一次要修改的内容。';
+        await operations.markFailed(operation.id, message);
+        return this.reply(message, operation.id);
+      }
+      const categories = await services.category.listEnabled();
+      return this.handleBatchUpdate(services, synthetic, operation.id, operation.payload, args, categories, candidates, valid, now);
+    }
+    const categories = await services.category.listEnabled();
+    return this.handleUpdate(services, synthetic, this.selectionPlan('update', valid), operation, categories, now);
+  }
+
   private async presentRestoreCandidates(
     services: ServiceRegistry,
     input: SendMessageInput,
@@ -372,7 +456,7 @@ export class ChatService {
     const shown = hits.slice(0, 10).map((memo) => ({ type: 'memo' as const, id: memo.id, title: memo.title, scheduledAt: memo.scheduledAt }));
     const question = `找到 ${shown.length} 条已删除的记录，回复序号恢复（可多选，如 1、3，或回复“全部恢复”）：\n${shown.map(formatCandidate).join('\n')}`;
     await operations.awaitInput(operationId, 'update', { ...payload, candidates: shown, restoreIntent: true }, question, input.userMessage);
-    return this.reply(question, operationId);
+    return { ...this.reply(question, operationId), candidateCard: this.buildCandidateCard(operationId, 'restore', shown, true) };
   }
 
   private async handleRestoreSelection(
@@ -389,7 +473,7 @@ export class ChatService {
     if (selection.invalid || !selection.indexes.length) {
       const question = `请回复 1 到 ${candidates.length} 之间的序号恢复（可多选，或回复“全部恢复”）。`;
       await operations.awaitInput(operationId, 'update', payload, question, input.userMessage);
-      return this.reply(question, operationId);
+      return { ...this.reply(question, operationId), candidateCard: this.buildCandidateCard(operationId, 'restore', candidates, true) };
     }
     const items: AssistantActionCard['items'] = [];
     const failures: string[] = [];
@@ -924,7 +1008,7 @@ export class ChatService {
         if (selected.length !== requested.length || !selected.length) {
           const question = `请回复 1 到 ${candidates.length} 之间的序号。`;
           await operations.awaitInput(operationId, 'delete', pending.payload, question, input.userMessage);
-          return this.reply(question, operationId);
+          return { ...this.reply(question, operationId), candidateCard: this.buildCandidateCard(operationId, 'delete', candidates) };
         }
         const targetType = selected.length === 1 ? selected[0]?.type ?? null : null;
         const targetId = selected.length === 1 ? selected[0]?.id ?? null : null;
@@ -964,7 +1048,7 @@ export class ChatService {
       const question = `找到多条匹配，请告诉我要取消哪一条，或直接回复“都取消”：\n${shown.map(formatCandidate).join('\n')}`;
       if (!pending) await operations.create({ id: freshId, conversationId: input.conversationId ?? null, userMessage: input.userMessage, action: 'delete', payload: { target, candidates: shown } });
       await operations.awaitInput(freshId, 'delete', { target, candidates: shown }, question, input.userMessage);
-      return this.reply(question, freshId);
+      return { ...this.reply(question, freshId), candidateCard: this.buildCandidateCard(freshId, 'delete', shown) };
     }
     const selected = candidates[0] as OperationCandidate;
     if (!pending) await operations.create({ id: freshId, conversationId: input.conversationId ?? null, userMessage: input.userMessage, action: 'delete', payload: { target, selected } });
@@ -1039,7 +1123,7 @@ export class ChatService {
       if (selection.invalid || picked === null) {
         const question = `请回复 1 到 ${candidates.length} 之间的序号（可多选，或回复“全部修改”）。`;
         await operations.awaitInput(operationId, 'update', payload, question, input.userMessage);
-        return this.reply(question, operationId);
+        return { ...this.reply(question, operationId), candidateCard: this.buildCandidateCard(operationId, 'update', candidates) };
       }
       if (picked) {
         selected = picked;
@@ -1050,9 +1134,10 @@ export class ChatService {
     }
 
     if (!selected && candidates.length > 1) {
-      const question = `找到多条可能的备忘录，回复序号选择（可多选，如 1、3，或回复“全部修改”）：\n${candidates.slice(0, 10).map(formatCandidate).join('\n')}`;
+      const shown = candidates.slice(0, 10);
+      const question = `找到多条可能的备忘录，回复序号选择（可多选，如 1、3，或回复“全部修改”）：\n${shown.map(formatCandidate).join('\n')}`;
       await operations.awaitInput(operationId, 'update', payload, question, input.userMessage);
-      return this.reply(question, operationId);
+      return { ...this.reply(question, operationId), candidateCard: this.buildCandidateCard(operationId, 'update', shown) };
     }
 
     if (!selected) {
@@ -1107,7 +1192,7 @@ export class ChatService {
         const shown = matches.slice(0, 10);
         const question = `找到多条可能的备忘录，回复序号选择（可多选，如 1、3，或回复“全部修改”）：\n${shown.map(formatCandidate).join('\n')}`;
         await operations.awaitInput(operationId, 'update', { ...payload, candidates: shown }, question, input.userMessage);
-        return this.reply(question, operationId);
+        return { ...this.reply(question, operationId), candidateCard: this.buildCandidateCard(operationId, 'update', shown) };
       }
       selected = matches[0] as OperationCandidate;
       payload = { ...payload, selected };

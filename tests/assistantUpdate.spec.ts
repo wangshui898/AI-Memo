@@ -564,4 +564,89 @@ describe('assistant memo update and automatic revert', () => {
     expect(memos[0]).toMatchObject({ id: memo.id, status: 'active' });
     expect(await services.reminder.findByMemoId(memo.id)).toMatchObject({ status: 'scheduled', remindAt: new Date(2026, 11, 26, 18, 0, 0, 0).getTime() });
   });
+
+  it('attaches a tappable candidate card to multi-candidate update questions and applies the tap locally', async () => {
+    const first = await services.memo.create({ title: '部门周会', scheduledAt: new Date(2026, 11, 26, 14, 0, 0, 0).getTime() });
+    const second = await services.memo.create({ title: '项目评审', scheduledAt: new Date(2026, 11, 26, 16, 0, 0, 0).getTime() });
+    await services.reminder.schedule(first.id, new Date(2026, 11, 26, 14, 0, 0, 0).getTime());
+    await services.reminder.schedule(second.id, new Date(2026, 11, 26, 16, 0, 0, 0).getTime());
+    replies.push(JSON.stringify({
+      action: 'update',
+      target: { query: '下午的两个安排', terms: ['部门周会', '项目评审'], kind: 'memo' },
+      time_expr: '20:00',
+    }));
+    const chat = new ChatService();
+    const asked = await chat.send({ conversationId: 'conversation-card-update', userMessage: '把下午的两个安排都改到八点' });
+    expect(asked.candidateCard).toMatchObject({ version: 1, verb: 'update', resolved: false });
+    expect(asked.candidateCard?.options).toHaveLength(2);
+    expect(asked.candidateCard?.options[0]).toMatchObject({ index: 1, type: 'memo', title: '部门周会' });
+    expect(asked.candidateCard?.options[1]).toMatchObject({ index: 2, type: 'memo', title: '项目评审' });
+    const askedCalls = fetchMock.mock.calls.length;
+
+    const applied = await chat.applyCandidateSelection({ userMessage: '全部修改', operationId: asked.operationId!, indexes: [1, 2] });
+    expect(applied.finalText).toContain('已修改 2 条备忘录');
+    expect(fetchMock.mock.calls.length).toBe(askedCalls);
+    const at8 = new Date(2026, 11, 26, 20, 0, 0, 0).getTime();
+    expect((await services.memo.findById(first.id))?.scheduledAt).toBe(at8);
+    expect((await services.memo.findById(second.id))?.scheduledAt).toBe(at8);
+    expect((await services.reminder.findByMemoId(first.id))).toMatchObject({ status: 'scheduled', remindAt: at8 });
+    expect((await services.reminder.findByMemoId(second.id))).toMatchObject({ status: 'scheduled', remindAt: at8 });
+
+    const stale = await chat.applyCandidateSelection({ userMessage: '再点一次', operationId: asked.operationId!, indexes: [1] });
+    expect(stale.finalText).toContain('已经处理过');
+    expect((await services.memo.findById(first.id))?.scheduledAt).toBe(at8);
+  });
+
+  it('applies a single candidate tap to the chosen memo only', async () => {
+    const first = await services.memo.create({ title: '取快递', scheduledAt: new Date(2026, 11, 26, 18, 0, 0, 0).getTime() });
+    const second = await services.memo.create({ title: '取快递', scheduledAt: new Date(2026, 11, 27, 9, 0, 0, 0).getTime() });
+    replies.push(JSON.stringify({
+      action: 'update',
+      target: { query: '取快递', terms: ['取快递'], kind: 'memo' },
+      time_expr: '21:00',
+    }));
+    const chat = new ChatService();
+    const asked = await chat.send({ conversationId: 'conversation-card-single', userMessage: '把取快递改到九点' });
+    expect(asked.candidateCard?.options).toHaveLength(2);
+    const applied = await chat.applyCandidateSelection({ userMessage: '选择第 1 条', operationId: asked.operationId!, indexes: [1] });
+    expect(applied.finalText).toContain('已修改备忘录「取快递」');
+    expect((await services.memo.findById(first.id))?.scheduledAt).toBe(new Date(2026, 11, 26, 21, 0, 0, 0).getTime());
+    expect((await services.memo.findById(second.id))?.scheduledAt).toBe(new Date(2026, 11, 27, 9, 0, 0, 0).getTime());
+  });
+
+  it('attaches a delete candidate card and cancels the tapped memo locally', async () => {
+    const first = await services.memo.create({ title: '取快递', scheduledAt: new Date(2026, 11, 26, 18, 0, 0, 0).getTime() });
+    const second = await services.memo.create({ title: '取快递', scheduledAt: new Date(2026, 11, 27, 9, 0, 0, 0).getTime() });
+    replies.push(JSON.stringify({ action: 'delete', target: { query: '取快递', terms: ['取快递'], kind: 'memo' } }));
+    const chat = new ChatService();
+    const asked = await chat.send({ conversationId: 'conversation-card-delete', userMessage: '取消取快递' });
+    expect(asked.candidateCard).toMatchObject({ version: 1, verb: 'delete', resolved: false });
+    expect(asked.candidateCard?.options).toHaveLength(2);
+    expect((await services.memo.findById(first.id))?.deletedAt).toBeNull();
+
+    const applied = await chat.applyCandidateSelection({ userMessage: '选择第 2 条', operationId: asked.operationId!, indexes: [2] });
+    expect(applied.finalText).toContain('已取消备忘录「取快递」');
+    expect(applied.card?.action).toBe('delete');
+    expect((await services.memo.findById(first.id))?.deletedAt).toBeNull();
+    expect((await services.memo.findById(second.id))?.deletedAt).not.toBeNull();
+  });
+
+  it('attaches a restore candidate card and restores the tapped deleted records locally', async () => {
+    const first = await services.memo.create({ title: '去吃饭', scheduledAt: new Date(2026, 11, 26, 18, 20, 0, 0).getTime() });
+    const second = await services.memo.create({ title: '去吃饭', scheduledAt: new Date(2026, 11, 27, 12, 0, 0, 0).getTime() });
+    await services.memo.remove(first.id);
+    await services.memo.remove(second.id);
+    replies.push(JSON.stringify({ action: 'update', target: { query: '去吃饭', terms: ['去吃饭'], kind: 'memo' }, status: 'active' }));
+    const chat = new ChatService();
+    const asked = await chat.send({ conversationId: 'conversation-card-restore', userMessage: '我还是去吃饭吧' });
+    expect(asked.candidateCard).toMatchObject({ version: 1, verb: 'restore', resolved: false });
+    expect(asked.candidateCard?.options.map((option) => option.deleted)).toEqual([true, true]);
+    expect(await services.memo.list({ smartView: 'pending' })).toHaveLength(0);
+
+    const applied = await chat.applyCandidateSelection({ userMessage: '全部恢复', operationId: asked.operationId!, indexes: [1, 2] });
+    expect(applied.finalText).toContain('已恢复 2 条备忘录');
+    expect(await services.memo.list({ smartView: 'pending' })).toHaveLength(2);
+    expect((await services.reminder.findByMemoId(first.id))).toMatchObject({ status: 'scheduled', remindAt: new Date(2026, 11, 26, 18, 20, 0, 0).getTime() });
+    expect((await services.reminder.findByMemoId(second.id))).toMatchObject({ status: 'scheduled', remindAt: new Date(2026, 11, 27, 12, 0, 0, 0).getTime() });
+  });
 });

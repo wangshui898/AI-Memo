@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import ClassificationCard from '@/components/ClassificationCard.vue';
 import AssistantActionCard from '@/components/AssistantActionCard.vue';
+import AssistantCandidateCard from '@/components/AssistantCandidateCard.vue';
 import HistoryClearButton from '@/components/HistoryClearButton.vue';
 import HistoryDeleteButton from '@/components/HistoryDeleteButton.vue';
 import ModelBrandIcon from '@/components/ModelBrandIcon.vue';
 import TopBar from '@/components/TopBar.vue';
 import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { useAssistantStore } from '@/stores/assistant';
+import { useAssistantStore, type UiChatMessage } from '@/stores/assistant';
 import { useUiStore } from '@/stores/ui';
 import { audioRecorderBridge } from '@/native/audioRecorderBridge';
 import { getServiceRegistry } from '@/services/runtime';
@@ -252,6 +253,19 @@ function sendCorrection() {
   if (!actionableActionCardId.value || store.streaming) return;
   clearSpeechNotice();
   void store.send('撤回本次修改');
+}
+
+function candidateSelectionLabel(card: NonNullable<UiChatMessage['candidateCard']>, indexes: number[]): string {
+  const isAll = card.options.length > 1 && indexes.length === card.options.length;
+  if (isAll) return card.verb === 'delete' ? '全部取消' : card.verb === 'restore' ? '全部恢复' : '全部修改';
+  return `选择第 ${indexes.join('、')} 条`;
+}
+
+function onCandidateSelect(message: UiChatMessage, indexes: number[]) {
+  if (!message.candidateCard || store.streaming) return;
+  clearSpeechNotice();
+  const card = message.candidateCard;
+  void store.applyCandidateSelection(card.operationId, indexes, candidateSelectionLabel(card, indexes));
 }
 
 async function beginVoice() {
@@ -575,7 +589,7 @@ onBeforeUnmount(() => {
         </div>
         <div v-for="message in visibleMessages" :key="message.id" class="message-entry" :class="message.role">
           <time class="message-time" :datetime="new Date(message.createdAt).toISOString()">{{ formatMessageTime(message.createdAt) }}</time>
-          <div class="message-line" :class="[message.role, { 'with-card': message.card }]">
+          <div class="message-line" :class="[message.role, { 'with-card': Boolean(message.card || message.candidateCard) }]">
             <div v-if="message.role === 'assistant'" class="mini-avatar" aria-hidden="true">AI</div>
             <AssistantActionCard
               v-if="message.role === 'assistant' && message.card"
@@ -583,6 +597,12 @@ onBeforeUnmount(() => {
               :show-feedback-actions="message.id === actionableActionCardId"
               :feedback-busy="store.streaming"
               @undo="sendCorrection"
+            />
+            <AssistantCandidateCard
+              v-else-if="message.role === 'assistant' && message.candidateCard"
+              :card="message.candidateCard"
+              :busy="store.streaming"
+              @select="(indexes: number[]) => onCandidateSelect(message, indexes)"
             />
             <div v-else class="bubble">
               <div class="message-content">{{ message.content || '…' }}</div>

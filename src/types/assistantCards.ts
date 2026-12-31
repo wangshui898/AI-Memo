@@ -37,6 +37,28 @@ export interface AssistantActionCard {
 
 export interface AssistantMessageMetadata {
   assistantCard?: AssistantActionCard;
+  assistantCandidateCard?: AssistantCandidateCard;
+}
+
+export type AssistantCandidateVerb = 'delete' | 'update' | 'restore';
+
+export interface AssistantCandidateOption {
+  index: number;
+  type: AssistantActionCardTarget;
+  title: string;
+  scheduledAt: number | null;
+  deleted?: boolean;
+}
+
+/** 候选追问的可点选卡片：按钮由 APP 本地执行，不依赖用户打字回复序号。 */
+export interface AssistantCandidateCard {
+  version: 1;
+  verb: AssistantCandidateVerb;
+  operationId: string;
+  occurredAt: number;
+  options: AssistantCandidateOption[];
+  resolved: boolean;
+  resolvedAt?: number | null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -74,6 +96,40 @@ export function parseAssistantActionCard(raw: string | null | undefined): Assist
 
 export function serializeAssistantActionCard(card: AssistantActionCard): string {
   const metadata: AssistantMessageMetadata = { assistantCard: card };
+  return JSON.stringify(metadata);
+}
+
+/** 读取历史消息里的候选卡片；旧消息或损坏元数据回退为普通文字气泡。 */
+export function parseAssistantCandidateCard(raw: string | null | undefined): AssistantCandidateCard | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!isRecord(parsed) || !isRecord(parsed.assistantCandidateCard)) return null;
+    const card = parsed.assistantCandidateCard;
+    if (card.version !== 1 || !['delete', 'update', 'restore'].includes(String(card.verb))) return null;
+    if (typeof card.operationId !== 'string' || !card.operationId) return null;
+    if (typeof card.occurredAt !== 'number' || !Number.isFinite(card.occurredAt) || !Array.isArray(card.options)) return null;
+    const options = card.options.filter(isRecord).filter((option) => {
+      if ((option.type !== 'memo' && option.type !== 'note') || typeof option.title !== 'string') return false;
+      return typeof option.index === 'number' && Number.isInteger(option.index) && option.index >= 1;
+    });
+    if (!options.length) return null;
+    return {
+      version: 1,
+      verb: card.verb as AssistantCandidateVerb,
+      operationId: card.operationId,
+      occurredAt: card.occurredAt,
+      options: options as unknown as AssistantCandidateOption[],
+      resolved: card.resolved === true,
+      resolvedAt: typeof card.resolvedAt === 'number' ? card.resolvedAt : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function serializeAssistantCandidateCard(card: AssistantCandidateCard): string {
+  const metadata: AssistantMessageMetadata = { assistantCandidateCard: card };
   return JSON.stringify(metadata);
 }
 

@@ -3,7 +3,7 @@ import { SINGLE_ASSISTANT_ID } from '@/ai';
 import { ChatService } from '@/services';
 import { getServiceRegistry } from '@/services/runtime';
 import type { AiAgent, AiMessage, AiModel } from '@/types/models';
-import { parseAssistantActionCard, serializeAssistantActionCard, type AssistantActionCard } from '@/types/assistantCards';
+import { parseAssistantActionCard, parseAssistantCandidateCard, serializeAssistantActionCard, serializeAssistantCandidateCard, type AssistantActionCard, type AssistantCandidateCard } from '@/types/assistantCards';
 
 export interface UiChatMessage {
   id: string;
@@ -13,12 +13,15 @@ export interface UiChatMessage {
   streaming?: boolean;
   storedId?: string;
   card?: AssistantActionCard;
+  candidateCard?: AssistantCandidateCard;
 }
 
 function uiMessage(message: AiMessage): UiChatMessage {
   return {
     id: message.id, role: message.role as 'user' | 'assistant', content: message.content,
-    createdAt: Number(message.createdAt), storedId: message.id, card: parseAssistantActionCard(message.metadata) ?? undefined,
+    createdAt: Number(message.createdAt), storedId: message.id,
+    card: parseAssistantActionCard(message.metadata) ?? undefined,
+    candidateCard: parseAssistantCandidateCard(message.metadata) ?? undefined,
   };
 }
 
@@ -201,8 +204,8 @@ export const useAssistantStore = defineStore('assistant', {
         // 始终使用单一备忘录智能体。
         this.agentId = reply.agent.id;
         this.routedAgentName = reply.agent.name;
-        this.finishAssistant(assistantId, reply.finalText, reply.card);
-        const storedId = await this.persistAssistantMessage(reply.finalText, reply.card);
+        this.finishAssistant(assistantId, reply.finalText, reply.card, reply.candidateCard);
+        const storedId = await this.persistAssistantMessage(reply.finalText, reply.card, reply.candidateCard);
         const assistantMessage = this.messages.find((message) => message.id === assistantId);
         if (storedId && assistantMessage) assistantMessage.storedId = storedId;
         if (reply.revertedOperationId) await this.markActionCardReverted(reply.revertedOperationId);
@@ -251,12 +254,13 @@ export const useAssistantStore = defineStore('assistant', {
       this.routedAgentName = null;
       this.error = null;
     },
-    finishAssistant(id: string, content: string, card?: AssistantActionCard) {
+    finishAssistant(id: string, content: string, card?: AssistantActionCard, candidateCard?: AssistantCandidateCard) {
       const message = this.messages.find((item) => item.id === id);
       if (message) {
         message.content = message.content || content;
         message.streaming = false;
         if (card) message.card = card;
+        if (candidateCard) message.candidateCard = candidateCard;
       }
     },
     async persistUserMessage(content: string) {
@@ -286,11 +290,12 @@ export const useAssistantStore = defineStore('assistant', {
       }
       await services.conversations.append(this.conversationId, { role: 'user', content });
     },
-    async persistAssistantMessage(content: string, card?: AssistantActionCard): Promise<string | null> {
+    async persistAssistantMessage(content: string, card?: AssistantActionCard, candidateCard?: AssistantCandidateCard): Promise<string | null> {
       if (!this.conversationId || !content.trim()) return null;
       try {
+        const metadata = card ? serializeAssistantActionCard(card) : candidateCard ? serializeAssistantCandidateCard(candidateCard) : null;
         const stored = await getServiceRegistry().conversations.append(this.conversationId, {
-          role: 'assistant', content, metadata: card ? serializeAssistantActionCard(card) : null,
+          role: 'assistant', content, metadata,
         });
         return stored.id;
       } catch {
@@ -309,6 +314,53 @@ export const useAssistantStore = defineStore('assistant', {
         if (!updated) throw new Error('消息不存在');
       } catch {
         this.error = '修改已撤回，但卡片状态保存失败。';
+      }
+    },
+    /** 候选卡片按钮点击：本地执行选择，不经模型，之后把该操作的所有候选卡片标记为已选择。 */
+    async applyCandidateSelection(operationId: string, indexes: number[], label: string) {
+      if (this.streaming) return;
+      this.error = null;
+      this.lastUserMessage = label;
+      this.lastHistory = this.messages
+        .filter((message) => !message.streaming)
+        .map((message) => ({ role: message.role, content: message.content }));
+      const createdAt = Date.now();
+      this.messages.push({ id: `u-${++this.messageSeq}`, role: 'user', content: label, createdAt });
+      const assistantId = `a-${++this.messageSeq}`;
+      this.messages.push({ id: assistantId, role: 'assistant', content: '', createdAt, streaming: true });
+      this.streaming = true;
+      const candidateMessageIds = this.messages
+        .filter((message) => message.role === 'assistant' && message.candidateCard?.operationId === operationId && !message.candidateCard.resolved)
+        .map((message) => message.id);
+      try {
+        await this.persistUserMessage(label);
+        const reply = await new ChatService().applyCandidateSelection({ userMessage: label, operationId, indexes });
+        this.finishAssistant(assistantId, reply.finalText, reply.card, reply.candidateCard);
+        const storedId = await this.persistAssistantMessage(reply.finalText, reply.card, reply.candidateCard);
+        const assistantMessage = this.messages.find((message) => message.id === assistantId);
+        if (storedId && assistantMessage) assistantMessage.storedId = storedId;
+        await this.markCandidateCardsResolved(candidateMessageIds);
+        await this.loadPendingSuggestions().catch(() => undefined);
+      } catch (cause) {
+        this.error = cause instanceof Error ? cause.message : '选择执行失败。';
+        this.messages = this.messages.filter((message) => message.id !== assistantId);
+      } finally {
+        this.streaming = false;
+      }
+    },
+    async markCandidateCardsResolved(messageIds: string[]): Promise<void> {
+      for (const id of messageIds) {
+        const message = this.messages.find((item) => item.id === id);
+        if (!message?.candidateCard || message.candidateCard.resolved) continue;
+        const next: AssistantCandidateCard = { ...message.candidateCard, resolved: true, resolvedAt: Date.now() };
+        message.candidateCard = next;
+        if (!message.storedId) continue;
+        try {
+          const updated = await getServiceRegistry().conversations.updateMessageMetadata(message.storedId, serializeAssistantCandidateCard(next));
+          if (!updated) throw new Error('消息不存在');
+        } catch {
+          this.error = '选择已执行，但候选卡片状态保存失败。';
+        }
       }
     },
   },
