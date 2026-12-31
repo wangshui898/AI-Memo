@@ -44,7 +44,7 @@ async function saveAccelerator(): Promise<void> {
     const normalized = await getServiceRegistry().updates.saveAccelerator(accelerator.value);
     savedAccelerator.value = normalized;
     accelerator.value = normalized;
-    acceleratorMessage.value = normalized ? '自定义加速器已保存，检查更新时会优先使用。' : '已恢复默认公共加速器 ghproxy.com。';
+    acceleratorMessage.value = normalized ? '自定义加速器已保存，检查更新时会优先使用。' : '已恢复默认公共加速器 ghproxy.io。';
     await updateStore.resetCheck();
   } catch (cause) {
     acceleratorError.value = true;
@@ -101,10 +101,10 @@ onMounted(async () => {
     </section>
 
     <details class="source-card glass-surface">
-      <summary><span>加速器配置</span><small>{{ savedAccelerator ? '正在使用自定义加速器' : '默认使用公共加速器 ghproxy.com' }}</small></summary>
+      <summary><span>加速器配置</span><small>{{ savedAccelerator ? '正在使用自定义加速器' : '默认使用公共加速器 ghproxy.io' }}</small></summary>
       <div class="source-body">
-        <div class="source-field-head"><label for="update-accelerator">自定义加速器前缀（可选）</label><SettingInfo text="不配置时默认使用公共加速器 https://ghproxy.com/；配置后同时请求自定义加速地址和 GitHub 官方地址，使用先返回的有效清单。" /></div>
-        <input id="update-accelerator" v-model="accelerator" type="url" maxlength="500" placeholder="https://ghproxy.com/" autocomplete="off" />
+        <div class="source-field-head"><label for="update-accelerator">自定义加速器前缀（可选）</label><SettingInfo text="不配置时默认使用公共加速器 https://ghproxy.io/；配置后同时请求自定义加速地址和 GitHub 官方地址，使用先返回的有效清单。" /></div>
+        <input id="update-accelerator" v-model="accelerator" type="url" maxlength="500" placeholder="https://ghproxy.io/" autocomplete="off" />
         <div class="source-actions">
           <button type="button" class="primary-action" :disabled="acceleratorBusy || busy" @click="saveAccelerator">{{ acceleratorBusy ? '保存中…' : '保存配置' }}</button>
           <button type="button" class="secondary-action" :disabled="acceleratorBusy || busy || !savedAccelerator" @click="resetAccelerator">恢复默认</button>
