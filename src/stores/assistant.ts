@@ -209,6 +209,7 @@ export const useAssistantStore = defineStore('assistant', {
         const assistantMessage = this.messages.find((message) => message.id === assistantId);
         if (storedId && assistantMessage) assistantMessage.storedId = storedId;
         if (reply.revertedOperationId) await this.markActionCardReverted(reply.revertedOperationId);
+        if (reply.operationId) await this.markCandidateCardsIfClosed(reply.operationId, assistantId);
         await this.loadPendingSuggestions().catch(() => undefined);
         if (reply.operationId && this.conversationId) {
           await getServiceRegistry().assistantOperations.attachConversation(reply.operationId, this.conversationId).catch(() => undefined);
@@ -332,6 +333,9 @@ export const useAssistantStore = defineStore('assistant', {
       const candidateMessageIds = this.messages
         .filter((message) => message.role === 'assistant' && message.candidateCard?.operationId === operationId && !message.candidateCard.resolved)
         .map((message) => message.id);
+      const sourceCard = this.messages.find((message) => message.candidateCard?.operationId === operationId)?.candidateCard ?? null;
+      const isAll = sourceCard !== null && sourceCard.options.length > 1 && indexes.length === sourceCard.options.length;
+      const selection = isAll ? '全部' : indexes.join('、');
       try {
         await this.persistUserMessage(label);
         const reply = await new ChatService().applyCandidateSelection({ userMessage: label, operationId, indexes });
@@ -339,7 +343,7 @@ export const useAssistantStore = defineStore('assistant', {
         const storedId = await this.persistAssistantMessage(reply.finalText, reply.card, reply.candidateCard);
         const assistantMessage = this.messages.find((message) => message.id === assistantId);
         if (storedId && assistantMessage) assistantMessage.storedId = storedId;
-        await this.markCandidateCardsResolved(candidateMessageIds);
+        await this.markCandidateCardsResolved(candidateMessageIds, selection);
         await this.loadPendingSuggestions().catch(() => undefined);
       } catch (cause) {
         this.error = cause instanceof Error ? cause.message : '选择执行失败。';
@@ -348,11 +352,26 @@ export const useAssistantStore = defineStore('assistant', {
         this.streaming = false;
       }
     },
-    async markCandidateCardsResolved(messageIds: string[]): Promise<void> {
+    /** 打字回复或取消让候选操作落定后，同样把该操作的候选卡片关闭，避免残留可点的旧按钮。 */
+    async markCandidateCardsIfClosed(operationId: string, excludeMessageId: string): Promise<void> {
+      let closed = false;
+      try {
+        const operation = await getServiceRegistry().assistantOperations.findById(operationId);
+        closed = Boolean(operation && operation.status !== 'awaiting_input');
+      } catch {
+        return;
+      }
+      if (!closed) return;
+      const ids = this.messages
+        .filter((message) => message.id !== excludeMessageId && message.role === 'assistant' && message.candidateCard?.operationId === operationId && !message.candidateCard.resolved)
+        .map((message) => message.id);
+      if (ids.length) await this.markCandidateCardsResolved(ids, this.lastUserMessage.replace(/\s+/g, ' ').slice(0, 12));
+    },
+    async markCandidateCardsResolved(messageIds: string[], selection: string): Promise<void> {
       for (const id of messageIds) {
         const message = this.messages.find((item) => item.id === id);
         if (!message?.candidateCard || message.candidateCard.resolved) continue;
-        const next: AssistantCandidateCard = { ...message.candidateCard, resolved: true, resolvedAt: Date.now() };
+        const next: AssistantCandidateCard = { ...message.candidateCard, resolved: true, resolvedAt: Date.now(), selection };
         message.candidateCard = next;
         if (!message.storedId) continue;
         try {

@@ -3,6 +3,7 @@ import type { DatabaseManager } from '@/database';
 import { parseAssistantPlan } from '@/ai';
 import { ChatService, createServices, type ServiceRegistry } from '@/services';
 import { setServiceRegistry } from '@/services/runtime';
+import { parseAssistantCandidateCard, serializeAssistantCandidateCard, type AssistantCandidateCard } from '@/types/assistantCards';
 import { createTestDatabase, type SqlJsDriver } from './helpers/sqlJsTestDb';
 
 class MemoryStorage implements Storage {
@@ -50,6 +51,27 @@ describe('assistant memo update protocol', () => {
     expect(parseAssistantPlan('{"action":"undo_update"}').action).toBe('revert_update');
     const legacyRemarks = parseAssistantPlan('{"action":"create","title":"送孩子","remarks":"提前20分钟提醒"}') as unknown as Record<string, unknown>;
     expect(legacyRemarks).not.toHaveProperty('remarks');
+  });
+
+  it('candidate card metadata round-trips the resolved selection label', () => {
+    const card: AssistantCandidateCard = {
+      version: 1,
+      verb: 'update',
+      operationId: 'op-card-1',
+      occurredAt: NOW,
+      resolved: true,
+      resolvedAt: NOW + 1000,
+      selection: '1、3',
+      options: [
+        { index: 1, type: 'memo', title: '甲', scheduledAt: TOMORROW },
+        { index: 2, type: 'note', title: '乙', scheduledAt: null, deleted: true },
+      ],
+    };
+    const parsed = parseAssistantCandidateCard(serializeAssistantCandidateCard(card));
+    expect(parsed).toMatchObject({ version: 1, verb: 'update', operationId: 'op-card-1', resolved: true, selection: '1、3' });
+    expect(parsed?.options).toHaveLength(2);
+    expect(parsed?.options[1]).toMatchObject({ index: 2, type: 'note', deleted: true });
+    expect(parseAssistantCandidateCard(serializeAssistantCandidateCard({ ...card, resolved: false, selection: null }))?.selection).toBeNull();
   });
 });
 

@@ -59,6 +59,8 @@ export interface AssistantCandidateCard {
   options: AssistantCandidateOption[];
   resolved: boolean;
   resolvedAt?: number | null;
+  /** 落定后记录用户所选的序号或“全部”，用于已选择状态展示。 */
+  selection?: string | null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -122,6 +124,7 @@ export function parseAssistantCandidateCard(raw: string | null | undefined): Ass
       options: options as unknown as AssistantCandidateOption[],
       resolved: card.resolved === true,
       resolvedAt: typeof card.resolvedAt === 'number' ? card.resolvedAt : null,
+      selection: typeof card.selection === 'string' && card.selection.trim() ? card.selection.trim() : null,
     };
   } catch {
     return null;

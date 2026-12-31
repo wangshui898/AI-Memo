@@ -73,6 +73,7 @@ function selectAll() {
     <footer v-else class="candidate-state">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.2 4.2L19 7" /></svg>
       已选择
+      <span v-if="card.selection" class="candidate-selection">{{ card.selection }}</span>
     </footer>
   </article>
 </template>
@@ -120,6 +121,7 @@ function selectAll() {
 .candidate-button.all { min-width: 0; padding: 0 14px; }
 .candidate-state { display: flex; align-items: center; gap: 5px; margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--separator); color: var(--color-muted); font-size: calc(11px * var(--font-scale-caption)); font-weight: 650; }
 .candidate-state svg { width: 14px; height: 14px; fill: none; stroke: var(--tone); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.candidate-selection { padding: 2px 8px; border: 1px solid var(--tone-border); border-radius: 999px; background: var(--tone-surface); color: var(--tone); font-size: calc(10px * var(--font-scale-caption)); font-weight: 750; white-space: nowrap; }
 [data-theme="dark"] .assistant-candidate-card { background: linear-gradient(145deg, rgba(18, 28, 48, .985), rgba(22, 31, 52, .985)); box-shadow: 0 9px 24px rgba(0, 0, 0, .24); }
 [data-theme="dark"] .assistant-candidate-card.tone-delete { --tone: #f87171; --tone-surface: rgba(248, 113, 113, .14); --tone-border: rgba(248, 113, 113, .3); }
 [data-theme="dark"] .assistant-candidate-card.tone-restore { --tone: #6fd8c4; --tone-surface: rgba(111, 216, 196, .13); --tone-border: rgba(111, 216, 196, .3); }
