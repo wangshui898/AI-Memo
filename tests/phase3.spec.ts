@@ -108,13 +108,20 @@ describe('phase 3 assistant language protocol', () => {
     expect(prompt).toContain('要改成的 date_expr/time_expr 只放顶层字段，绝不能把新时间填进 target');
     expect(prompt).toContain('period=afternoon');
     expect(prompt).toContain('优先把对应短编号填进 target.id');
+    expect(prompt).toContain('标有[已删除]的行是最近删除、还能恢复的记录');
+    expect(prompt).toContain('target.id 指向该行短编号、status="active"');
     const contextItems = buildAssistantSystemPrompt({
       now: new Date(2026, 11, 31, 9, 0, 0, 0).getTime(),
-      knownItems: [{ type: 'memo', id: '3f9a2c1e-7b1d-4c2a-9e8f-1a2b3c4d5e6f', title: '订饭', scheduledAt: new Date(2026, 11, 30, 10, 30, 0, 0).getTime(), status: 'active' }],
+      knownItems: [
+        { type: 'memo', id: '3f9a2c1e-7b1d-4c2a-9e8f-1a2b3c4d5e6f', title: '订饭', scheduledAt: new Date(2026, 11, 30, 10, 30, 0, 0).getTime(), status: 'active' },
+        { type: 'memo', id: 'aaaa1111-2222-4c2a-9e8f-1a2b3c4d5e6f', title: '去吃饭', scheduledAt: new Date(2026, 11, 26, 18, 20, 0, 0).getTime(), status: 'active', deleted: true },
+      ],
     });
     expect(contextItems).toContain('供 create/update/delete/query 做语义判断');
     expect(contextItems).toContain('判断是否该新建时对照这里避免重复');
+    expect(contextItems).toContain('标有[已删除]的是最近删除、可恢复的记录');
     expect(contextItems).toContain('3f9a2c1e 备忘录:订饭');
+    expect(contextItems).toContain('[已删除]去吃饭');
   });
 
   it('builds a trimmed extract-only prompt for voice capture', () => {

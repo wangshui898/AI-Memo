@@ -423,4 +423,64 @@ describe('assistant memo update and automatic revert', () => {
     expect(result.finalText).toContain('已取消备忘录「订饭」');
     expect(await services.memo.list({ smartView: 'pending' })).toHaveLength(0);
   });
+
+  it('restores a deleted memo when the user changes their mind', async () => {
+    const memo = await services.memo.create({
+      title: '有饭局', content: '', categoryId: null,
+      scheduledAt: new Date(2026, 11, 26, 18, 20, 0, 0).getTime(), priority: 'normal', timezone: 'Asia/Shanghai',
+    });
+    expect(await services.memo.remove(memo.id)).toBe(true);
+    replies.push(JSON.stringify({
+      action: 'update',
+      target: { id: memo.id.slice(0, 8), query: '还是去吃饭', terms: ['去吃饭'], kind: 'memo' },
+      status: 'active',
+    }));
+    const result = await new ChatService().send({ conversationId: 'conversation-restore', userMessage: '我还是去吃饭吧' });
+    expect(result.finalText).toContain('已恢复备忘录「有饭局」');
+    const memos = await services.memo.list({ smartView: 'pending' });
+    expect(memos).toHaveLength(1);
+    expect(memos[0]).toMatchObject({ id: memo.id, title: '有饭局', status: 'active', scheduledAt: new Date(2026, 11, 26, 18, 20, 0, 0).getTime() });
+    expect(await services.reminder.findByMemoId(memo.id)).toMatchObject({ status: 'scheduled', remindAt: new Date(2026, 11, 26, 18, 20, 0, 0).getTime() });
+    const body = JSON.parse((fetchMock.mock.calls[0]?.[1] as { body: string }).body);
+    expect(body.messages[0]?.content as string).toContain('[已删除]');
+  });
+
+  it('restores a deleted memo and applies the new time in the same turn', async () => {
+    const memo = await services.memo.create({
+      title: '有饭局', content: '', categoryId: null,
+      scheduledAt: new Date(2026, 11, 26, 18, 20, 0, 0).getTime(), priority: 'normal', timezone: 'Asia/Shanghai',
+    });
+    await services.memo.remove(memo.id);
+    replies.push(JSON.stringify({
+      action: 'update',
+      target: { id: memo.id.slice(0, 8), query: '还是去吃饭', terms: ['去吃饭'], kind: 'memo' },
+      status: 'active', time_expr: '19:00',
+    }));
+    const result = await new ChatService().send({ conversationId: 'conversation-restore-time', userMessage: '我还是去吃饭吧，改到七点' });
+    expect(result.finalText).toContain('已修改备忘录');
+    expect(result.finalText).toContain('19:00');
+    const memos = await services.memo.list({ smartView: 'pending' });
+    expect(memos).toHaveLength(1);
+    expect(memos[0]).toMatchObject({ id: memo.id, scheduledAt: new Date(2026, 11, 26, 19, 0, 0, 0).getTime(), status: 'active' });
+    expect(await services.reminder.findByMemoId(memo.id)).toMatchObject({ status: 'scheduled', remindAt: new Date(2026, 11, 26, 19, 0, 0, 0).getTime() });
+  });
+
+  it('creates a new memo when re-mentioning a deleted record without restore intent', async () => {
+    const memo = await services.memo.create({
+      title: '去吃饭', content: '', categoryId: null,
+      scheduledAt: new Date(2026, 11, 26, 18, 20, 0, 0).getTime(), priority: 'normal', timezone: 'Asia/Shanghai',
+    });
+    await services.memo.remove(memo.id);
+    replies.push(JSON.stringify({
+      action: 'update',
+      target: { id: memo.id.slice(0, 8), query: '去吃饭', terms: ['去吃饭'], kind: 'memo' },
+      date_expr: 'today', time_expr: '19:30',
+    }));
+    const result = await new ChatService().send({ conversationId: 'conversation-restore-create', userMessage: '七点半去吃饭吧' });
+    expect(result.finalText).toContain('已添加到备忘录');
+    const memos = await services.memo.list({ smartView: 'pending' });
+    expect(memos).toHaveLength(1);
+    expect(memos[0]).toMatchObject({ title: '去吃饭', scheduledAt: new Date(2026, 11, 26, 19, 30, 0, 0).getTime() });
+    expect(memos[0]?.id).not.toBe(memo.id);
+  });
 });

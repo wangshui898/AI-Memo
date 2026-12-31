@@ -17,7 +17,7 @@ import {
   type ChatMessage,
 } from '@/ai';
 import { getSecret } from '@/security';
-import type { AiAgent, AiModel } from '@/types/models';
+import type { AiAgent, AiModel, Memo } from '@/types/models';
 import { createId } from '@/utils/id';
 import { applyExplicitAdvanceReminder } from '@/utils/reminderOffset';
 import { reminderTriggerAt } from '@/utils/reminderTime';
@@ -193,15 +193,21 @@ export class ChatService {
     const pending = await services.assistantOperations.findLatestAwaiting(input.conversationId);
     const now = Date.now();
     // 事项上下文每轮常驻注入：意图判断交给模型，APP 只负责保证模型始终看得到数据。
-    const [pendingMemos, completedMemos, notes] = await Promise.all([
+    const [pendingMemos, completedMemos, notes, deletedMemos] = await Promise.all([
       services.memo.list({ smartView: 'pending' }),
       services.memo.list({ smartView: 'completed' }),
       services.quickNotes.list(false),
+      services.memo.list({ smartView: 'deleted' }),
     ]);
-    const knownItems: Array<{ type: 'memo' | 'note'; id?: string | null; title: string; scheduledAt?: number | null; status?: 'active' | 'completed' }> = [
+    const knownItems: Array<{ type: 'memo' | 'note'; id?: string | null; title: string; scheduledAt?: number | null; status?: 'active' | 'completed'; deleted?: boolean }> = [
       ...pendingMemos.slice(0, 40).map((memo) => ({ type: 'memo' as const, id: memo.id, title: memo.title, scheduledAt: memo.scheduledAt, status: memo.status })),
       ...notes.slice(0, 10).map((note) => ({ type: 'note' as const, id: note.id, title: note.title, scheduledAt: null })),
       ...completedMemos.slice(0, 10).map((memo) => ({ type: 'memo' as const, id: memo.id, title: memo.title, scheduledAt: memo.scheduledAt, status: memo.status })),
+      ...deletedMemos
+        .filter((memo) => memo.deletedAt !== null && memo.deletedAt > now - 7 * 86_400_000)
+        .sort((a, b) => (b.deletedAt ?? 0) - (a.deletedAt ?? 0))
+        .slice(0, 5)
+        .map((memo) => ({ type: 'memo' as const, id: memo.id, title: memo.title, scheduledAt: memo.scheduledAt, status: memo.status, deleted: true })),
     ];
     const systemPrompt = buildAssistantSystemPrompt({
       editablePrompt: effectivePrompt.content || DEFAULT_ASSISTANT_PROMPT,
@@ -272,6 +278,64 @@ export class ChatService {
       candidateIndexes: [],
       reply: null,
     };
+  }
+
+  private async restoreDeletedByShortCode(services: ServiceRegistry, shortCode: string): Promise<Memo | null> {
+    const code = String(shortCode ?? '').trim().toLowerCase().replace(/[^0-9a-z]/g, '');
+    if (!code) return null;
+    const deletedMemos = await services.memo.list({ smartView: 'deleted' });
+    const hits = deletedMemos.filter((memo) => memo.id.toLowerCase().startsWith(code));
+    const hit = hits.length === 1 ? hits[0] : undefined;
+    if (!hit) return null;
+    return services.memo.restore(hit.id);
+  }
+
+  private isRestoreOnlyUpdate(args: UpdateArgs): boolean {
+    return args.title === null && args.content === null && args.categoryName === null
+      && args.dateExpr === null && args.timeExpr === null
+      && args.remindBeforeMinutes === null && args.remindAfterMinutes === null && args.remindInMinutes === null
+      && args.priority === null && args.reminderAction === null && args.clearFields.length === 0;
+  }
+
+  private async restoreDeletedMemoReply(services: ServiceRegistry, operationId: string, memo: Memo, now: number): Promise<ChatActionResult> {
+    const operations = services.assistantOperations;
+    let reminderWarning: string | null = null;
+    let reminderScheduled: boolean | null = null;
+    let reminderAt: number | null = null;
+    if (memo.scheduledAt !== null && memo.scheduledAt > now) {
+      try {
+        const previous = await services.reminder.findByMemoId(memo.id);
+        await services.reminder.schedule(memo.id, memo.scheduledAt, previous?.repeatRule ?? null);
+        const scheduled = await services.reminder.findByMemoId(memo.id);
+        reminderScheduled = scheduled?.status === 'scheduled';
+        reminderAt = reminderScheduled ? scheduled?.remindAt ?? null : null;
+        if (!reminderScheduled) reminderWarning = '提醒未成功注册，可在详情页手动开启。';
+      } catch (error) {
+        reminderScheduled = false;
+        reminderWarning = error instanceof Error ? error.message : '提醒注册失败。';
+      }
+    }
+    const summary = `已恢复备忘录「${memo.title}」。`;
+    const card: AssistantActionCard = {
+      version: 1,
+      action: 'update',
+      occurredAt: memo.updatedAt,
+      operationId,
+      feedback: 'pending',
+      notice: reminderWarning,
+      items: [{
+        targetType: 'memo', title: memo.title, content: memo.content,
+        scheduledAt: memo.scheduledAt, reminderAt,
+        reminderStatus: reminderScheduled ? 'scheduled' as const : undefined,
+        remindBeforeMinutes: memo.remindBeforeMinutes, remindAfterMinutes: memo.remindAfterMinutes,
+        changes: ['已从回收站恢复'],
+      }],
+    };
+    await operations.markSucceeded(operationId, {
+      summary, targetType: 'memo', targetId: memo.id, reversible: false, reverted: false,
+      changedFields: ['deletedAt'], reminderScheduled, reminderWarning, card,
+    });
+    return this.reply(summary, operationId, card);
   }
 
   private async requestPlan(client: AiChatClient, messages: ChatMessage[], signal?: AbortSignal): Promise<{ plan: AssistantPlan; attempts: number }> {
@@ -617,6 +681,16 @@ export class ChatService {
       }
       const target: AssistantTarget = { ...rawTarget, kind: 'memo', terms: rawTarget.terms.length ? rawTarget.terms : rawTarget.query ? [rawTarget.query] : [] };
       payload = { ...payload, target };
+      if (args.status === 'active' && target.id) {
+        const restored = await this.restoreDeletedByShortCode(services, target.id);
+        if (restored) {
+          payload = { ...payload, target, restoredDeletedId: restored.id };
+          if (this.isRestoreOnlyUpdate(args)) {
+            return this.restoreDeletedMemoReply(services, operationId, restored, now);
+          }
+          // 附带新字段的恢复：记录已回到正常列表，继续走普通修改流程应用新字段。
+        }
+      }
       let matches = await operations.resolveCandidates(target, now, { includeCompleted: true });
       if (!matches.length && (target.dateExpr || target.timeExpr || target.period)) {
         // 模型可能把要改成的新时间误填进 target，或旧时间线索有偏差：先去掉时间条件按词义重试，再考虑新建兜底。
@@ -758,6 +832,16 @@ export class ChatService {
       const reminderBefore = await services.reminder.findByMemoId(before.id);
       const outcome = await operations.updateMemo(operationId, before, reminderBefore, patch);
       const memo = outcome.memo;
+      if (payload.restoredDeletedId === memo.id && outcome.reminderScheduled !== true && memo.status === 'active' && memo.scheduledAt !== null) {
+        // 删除会连带取消提醒：恢复回来的记录只要计划时间仍在未来，就按原重复规则把提醒补挂回去。
+        const triggerAt = reminderTriggerAt(memo.scheduledAt, memo.remindBeforeMinutes, memo.remindAfterMinutes);
+        if (triggerAt > now) {
+          try {
+            await services.reminder.schedule(memo.id, triggerAt, reminderBefore?.repeatRule ?? null);
+            outcome.reminderScheduled = true;
+          } catch { /* 恢复主体已成功，提醒补挂失败不阻断本次修改 */ }
+        }
+      }
       const changes: string[] = [];
       if ('title' in patch) changes.push(`标题改为「${memo.title}」`);
       if ('content' in patch) changes.push(patch.content ? '内容已更新' : '内容已清空');
