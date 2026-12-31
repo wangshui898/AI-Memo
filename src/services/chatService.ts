@@ -241,6 +241,45 @@ export class ChatService {
     return { agent, model, result: { ...result, iterations: attempts }, finalText: result.finalText, operationId: result.operationId, card: result.card, revertedOperationId: result.revertedOperationId };
   }
 
+  private async rescheduleFallbackCreatePlan(
+    services: ServiceRegistry,
+    args: UpdateArgs,
+    target: AssistantTarget,
+    matches: OperationCandidate[],
+  ): Promise<AssistantPlan | null> {
+    if (args.status !== null || args.reminderAction !== null || args.clearFields.length > 0) return null;
+    if (args.dateExpr === null && args.timeExpr === null && args.remindInMinutes === null) return null;
+    if (matches.length > 1) return null;
+    if (matches.length === 1) {
+      const only = await services.memo.findById((matches[0] as OperationCandidate).id);
+      if (!only || only.deletedAt !== null || only.status !== 'completed') return null;
+    }
+    const title = (args.title ?? target.query ?? target.terms[0] ?? '').trim();
+    if (!title) return null;
+    return {
+      action: 'create',
+      title,
+      content: args.content,
+      categoryName: args.categoryName,
+      dateExpr: args.dateExpr,
+      timeExpr: args.timeExpr,
+      repeatRule: null,
+      priority: args.priority,
+      scheduleRequested: true,
+      revertPrevious: false,
+      remindBeforeMinutes: args.remindBeforeMinutes,
+      remindAfterMinutes: args.remindAfterMinutes,
+      remindInMinutes: args.remindInMinutes,
+      status: null,
+      reminderAction: null,
+      clearFields: [],
+      target: null,
+      candidateIndex: null,
+      candidateIndexes: [],
+      reply: null,
+    };
+  }
+
   private async requestPlan(client: AiChatClient, messages: ChatMessage[], signal?: AbortSignal): Promise<{ plan: AssistantPlan; attempts: number }> {
     let lastError: Error | null = null;
     for (let attempt = 1; attempt <= 2; attempt += 1) {
@@ -581,6 +620,12 @@ export class ChatService {
       const target: AssistantTarget = { ...rawTarget, kind: 'memo', terms: rawTarget.terms.length ? rawTarget.terms : rawTarget.query ? [rawTarget.query] : [] };
       payload = { ...payload, target };
       const matches = await operations.resolveCandidates(target, now, { includeCompleted: true });
+      const fallbackPlan = await this.rescheduleFallbackCreatePlan(services, args, target, matches);
+      if (fallbackPlan) {
+        // 修改意图匹配不到进行中的记录（或只匹配到已完成旧记录）且带了新时间：语义匹配后直接新建，不让操作落空。
+        await operations.cancel(operationId);
+        return this.handleCreate(services, input, fallbackPlan, null, categories, now);
+      }
       if (!matches.length) {
         const message = `没有找到与「${target.query ?? target.terms[0] ?? ''}」匹配的备忘录，本次没有修改。`;
         await operations.markFailed(operationId, message);

@@ -287,4 +287,49 @@ describe('assistant memo update and automatic revert', () => {
     expect(await services.memo.findById(memo.id)).toMatchObject({ remindBeforeMinutes: 20, remindAfterMinutes: 0 });
     expect((await services.reminder.findByMemoId(memo.id))).toMatchObject({ status: 'scheduled', remindAt: TOMORROW - 20 * 60_000 });
   });
+
+  it('creates a new memo when a reschedule-style update only matches a completed record', async () => {
+    const old = await services.memo.create({
+      title: '订饭', content: '', categoryId: null,
+      scheduledAt: new Date(2026, 11, 25, 10, 30, 0, 0).getTime(), priority: 'normal', timezone: 'Asia/Shanghai',
+    });
+    await services.memo.complete(old.id);
+    replies.push(JSON.stringify({
+      action: 'update',
+      target: { query: '订饭', terms: ['订饭'], kind: 'memo' },
+      date_expr: 'today', time_expr: '10:40',
+    }));
+    const result = await new ChatService().send({ conversationId: 'conversation-fallback', userMessage: '十点40订饭' });
+    expect(result.finalText).toContain('已添加到备忘录');
+    const memos = await services.memo.list({ smartView: 'pending' });
+    const created = memos.find((item) => item.title === '订饭');
+    expect(created).toBeTruthy();
+    expect(created).toMatchObject({ scheduledAt: new Date(2026, 11, 26, 10, 40, 0, 0).getTime(), status: 'active' });
+    expect(await services.memo.findById(old.id)).toMatchObject({
+      status: 'completed', scheduledAt: new Date(2026, 11, 25, 10, 30, 0, 0).getTime(),
+    });
+  });
+
+  it('creates a new memo when the reschedule-style update matches nothing at all', async () => {
+    replies.push(JSON.stringify({
+      action: 'update',
+      target: { query: '取快递', terms: ['取快递'], kind: 'memo' },
+      date_expr: 'today', time_expr: '15:00',
+    }));
+    const result = await new ChatService().send({ conversationId: 'conversation-fallback-none', userMessage: '三点取快递' });
+    expect(result.finalText).toContain('已添加到备忘录');
+    const memos = await services.memo.list({ smartView: 'pending' });
+    expect(memos.find((item) => item.title === '取快递')).toMatchObject({ scheduledAt: new Date(2026, 11, 26, 15, 0, 0, 0).getTime() });
+  });
+
+  it('keeps the no-match reply when the unmatched update carries no new time', async () => {
+    replies.push(JSON.stringify({
+      action: 'update',
+      target: { query: '不存在的安排', terms: ['不存在的安排'], kind: 'memo' },
+      title: '新的安排',
+    }));
+    const result = await new ChatService().send({ conversationId: 'conversation-fallback-no-time', userMessage: '把那个安排改一下' });
+    expect(result.finalText).toContain('没有找到');
+    expect(await services.memo.list()).toHaveLength(0);
+  });
 });

@@ -65,7 +65,8 @@ describe('phase 3 assistant language protocol', () => {
     expect(prompt).toContain('“X点半”是 X:30');
     expect(prompt).toContain('“一个半小时”按 90 分钟计算');
     expect(prompt).toContain('如果跨过午夜，日期同步变成 tomorrow 或 YYYY-MM-DD');
-    expect(prompt).toContain('“一会儿、待会、晚点、回头、马上、过阵子”不是精确时刻');
+    expect(prompt).toContain('“一会儿、待会、晚点、回头、过阵子”不是精确时刻');
+    expect(prompt).toContain('“马上/立刻/现在就提醒我”表示立即执行，remind_in_minutes=1');
     expect(prompt).toContain('明确说“明早/明晚”，仍应把 date_expr 填 tomorrow');
     expect(prompt).toContain('自动去掉“嗯、啊、那个、就是、帮我、麻烦、记一下');
     expect(prompt).toContain('“记得买牛奶、记一下带伞、备忘：xxx”这类只是内容记忆');
@@ -90,6 +91,31 @@ describe('phase 3 assistant language protocol', () => {
     expect(prompt).toContain('相对明确事项结束之后');
     expect(prompt).toContain('纯从当前时刻倒计时');
     expect(prompt).toContain('“不是明天，是后天”是对时间的新修正，revert_previous=false');
+  });
+
+  it('pins intent-level create and update guidance with the order-dinner regression example', () => {
+    const prompt = buildAssistantSystemPrompt({ now: new Date(2026, 11, 31, 9, 0, 0, 0).getTime() });
+    expect(prompt).toContain('已完成（标有[已完成]）或已过期的旧事项不是普通的修改对象');
+    expect(prompt).toContain('通常想新做一件，返回 action=create 新建');
+    expect(prompt).toContain('今天用户说“十点40订饭”');
+    expect(prompt).toContain('而不是修改那条旧记录');
+    expect(prompt).toContain('不依赖固定关键词');
+    expect(prompt).toContain('输出前自检');
+    expect(prompt).toContain('只提取第一件最明确的参数');
+  });
+
+  it('builds a trimmed extract-only prompt for voice capture', () => {
+    const prompt = buildAssistantSystemPrompt({ mode: 'extract', now: new Date(2026, 11, 31, 9, 0, 0, 0).getTime() });
+    expect(prompt).toContain('APP 操作协议');
+    expect(prompt).toContain('date_expr 只能输出 today、tomorrow、yesterday、YYYY-MM-DD 或 null');
+    expect(prompt).toContain('remind_in_minutes');
+    expect(prompt).toContain('“差一刻X点”是 X 点前 15 分钟');
+    expect(prompt).toContain('action 固定为 create');
+    expect(prompt).not.toContain('action=delete');
+    expect(prompt).not.toContain('action=update');
+    expect(prompt).not.toContain('revert_previous');
+    expect(prompt).not.toContain('candidate_index');
+    expect(prompt).not.toContain('现有事项');
   });
 
   it('parses and validates structured time expressions', () => {

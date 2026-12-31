@@ -93,9 +93,10 @@ export class MemoVoiceExtractionService {
       const now = Date.now();
       const categories = await this.categories.listEnabled();
       const effectivePrompt = general ? await this.prompts.getEffective(general.id) : null;
-      // 与聊天共用同一套备忘录智能体协议；这里只接收用户输入或语音转写后的文字。
+      // 语音提取只产出新建事项参数，使用裁剪后的 extract 版协议。
       const systemPrompt = buildAssistantSystemPrompt({
         editablePrompt: effectivePrompt?.content || null,
+        mode: 'extract',
         now,
         categories: categories.map((item) => item.name),
       });
