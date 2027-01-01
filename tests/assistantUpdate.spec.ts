@@ -487,6 +487,65 @@ describe('assistant memo update and automatic revert', () => {
     expect(await services.reminder.findByMemoId(memo.id)).toMatchObject({ status: 'scheduled', remindAt: new Date(2026, 11, 26, 19, 0, 0, 0).getTime() });
   });
 
+  it('re-enables and moves the reminder when an expired memo is rescheduled to a future time', async () => {
+    const oldAt = new Date(2026, 11, 26, 9, 0, 0, 0).getTime();
+    const memo = await services.memo.create({ title: '吃饭', scheduledAt: oldAt, timezone: 'Asia/Shanghai' });
+    await driver.execute(
+      `INSERT INTO reminder (id, memo_id, remind_at, timezone, repeat_rule, ring_count, notification_id, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, NULL, NULL, NULL, 'triggered', ?, ?)`,
+      ['expired-meal-reminder', memo.id, oldAt, 'Asia/Shanghai', oldAt, oldAt],
+    );
+    replies.push(JSON.stringify({
+      action: 'update',
+      target: { id: memo.id.slice(0, 8), query: '吃饭', terms: ['吃饭'], kind: 'memo' },
+      time_expr: '10:20',
+    }));
+
+    const result = await new ChatService().send({ conversationId: 'conversation-expired-reschedule', userMessage: '吃饭时间改成十点二十' });
+
+    expect(result.finalText).toContain('已修改备忘录「吃饭」');
+    expect(await services.memo.findById(memo.id)).toMatchObject({ scheduledAt: new Date(2026, 11, 26, 10, 20, 0, 0).getTime(), status: 'active' });
+    expect(await services.reminder.findByMemoId(memo.id)).toMatchObject({ status: 'scheduled', remindAt: new Date(2026, 11, 26, 10, 20, 0, 0).getTime() });
+  });
+
+  it('rebuilds the reminder at the new plan time when a past deleted memo is restored and rescheduled in one turn', async () => {
+    const oldAt = new Date(2026, 11, 26, 9, 0, 0, 0).getTime();
+    const memo = await services.memo.create({ title: '吃饭', scheduledAt: oldAt, timezone: 'Asia/Shanghai' });
+    await driver.execute(
+      `INSERT INTO reminder (id, memo_id, remind_at, timezone, repeat_rule, ring_count, notification_id, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, NULL, NULL, NULL, 'cancelled', ?, ?)`,
+      ['deleted-meal-reminder', memo.id, oldAt, 'Asia/Shanghai', oldAt, oldAt],
+    );
+    await services.memo.remove(memo.id);
+    replies.push(JSON.stringify({
+      action: 'update',
+      target: { id: memo.id.slice(0, 8), query: '还是去吃饭', terms: ['吃饭'], kind: 'memo' },
+      status: 'active', time_expr: '10:20',
+    }));
+
+    const result = await new ChatService().send({ conversationId: 'conversation-restore-past-time', userMessage: '我还是去吃饭吧，改到十点二十' });
+
+    expect(result.finalText).toContain('已修改备忘录「吃饭」');
+    expect(await services.memo.findById(memo.id)).toMatchObject({ scheduledAt: new Date(2026, 11, 26, 10, 20, 0, 0).getTime(), status: 'active' });
+    expect(await services.reminder.findByMemoId(memo.id)).toMatchObject({ status: 'scheduled', remindAt: new Date(2026, 11, 26, 10, 20, 0, 0).getTime() });
+  });
+
+  it('registers a restored future memo at its configured reminder offset instead of the plan time', async () => {
+    const memo = await services.memo.create({ title: '接孩子', scheduledAt: TOMORROW, remindBeforeMinutes: 20, timezone: 'Asia/Shanghai' });
+    await services.reminder.schedule(memo.id, TOMORROW - 20 * 60_000);
+    await services.memo.remove(memo.id);
+    replies.push(JSON.stringify({
+      action: 'update',
+      target: { id: memo.id.slice(0, 8), query: '接孩子', terms: ['接孩子'], kind: 'memo' },
+      status: 'active',
+    }));
+
+    await new ChatService().send({ conversationId: 'conversation-restore-offset', userMessage: '还是把接孩子恢复吧' });
+
+    expect(await services.memo.findById(memo.id)).toMatchObject({ scheduledAt: TOMORROW, remindBeforeMinutes: 20 });
+    expect(await services.reminder.findByMemoId(memo.id)).toMatchObject({ status: 'scheduled', remindAt: TOMORROW - 20 * 60_000 });
+  });
+
   it('creates a new memo when re-mentioning a deleted record without restore intent', async () => {
     const memo = await services.memo.create({
       title: '去吃饭', content: '', categoryId: null,

@@ -313,10 +313,13 @@ export class ChatService {
     let reminderWarning: string | null = null;
     let reminderScheduled: boolean | null = null;
     let reminderAt: number | null = null;
-    if (memo.scheduledAt !== null && memo.scheduledAt > now) {
+    const restoredTriggerAt = memo.scheduledAt === null
+      ? null
+      : reminderTriggerAt(memo.scheduledAt, memo.remindBeforeMinutes, memo.remindAfterMinutes);
+    if (restoredTriggerAt !== null && restoredTriggerAt > now) {
       try {
         const previous = await services.reminder.findByMemoId(memo.id);
-        await services.reminder.schedule(memo.id, memo.scheduledAt, previous?.repeatRule ?? null);
+        await services.reminder.schedule(memo.id, restoredTriggerAt, previous?.repeatRule ?? null);
         const scheduled = await services.reminder.findByMemoId(memo.id);
         reminderScheduled = scheduled?.status === 'scheduled';
         reminderAt = reminderScheduled ? scheduled?.remindAt ?? null : null;
@@ -495,10 +498,13 @@ export class ChatService {
         }
         let reminderAt: number | null = null;
         let reminderScheduled = false;
-        if (memo.scheduledAt !== null && memo.scheduledAt > now) {
+        const restoredTriggerAt = memo.scheduledAt === null
+          ? null
+          : reminderTriggerAt(memo.scheduledAt, memo.remindBeforeMinutes, memo.remindAfterMinutes);
+        if (restoredTriggerAt !== null && restoredTriggerAt > now) {
           try {
             const previous = await services.reminder.findByMemoId(memo.id);
-            await services.reminder.schedule(memo.id, memo.scheduledAt, previous?.repeatRule ?? null);
+            await services.reminder.schedule(memo.id, restoredTriggerAt, previous?.repeatRule ?? null);
             const scheduled = await services.reminder.findByMemoId(memo.id);
             reminderScheduled = scheduled?.status === 'scheduled';
             reminderAt = reminderScheduled ? scheduled?.remindAt ?? null : null;
@@ -1220,6 +1226,10 @@ export class ChatService {
         const message = '没有识别到需要修改的内容，本次没有改动备忘录。';
         await operations.markFailed(operationId, message);
         return this.reply(message, operationId);
+      }
+      if (payload.restoredDeletedId === before.id && patch.scheduledAt !== undefined && patch.reminderAction === undefined) {
+        // 从回收站恢复并同轮改期时，旧提醒已随删除取消；显式要求按新计划时间重新注册，避免仅更新计划字段。
+        patch.reminderAction = 'enable';
       }
       const reminderBefore = await services.reminder.findByMemoId(before.id);
       const outcome = await operations.updateMemo(operationId, before, reminderBefore, patch);

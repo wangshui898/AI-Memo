@@ -653,6 +653,11 @@ export class AssistantOperationService {
     if (!shouldSchedule && (patch.scheduledAt !== undefined || patch.remindBeforeMinutes !== undefined || patch.remindAfterMinutes !== undefined || patch.title !== undefined || patch.content !== undefined)) {
       shouldSchedule = wasEnabled;
     }
+    // 过期任务的 reminder 会处于 triggered/cancelled；重新改到未来时间等同于恢复这场提醒，必须按新计划时间重建。
+    const expiredBefore = before.scheduledAt !== null && before.scheduledAt <= Date.now();
+    if (!shouldSchedule && patch.scheduledAt !== undefined && expiredBefore && after.scheduledAt !== null && after.scheduledAt > Date.now()) {
+      shouldSchedule = true;
+    }
     if (!shouldSchedule && patch.status === 'active' && before.status === 'completed' && reminderBefore?.status === 'cancelled') {
       shouldSchedule = true;
     }
