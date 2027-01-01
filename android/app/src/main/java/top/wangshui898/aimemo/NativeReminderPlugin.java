@@ -104,10 +104,6 @@ public class NativeReminderPlugin extends Plugin {
 
     @PluginMethod
     public void requestExactAlarmPermission(PluginCall call) {
-        if (canScheduleExactAlarms()) {
-            call.resolve();
-            return;
-        }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 Intent intent = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getContext().getPackageName()));

@@ -70,8 +70,12 @@ describe('native alarm hardening contract', () => {
     expect(bridge).not.toContain('requestAutoStartPermission');
     expect(service).toContain('promptExactAlarm');
     expect(service).toContain('reminderBridge.requestExactAlarmPermission()');
+    expect(plugin).toContain('Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM');
+    expect(plugin).not.toMatch(/requestExactAlarmPermission[\s\S]{0,180}if \(canScheduleExactAlarms\(\)\)/);
     expect(permissions).toContain('触发闹钟的关键权限');
     expect(permissions).toContain("title: '精确闹钟权限'");
+    expect(permissions).toContain("item.key === 'backgroundPolicy' || item.key === 'exactAlarm'");
+    expect(permissions).toContain("item.key === 'exactAlarm' ? '管理' : '去设置'");
     expect(permissions).toContain("title: '通知权限'");
     expect(permissions).toContain("title: '全屏闹钟权限'");
     expect(permissions).toContain("title: '后台与电池优化'");

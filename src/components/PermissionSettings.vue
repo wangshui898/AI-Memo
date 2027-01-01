@@ -82,7 +82,7 @@ function statusClass(item: PermissionItem): string {
 
 function showAction(item: PermissionItem): boolean {
   if (item.key === 'reminderGuard') return false;
-  if (item.key === 'backgroundPolicy') return true;
+  if (item.key === 'backgroundPolicy' || item.key === 'exactAlarm') return true;
   return !state.value[item.key as AutoPermissionKey];
 }
 
@@ -102,7 +102,7 @@ onMounted(checkAll);
           <small v-if="item.path" class="permission-path">{{ item.path }}</small>
         </div>
         <span class="status" :class="statusClass(item)">{{ statusText(item) }}</span>
-        <button v-if="showAction(item)" type="button" class="go-button" @click="openSetting(item.key)">{{ item.key === 'backgroundPolicy' ? '应用详情' : '去设置' }}</button>
+        <button v-if="showAction(item)" type="button" class="go-button" @click="openSetting(item.key)">{{ item.key === 'backgroundPolicy' ? '应用详情' : item.key === 'exactAlarm' ? '管理' : '去设置' }}</button>
       </div>
     </div>
     <h3 class="permission-group-title optional">可选与辅助权限</h3>
