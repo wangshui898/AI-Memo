@@ -94,8 +94,8 @@ describe('native alarm hardening contract', () => {
     const receiver = read('android/app/src/main/java/top/wangshui898/aimemo/ReminderReceiver.java');
     const main = read('src/main.ts');
 
-    expect(manifest).toContain('android.permission.USE_EXACT_ALARM');
     expect(manifest).toContain('android.permission.SCHEDULE_EXACT_ALARM');
+    expect(manifest).not.toContain('android.permission.USE_EXACT_ALARM');
     expect(manifest).toContain('android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK');
     expect(manifest).toContain('android.permission.FOREGROUND_SERVICE_SPECIAL_USE');
     expect(manifest).toContain('android:name=".ReminderGuardService"');
