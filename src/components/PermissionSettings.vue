@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { App as CapacitorApp } from '@capacitor/app';
+import type { PluginListenerHandle } from '@capacitor/core';
 import { reminderBridge } from '@/native/reminderBridge';
 import SettingInfo from '@/components/SettingInfo.vue';
 
@@ -15,6 +17,10 @@ interface PermissionItem {
 }
 
 const checking = ref(false);
+let disposed = false;
+let refreshTimer: number | null = null;
+let checkSequence = 0;
+let appStateHandle: PluginListenerHandle | null = null;
 const state = ref<Record<AutoPermissionKey, boolean>>({
   notification: true,
   exactAlarm: true,
@@ -42,6 +48,7 @@ const optionalItems: PermissionItem[] = [
 ];
 
 async function checkAll() {
+  const sequence = ++checkSequence;
   checking.value = true;
   try {
     const [notification, exactAlarm, fullScreenIntent, batteryOptimization, microphone, reminderGuard] = await Promise.all([
@@ -52,10 +59,33 @@ async function checkAll() {
       reminderBridge.hasMicrophonePermission(),
       reminderBridge.isReminderGuardRunning(),
     ]);
-    state.value = { notification, exactAlarm, fullScreenIntent, batteryOptimization, microphone, reminderGuard };
+    if (!disposed && sequence === checkSequence) {
+      state.value = { notification, exactAlarm, fullScreenIntent, batteryOptimization, microphone, reminderGuard };
+    }
   } finally {
-    checking.value = false;
+    if (!disposed && sequence === checkSequence) checking.value = false;
   }
+}
+
+function schedulePermissionRefresh(delay = 80) {
+  if (disposed) return;
+  if (refreshTimer !== null) window.clearTimeout(refreshTimer);
+  refreshTimer = window.setTimeout(() => {
+    refreshTimer = null;
+    if (!disposed) void checkAll();
+  }, delay);
+}
+
+function refreshWhenVisible() {
+  if (document.visibilityState === 'visible') schedulePermissionRefresh(60);
+}
+
+function refreshWhenFocused() {
+  schedulePermissionRefresh(100);
+}
+
+function onAppStateChange(event: { isActive: boolean }) {
+  if (event.isActive) schedulePermissionRefresh(80);
 }
 
 async function openSetting(key: PermissionKey) {
@@ -65,7 +95,8 @@ async function openSetting(key: PermissionKey) {
   else if (key === 'batteryOptimization') await reminderBridge.requestIgnoreBatteryOptimizations();
   else if (key === 'backgroundPolicy') await reminderBridge.openAppDetails();
   else await reminderBridge.requestMicrophonePermission();
-  await checkAll();
+  // 系统设置页返回和运行时权限回调都是异步的；立即检查可能仍是旧值，由可见性/前台事件再刷新。
+  schedulePermissionRefresh(160);
 }
 
 function statusText(item: PermissionItem): string {
@@ -86,7 +117,26 @@ function showAction(item: PermissionItem): boolean {
   return !state.value[item.key as AutoPermissionKey];
 }
 
-onMounted(checkAll);
+onMounted(() => {
+  document.addEventListener('visibilitychange', refreshWhenVisible);
+  window.addEventListener('focus', refreshWhenFocused);
+  void checkAll();
+  void CapacitorApp.addListener('appStateChange', onAppStateChange).then((handle) => {
+    if (disposed) void handle.remove();
+    else appStateHandle = handle;
+  });
+});
+
+onBeforeUnmount(() => {
+  disposed = true;
+  checkSequence += 1;
+  if (refreshTimer !== null) window.clearTimeout(refreshTimer);
+  refreshTimer = null;
+  document.removeEventListener('visibilitychange', refreshWhenVisible);
+  window.removeEventListener('focus', refreshWhenFocused);
+  if (appStateHandle) void appStateHandle.remove();
+  appStateHandle = null;
+});
 </script>
 
 <template>
